@@ -331,3 +331,13 @@ test('a hosted database gets TLS even without sslmode in the URL', async () => {
     assert.deepEqual(JSON.parse(line), expected, `${label} resolved to the wrong ssl mode`);
   }
 });
+
+test('an HTML response from the API names the real cause', async () => {
+  // A deployment behind a login wall serves the static files fine but answers
+  // every /api call with a sign-in page. The old code parsed null and showed
+  // "Request failed (200)", which sends people looking at the wrong thing.
+  const source = fs.readFileSync(path.join(ROOT, 'public/js/api.js'), 'utf8');
+  assert.match(source, /NOT_JSON/, 'the client no longer detects a non-JSON response');
+  assert.match(source, /login wall|Deployment Protection/i,
+    'the error no longer explains that the site may be behind a login wall');
+});

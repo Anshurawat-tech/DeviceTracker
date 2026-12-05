@@ -89,6 +89,26 @@ export async function api(path, { method = 'GET', body, query, headers = {}, tim
     try { payload = await response.json(); } catch { payload = null; }
   }
 
+  /*
+   * A redirected or intercepted request comes back as HTML, not JSON.
+   *
+   * The common cause is a deployment behind a login wall (Vercel Deployment
+   * Protection, an SSO proxy, a captive portal): the static files are served,
+   * but every /api call lands on a sign-in page. Without this the JSON parse
+   * yields null and the user sees "Request failed (200)" — which explains
+   * nothing and sends them looking in the wrong place. Say what actually
+   * happened instead.
+   */
+  if (!contentType.includes('application/json')) {
+    const looksLikeLogin = /text\/html/i.test(contentType) || contentType === '';
+    throw new ApiError(
+      looksLikeLogin
+        ? 'The server answered with a web page instead of data. This usually means the site is behind a login wall (for example Vercel Deployment Protection), or you opened a preview URL instead of the main domain.'
+        : `The server sent an unexpected response (${contentType || 'no content type'}).`,
+      { status: response.status, code: 'NOT_JSON' },
+    );
+  }
+
   if (!response.ok) {
     const err = payload?.error || {};
     const apiError = new ApiError(err.message || `Request failed (${response.status}).`, {
