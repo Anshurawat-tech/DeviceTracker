@@ -227,3 +227,79 @@ test('the entry page states that membership is approved by the host', () => {
   assert.match(html, /host approves/i, 'the entry page no longer explains that the host approves members');
   assert.doesNotMatch(html, /track (any|someone)|locate any/i, 'entry page implies tracking without consent');
 });
+
+/* ------------------------------------------------- database URL resolution */
+
+test('a storage integration variable is used when DATABASE_URL is absent', async () => {
+  // "Connect Store" in the Vercel dashboard injects POSTGRES_URL, not
+  // DATABASE_URL. Reading only DATABASE_URL meant a linked database looked
+  // ignored and the deployment kept answering DATABASE_NOT_CONFIGURED.
+  const { spawnSync } = await import('node:child_process');
+  const probe = `
+    const { config } = await import(${JSON.stringify(path.join(ROOT, 'server/config.js'))});
+    console.log(JSON.stringify({ url: config.databaseUrl, from: config.databaseUrlVariable }));
+  `;
+  for (const [variable, url] of [
+    ['DATABASE_URL', 'postgres://u:p@a.example.com:5432/db'],
+    ['POSTGRES_URL', 'postgres://u:p@b.example.com:5432/db'],
+    ['POSTGRES_PRISMA_URL', 'postgresql://u:p@c.example.com:5432/db?pgbouncer=true'],
+    ['POSTGRES_URL_NON_POOLING', 'postgres://u:p@d.example.com:5432/db'],
+  ]) {
+    const env = { ...process.env, NODE_ENV: 'test', DATABASE_URL: '', POSTGRES_URL: '', POSTGRES_PRISMA_URL: '', POSTGRES_URL_NON_POOLING: '' };
+    env[variable] = url;
+    const out = spawnSync(process.execPath, ['--input-type=module', '-e', probe], { cwd: ROOT, env, encoding: 'utf8' });
+    const line = out.stdout.trim().split('\n').filter(Boolean).pop();
+    assert.ok(line, `${variable}: no output. stderr: ${out.stderr.slice(0, 300)}`);
+    const result = JSON.parse(line);
+    assert.equal(result.url, url, `${variable} was ignored`);
+    assert.equal(result.from, variable);
+  }
+});
+
+test('an explicit DATABASE_URL beats what a store injects', async () => {
+  // Someone who overrides the connection string by hand must win over a store.
+  const { spawnSync } = await import('node:child_process');
+  const probe = `
+    const { resolveDatabaseUrl } = await import(${JSON.stringify(path.join(ROOT, 'server/config.js'))});
+    console.log(JSON.stringify(resolveDatabaseUrl({
+      DATABASE_URL: 'postgres://explicit@x/db',
+      POSTGRES_URL: 'postgres://store@y/db',
+    })));
+  `;
+  const out = spawnSync(process.execPath, ['--input-type=module', '-e', probe], { cwd: ROOT, env: process.env, encoding: 'utf8' });
+  const line = out.stdout.trim().split('\n').filter(Boolean).pop();
+  assert.ok(line, `no output. stderr: ${out.stderr.slice(0, 300)}`);
+  assert.equal(JSON.parse(line).url, 'postgres://explicit@x/db');
+});
+
+test('a sqlite: override still works when no postgres variable is set', async () => {
+  // Non-postgres values must not be mistaken for a connection string.
+  const { spawnSync } = await import('node:child_process');
+  const probe = `
+    const { resolveDatabaseUrl } = await import(${JSON.stringify(path.join(ROOT, 'server/config.js'))});
+    console.log(JSON.stringify(resolveDatabaseUrl({ DATABASE_URL: 'sqlite:/tmp/x.sqlite', POSTGRES_URL: '' })));
+  `;
+  const out = spawnSync(process.execPath, ['--input-type=module', '-e', probe], { cwd: ROOT, env: process.env, encoding: 'utf8' });
+  const line = out.stdout.trim().split('\n').filter(Boolean).pop();
+  assert.ok(line, `no output. stderr: ${out.stderr.slice(0, 300)}`);
+  assert.equal(JSON.parse(line).url, 'sqlite:/tmp/x.sqlite');
+});
+
+test('migrations take an advisory lock so parallel cold starts cannot collide', async () => {
+  // Without the lock, two instances applying 0001_init.sql at once made one fail
+  // with "duplicate key value violates unique constraint pg_type_typname_nsp_index".
+  const source = fs.readFileSync(path.join(ROOT, 'server/migrate.js'), 'utf8');
+  assert.match(source, /pg_advisory_lock/, 'migrations no longer take an advisory lock');
+  assert.match(source, /pg_advisory_unlock/, 'the advisory lock is never released');
+});
+
+test('the websocket listener is attached before the first database query', async () => {
+  // A ping sent the moment the socket opened was dropped when the handler was
+  // registered after awaiting the family list — reliably so on Postgres.
+  const source = fs.readFileSync(path.join(ROOT, 'server/realtime.js'), 'utf8');
+  const listenerAt = source.indexOf("ws.on('message'");
+  const firstAwaitAt = source.indexOf('await familyService.listFamilies');
+  assert.ok(listenerAt !== -1, 'no message listener found');
+  assert.ok(firstAwaitAt !== -1, 'listFamilies call not found');
+  assert.ok(listenerAt < firstAwaitAt, 'the message listener is registered after an await, so early messages are lost');
+});

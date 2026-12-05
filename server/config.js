@@ -81,6 +81,41 @@ function deriveEncryptionKey() {
   return Buffer.from(crypto.hkdfSync('sha256', sessionSecret, 'familycircle-salt', 'location-encryption-v1', 32));
 }
 
+/*
+ * Resolve the Postgres connection string.
+ *
+ * Every storage integration names its variable differently: a Neon store sets
+ * POSTGRES_URL, Vercel Postgres sets POSTGRES_URL, Supabase sets POSTGRES_URL
+ * plus a pooled pair, and Neon's Prisma helper adds POSTGRES_PRISMA_URL and
+ * POSTGRES_URL_NON_POOLING. Reading only DATABASE_URL makes "Connect Store" in
+ * the Vercel dashboard look like it did nothing at all — the deployment keeps
+ * answering DATABASE_NOT_CONFIGURED while a perfectly good database sits there.
+ *
+ * DATABASE_URL stays first so an explicit override always beats whatever a
+ * store injects. A value that is not a postgres:// URL is not considered here;
+ * it still falls through to DATABASE_URL so sqlite: overrides keep working.
+ */
+export const DATABASE_URL_VARS = [
+  'DATABASE_URL',
+  'POSTGRES_URL', // Vercel Postgres, Neon, Supabase
+  'POSTGRES_PRISMA_URL', // Neon, pooled
+  'POSTGRES_URL_NON_POOLING', // Neon, direct connection
+  'NEON_DATABASE_URL',
+  'SUPABASE_DB_URL',
+  'PG_URL',
+];
+
+export function resolveDatabaseUrl(env = process.env) {
+  for (const key of DATABASE_URL_VARS) {
+    const raw = String(env[key] || '').trim();
+    if (/^postgres(ql)?:\/\//i.test(raw)) return { url: raw, variable: key };
+  }
+  const fallback = String(env.DATABASE_URL || '').trim();
+  return { url: fallback, variable: fallback ? 'DATABASE_URL' : null };
+}
+
+const RESOLVED_DATABASE = resolveDatabaseUrl();
+
 function parseOrigins() {
   const list = (process.env.ALLOWED_ORIGINS || process.env.APP_ORIGIN || '')
     .split(',')
@@ -106,7 +141,10 @@ export const config = {
   version: '1.0.0',
 
   // Database: postgres://… uses pg, anything else falls back to the embedded SQLite engine.
-  databaseUrl: process.env.DATABASE_URL || '',
+  // `databaseUrl` is the resolved string; `databaseUrlVariable` names the variable
+  // it came from so the deployment can say which one to fix.
+  databaseUrl: RESOLVED_DATABASE.url,
+  databaseUrlVariable: RESOLVED_DATABASE.variable,
   sqlitePath: process.env.SQLITE_PATH || path.join(DATA_DIR, 'familycircle.sqlite'),
 
   // Sessions & crypto

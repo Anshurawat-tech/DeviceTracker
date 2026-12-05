@@ -31,7 +31,8 @@ function ensureSqlite() {
   return sqlite;
 }
 
-async function ensurePostgres() {
+/** The shared Postgres pool (lazily created). Exported so migrations can hold an advisory lock. */
+export async function ensurePostgres() {
   if (pool) return pool;
   const pg = await import('pg');
   const Pool = pg.default?.Pool || pg.Pool;

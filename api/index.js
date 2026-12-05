@@ -14,19 +14,23 @@
  *   • No in-process rate limiting across invocations. Exact global limits need a
  *     shared store; per-invocation limits here are best-effort by design.
  */
-import { config, validateConfig } from '../server/config.js';
+import { config, validateConfig, DATABASE_URL_VARS } from '../server/config.js';
 import { createApp } from '../server/app.js';
 import { logger } from '../server/lib/logger.js';
 
 const isServerless = Boolean(process.env.VERCEL);
+// config.databaseUrl is already resolved from DATABASE_URL or any of the
+// variables a storage integration injects (see config.js → resolveDatabaseUrl).
 const hasPostgres = /^postgres(ql)?:\/\//i.test(config.databaseUrl || '');
 
 const MISSING_DB_MESSAGE = [
-  'DATABASE_URL must point at a Postgres database when deploying to Vercel.',
+  'No Postgres database is configured for this deployment.',
   'Vercel has no persistent disk, so the embedded SQLite database cannot be used:',
   'every invocation would start from an empty schema and users would disappear.',
-  'Set DATABASE_URL (Neon, Supabase, Vercel Postgres, …) in Project Settings →',
-  'Environment Variables, then redeploy. See README → Deployment → Vercel.',
+  'Add one with Project → Storage → Create Database (Vercel Postgres, Neon, Supabase …),',
+  'or set DATABASE_URL to a postgres:// connection string',
+  '(POSTGRES_URL and POSTGRES_PRISMA_URL are accepted too), then redeploy.',
+  'See README → Deployment → Vercel.',
 ].join(' ');
 
 let appPromise = null;
@@ -68,7 +72,10 @@ if (isServerless && !hasPostgres) {
   //
   // The static site is still served, so the deployment is browsable and the
   // message appears in context rather than as a bare JSON error on the root.
-  logger.error('serverless.preflight_failed', { error: MISSING_DB_MESSAGE });
+  logger.error('serverless.preflight_failed', {
+    error: MISSING_DB_MESSAGE,
+    looked_for: DATABASE_URL_VARS,
+  });
 } else {
   if (!hasPostgres) {
     logger.warn('serverless.using_sqlite', {

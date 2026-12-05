@@ -470,24 +470,52 @@ npm run verify        # everything above, plus static analysis
 
 ### Vercel
 
-`vercel.json` and `api/index.js` are included and the deployment is ready to run; two
-environment variables are required before it is fully live.
+`vercel.json` and `api/index.js` are included and the deployment is ready to run; a
+database and one secret are required before it is fully live.
 
-**1. `DATABASE_URL` — a Postgres database.** Not optional. Serverless has no persistent
-disk, so the embedded SQLite file cannot work: every invocation would start from an empty
-schema and accounts would vanish. Create a free database at [Neon](https://neon.tech) or
-[Supabase](https://supabase.com), copy the `postgres://…` connection string, and add it in
-**Project Settings → Environment Variables**. Migrations run automatically on the first
-request of each instance.
+**1. A Postgres database.** Not optional. Serverless has no persistent disk, so the
+embedded SQLite file cannot work: every invocation would start from an empty schema and
+accounts would vanish.
 
-Until it is set, the site loads normally and every API call returns:
+The easiest way is to let Vercel provision one: **Project → Storage → Create Database →
+Neon** (or the Vercel Postgres / Supabase integration). Connecting the store injects the
+connection variables automatically — no copying and pasting.
+
+If you create the database somewhere else, set **either** of these in
+**Project Settings → Environment Variables**:
+
+| Variable | Notes |
+| --- | --- |
+| `DATABASE_URL` | The canonical name; an explicit value here always wins. |
+| `POSTGRES_URL` | What a Vercel storage integration injects. |
+| `POSTGRES_PRISMA_URL` / `POSTGRES_URL_NON_POOLING` | What the Neon integration injects. |
+
+For a serverless deployment prefer the **pooled** connection string (the one with
+`-pooler` in the host, or port `6543`): every invocation opens its own connection, and the
+direct port runs out of slots under load.
+
+Migrations run automatically on the first request of each instance. Many instances boot at
+once, so they are serialised with a Postgres advisory lock — otherwise two cold starts would
+both try to create the same tables and one would fail with a duplicate-key error.
+
+Until a database is configured, the site loads normally and every API call returns:
 
 ```json
-{ "error": { "code": "DATABASE_NOT_CONFIGURED", "message": "DATABASE_URL must point at …" } }
+{ "error": { "code": "DATABASE_NOT_CONFIGURED", "message": "No Postgres database is configured for this deployment." } }
 ```
 
 That is deliberate — a loud, specific 503 beats silently writing to a filesystem that
 forgets everything.
+
+To check the whole deployment path against a real database before shipping:
+
+```bash
+DATABASE_URL=postgres://… npm run verify:postgres
+```
+
+It drives the actual Vercel entrypoint (`api/index.js`) request by request and asserts the
+schema is created, an account can sign up, the session survives into the next invocation, a
+family can be created, and a duplicate signup is rejected.
 
 **2. `SESSION_SECRET` — any long random string** (`openssl rand -base64 48`). Required in
 production; sessions cannot be signed without it.
