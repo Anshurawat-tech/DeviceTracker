@@ -39,3 +39,23 @@
   src: url('/vendor/fonts/inter-latin-800-normal.woff2') format('woff2'),
        url('/vendor/fonts/inter-latin-800-normal.woff') format('woff');
 }
+
+/* Poppins — display face for headings. Geometric and round, matching the
+   reference design's family. Self-hosted for the same reason as Inter: no
+   external request, no CSP exception, works offline in the PWA. */
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/vendor/fonts/poppins-latin-600-normal.woff2') format('woff2'),
+       url('/vendor/fonts/poppins-latin-600-normal.woff') format('woff');
+}
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/vendor/fonts/poppins-latin-700-normal.woff2') format('woff2'),
+       url('/vendor/fonts/poppins-latin-700-normal.woff') format('woff');
+}
