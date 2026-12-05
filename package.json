@@ -19,7 +19,9 @@
     "check:imports": "node tools/check-imports.mjs",
     "test:ui": "node tools/dom-smoke.mjs",
     "test:e2e": "node tools/e2e-smoke.mjs",
-    "verify": "npm run check:imports && npm run check:ui && npm test && npm run test:e2e && npm run test:ui"
+    "verify": "npm run check:imports && npm run check:ui && npm run check:css && npm test && npm run test:e2e && npm run test:ui",
+    "check:css": "node tools/check-css.mjs",
+    "icons": "node scripts/build-icons.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.1.0",

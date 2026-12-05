@@ -344,6 +344,7 @@ npm run verify        # everything above, plus static analysis
 | `npm run test:ui` | `public/index.html` + the real ES modules in jsdom: boot, tab switching, a real signup through the form, and navigation across all six sections |
 | `npm run check:ui` | Every icon exists in the sprite, every `getElementById` target is created, every `data-action` has a handler, and every client REST call matches a server route |
 | `npm run check:imports` | Every named ES import is actually exported |
+| `npm run check:css` | Every class used in markup has a CSS rule (catches unstyled UI) |
 
 `npm run test:ui` needs `jsdom` (`npm i -D jsdom`) and a server already running.
 
@@ -482,8 +483,9 @@ public/
   js/                 api, store, ui, geo, realtime, data, maps, views, app, install
   sw.js               Service worker (offline shell, tile cache, push)
 tests/                node:test suites (auth, family, locations)
-tools/                static-check, check-imports, e2e-smoke, dom-smoke
+tools/                static-check, check-imports, check-css, e2e-smoke, dom-smoke
 scripts/seed-demo.js  Demo family seeder
+scripts/build-icons.mjs  Regenerates every PWA icon from the brand tokens
 ```
 
 ## License

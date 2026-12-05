@@ -889,3 +889,52 @@ body.sidebar-open { overflow: hidden; }
 .matrix .switch-track { width: 38px; height: 22px; }
 .matrix .switch-track::after { width: 16px; height: 16px; }
 .matrix input:checked + .switch-track::after { transform: translateX(16px); }
+
+/* ── modal body ──────────────────────────────────────────────────────────── */
+/* The scrollable content area between the header and the action row. Long
+   content (permission matrixes, device lists) must not push the buttons off
+   a short mobile viewport. */
+.modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 -4px;
+  padding: 2px 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.modal-body > :first-child { margin-top: 0; }
+.modal-body > :last-child { margin-bottom: 0; }
+.modal-body p { font-size: 0.86rem; color: var(--text-2); line-height: 1.55; }
+.modal-body ul { padding-left: 18px; font-size: 0.85rem; color: var(--text-2); }
+.modal-body li + li { margin-top: 6px; }
+
+/* ── pending join-request row ────────────────────────────────────────────── */
+/* A pending member needs approve/revoke affordances inline, so the row wraps
+   into two lines on narrow screens instead of crushing the name. */
+.pending-row {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px 11px;
+  padding: 12px 4px;
+}
+.pending-row .avatar { margin-top: 1px; }
+.pending-row .grow { flex: 1 1 140px; min-width: 0; }
+.pending-row .grow strong { display: block; font-size: 0.87rem; font-weight: 600; color: var(--text-1); }
+.pending-row .grow span { display: block; font-size: 0.75rem; color: var(--text-3); margin-top: 1px; }
+.pending-row .row-actions,
+.pending-row .pending-actions {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+@media (max-width: 420px) {
+  .pending-row .row-actions,
+  .pending-row .pending-actions { margin-left: 0; width: 100%; }
+  .pending-row .row-actions .btn,
+  .pending-row .pending-actions .btn { flex: 1; }
+}
