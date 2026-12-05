@@ -14,6 +14,7 @@
   <link rel="icon" href="/favicon.png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="/styles/app.css" />
+  <link rel="stylesheet" href="/styles/home.css" />
   <link rel="stylesheet" href="/styles/fonts.css" />
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
   <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css" />
@@ -98,6 +99,247 @@
   <span class="sr-only">Loading FamilyCircle…</span>
 </div>
 
+<!-- ───────────────────────────── marketing home ───────────────────────────── -->
+<!-- The first thing a visitor sees. Deliberately a real page, not a modal in
+     front of a sign-in form: someone who has never heard of this should be able
+     to read what it is, and someone who is already a member should be able to
+     get straight to the app. `#home-screen` is shown only when the visitor has
+     no session; `boot()` decides, so a signed-in reload never flashes a pitch.
+     Every class is prefixed `home-` because app.css already defines `.map-card`,
+     `.dot` and `.btn` — unprefixed names would silently inherit dashboard styles. -->
+<section id="home-screen" class="home" hidden>
+  <header class="home-topbar">
+    <div class="home-wrap home-topbar-inner">
+      <a class="brand" href="#home" data-action="home-top" aria-label="FamilyCircle home">
+        <img src="/icons/icon-192.png" alt="" class="brand-mark" width="36" height="36" />
+        <span class="brand-name">Family<span>Circle</span></span>
+      </a>
+
+      <nav class="home-nav" aria-label="Page sections">
+        <a href="#home-how">How it works</a>
+        <a href="#home-why">Why FamilyCircle</a>
+        <a href="#home-faq">FAQ</a>
+      </nav>
+
+      <div class="home-topbar-actions">
+        <button class="btn btn-ghost btn-sm" type="button" data-action="home-signin">Sign in</button>
+        <button class="btn btn-primary btn-sm" type="button" data-action="home-signup">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-user-plus"></use></svg> Create account
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- hero -->
+    <section class="home-hero" id="home">
+      <div class="home-wrap">
+        <p class="home-eyebrow">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-shield-check"></use></svg>
+          Private by design · host approves every member
+        </p>
+
+        <h1>Know where your family is,<br /><span class="home-grad">without tracking strangers</span></h1>
+
+        <p class="home-lede">
+          One private circle for the people you actually live with. Everyone on the map agreed to be
+          there, and the host decides who joins.
+        </p>
+
+        <div class="home-cta">
+          <button class="btn btn-primary btn-lg" type="button" data-action="home-signup">
+            Create your family circle
+            <svg class="icon" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+          </button>
+          <button class="btn btn-outline btn-lg" type="button" data-action="home-signin">I already have an account</button>
+        </div>
+
+        <ul class="home-points">
+          <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg> No card, no trial timer</li>
+          <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg> Works in any modern browser</li>
+          <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg> Stop sharing whenever you want</li>
+        </ul>
+
+        <!-- Product preview drawn in CSS rather than a screenshot, so it cannot
+             go stale as the dashboard changes. aria-hidden: it is decoration;
+             the three steps below carry the same information as real text. -->
+        <div class="home-preview" aria-hidden="true">
+          <div class="home-map">
+            <div class="home-map-grid"></div>
+            <span class="home-pin home-pin-a"><i></i><b>Home</b></span>
+            <span class="home-pin home-pin-b"><i></i><b>Mum</b></span>
+            <span class="home-pin home-pin-c"><i></i><b>School</b></span>
+            <div class="home-map-bar">
+              <span class="dot-live"></span> 3 members sharing now
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- how it works -->
+    <section class="home-section" id="home-how">
+      <div class="home-wrap">
+        <header class="home-section-head">
+          <p class="home-eyebrow">How it works</p>
+          <h2>Three steps, then you are on the map</h2>
+          <p class="home-section-lede">No setup ritual. Your phone number is your account, and you are in a circle in under a minute.</p>
+        </header>
+
+        <div class="home-steps">
+          <article class="home-step">
+            <span class="home-step-n">1</span>
+            <h3>Sign up with your number</h3>
+            <p>Your phone number is your account ID. No email confirmation loop, no app store detour.</p>
+          </article>
+          <article class="home-step">
+            <span class="home-step-n">2</span>
+            <h3>Create or join a circle</h3>
+            <p>Share an invite code, or — as host — approve each person who asks to join.</p>
+          </article>
+          <article class="home-step">
+            <span class="home-step-n">3</span>
+            <h3>See each other on the map</h3>
+            <p>Live positions, accuracy rings and last-seen times, in street, satellite or 3D view.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- why -->
+    <section class="home-section home-section-alt" id="home-why">
+      <div class="home-wrap">
+        <header class="home-section-head">
+          <p class="home-eyebrow">Why FamilyCircle</p>
+          <h2>Built for one family, not for everyone</h2>
+          <p class="home-section-lede">
+            Most “phone tracker” sites promise to find any number. We do the opposite on purpose —
+            and that difference matters when this goes on your family's phones.
+          </p>
+        </header>
+
+        <div class="home-features">
+          <article class="home-feature">
+            <span class="home-feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-user-check"></use></svg></span>
+            <h3>Host approval, always</h3>
+            <p>Nobody appears on your map until the host approves them. There is no way to look someone up by phone number.</p>
+          </article>
+          <article class="home-feature">
+            <span class="home-feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg></span>
+            <h3>Street, satellite and 3D</h3>
+            <p>Switch map styles without losing the family view. Accuracy and last-seen are always shown, so you are never guessing.</p>
+          </article>
+          <article class="home-feature">
+            <span class="home-feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-siren"></use></svg></span>
+            <h3>One-tap SOS</h3>
+            <p>Raise an alert that reaches every approved member of your circle, with your location attached.</p>
+          </article>
+          <article class="home-feature">
+            <span class="home-feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg></span>
+            <h3>You control what is shared</h3>
+            <p>Stop sharing at any time. The host sets permissions per member and can revoke them in a tap.</p>
+          </article>
+          <article class="home-feature">
+            <span class="home-feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg></span>
+            <h3>Encrypted in transit and at rest</h3>
+            <p>Sessions live in secure HttpOnly cookies, and coordinates are encrypted before they are stored.</p>
+          </article>
+          <article class="home-feature">
+            <span class="home-feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-smartphone"></use></svg></span>
+            <h3>Installable, no app store</h3>
+            <p>Add it to your home screen and it opens full-screen like an app. Nothing to download from Play or the App Store.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- honest limits -->
+    <section class="home-section">
+      <div class="home-wrap">
+        <div class="home-limits">
+          <h2>What this does <em>not</em> do</h2>
+          <p>Being clear up front saves everyone time:</p>
+          <ul>
+            <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-info"></use></svg> It cannot locate a phone number you do not have permission to see.</li>
+            <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-info"></use></svg> It cannot share a location while the browser tab is closed — that needs a native app.</li>
+            <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-info"></use></svg> It is not a spy tool. Every member can see who else is in the circle.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="home-section home-section-alt" id="home-faq">
+      <div class="home-wrap home-wrap-narrow">
+        <header class="home-section-head">
+          <p class="home-eyebrow">FAQ</p>
+          <h2>Questions people actually ask</h2>
+        </header>
+
+        <div class="home-faq">
+          <details>
+            <summary>Can I look someone up by their phone number?</summary>
+            <p>No — and that is deliberate. Adding someone requires an invite code and the family host's
+               approval. Nobody can be located without their own account and their consent.</p>
+          </details>
+          <details>
+            <summary>Do I need to install anything?</summary>
+            <p>No. FamilyCircle runs in the browser. You can optionally add it to your home screen, which
+               makes it open full-screen like a native app.</p>
+          </details>
+          <details>
+            <summary>Does it work with background location?</summary>
+            <p>Not currently. Location is shared while the tab is open. Background tracking needs a native
+               app, which is not part of this build — and the app says so on the map screen rather than
+               pretending otherwise.</p>
+          </details>
+          <details>
+            <summary>Who can see my location?</summary>
+            <p>Only members of your own circle that the host has approved, and only while you are sharing.
+               You can stop sharing at any time and your last position stops updating.</p>
+          </details>
+          <details>
+            <summary>Is there a subscription?</summary>
+            <p>No. There is no trial timer, no card on file and no pricing page to get past.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- closing CTA -->
+    <section class="home-section home-cta-section">
+      <div class="home-wrap">
+        <div class="home-cta-card">
+          <h2>Start your family circle</h2>
+          <p>The people you add have to say yes. That is the whole point.</p>
+          <div class="home-cta">
+            <button class="btn btn-primary btn-lg" type="button" data-action="home-signup">
+              Create your circle
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+            </button>
+            <button class="btn btn-outline btn-lg" type="button" data-action="home-signin">Sign in</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="home-footer">
+    <div class="home-wrap home-footer-inner">
+      <div class="home-footer-brand">
+        <img src="/icons/icon-192.png" alt="" width="28" height="28" />
+        <span>FamilyCircle</span>
+      </div>
+      <p class="home-footer-note">A private family location circle. Members are approved by the host.</p>
+      <div class="home-footer-links">
+        <button class="link-btn" type="button" data-action="home-signin">Sign in</button>
+        <button class="link-btn" type="button" data-action="home-signup">Create account</button>
+        <a href="#home-how">How it works</a>
+      </div>
+    </div>
+  </footer>
+</section>
+
 <!-- ───────────────────────────── auth screen ───────────────────────────── -->
 <section id="auth-screen" class="auth-layout" hidden>
   <!-- Simple entry page: one hero line, one phone field, one primary action.
@@ -108,9 +350,14 @@
       <img src="/icons/icon-192.png" alt="" class="brand-mark" width="36" height="36" />
       <span class="brand-name">Family<span>Circle</span></span>
     </a>
-    <button class="btn btn-sm btn-ghost" type="button" data-action="open-install" id="auth-install-btn" hidden>
-      <svg class="icon icon-sm"><use href="#i-download"></use></svg> Install
-    </button>
+    <div class="home-topbar-actions">
+      <a class="auth-back" href="/" data-action="back-home">
+        <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg> Back to website
+      </a>
+      <button class="btn btn-sm btn-ghost" type="button" data-action="open-install" id="auth-install-btn" hidden>
+        <svg class="icon icon-sm"><use href="#i-download"></use></svg> Install
+      </button>
+    </div>
   </header>
 
   <main class="auth-main">

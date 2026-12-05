@@ -1,0 +1,371 @@
+/* ============================================================================
+   FamilyCircle — marketing home page
+   ----------------------------------------------------------------------------
+   Loaded after app.css so it can reuse the design tokens (colours, radii,
+   shadows, type scale) and the shared `.btn` / `.brand` / `.icon` primitives.
+   Everything here is namespaced `home-` on purpose: app.css already defines
+   `.map-card`, `.dot`, `.step-*` and friends for the dashboard, and unprefixed
+   names would inherit dashboard styling in ways that are painful to trace.
+   ========================================================================== */
+
+.home {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.home-wrap {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 var(--page-pad);
+}
+.home-wrap-narrow { max-width: 800px; }
+
+/* ---------------------------------------------------------------- top bar */
+.home-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(7, 12, 24, 0.82);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border-soft);
+}
+.home-topbar-inner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.home-nav { display: none; gap: 24px; }
+.home-nav a {
+  color: var(--text-2);
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 500;
+  padding: 6px 0;
+  border-bottom: 2px solid transparent;
+  transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.home-nav a:hover { color: var(--text); border-bottom-color: var(--blue); }
+.home-topbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+/* ------------------------------------------------------------------- hero */
+.home-hero { padding: 44px 0 16px; text-align: center; }
+
+.home-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 6px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: rgba(59, 130, 246, 0.08);
+  color: var(--text-2);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.home-eyebrow .icon { color: var(--green-bright); flex: 0 0 auto; }
+
+.home-hero h1 {
+  margin: 0 auto 18px;
+  max-width: 20ch;
+  font-size: clamp(2rem, 1.3rem + 3.4vw, 3.5rem);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+}
+.home-grad {
+  background: linear-gradient(120deg, var(--blue-bright) 0%, var(--purple-bright) 55%, var(--blue-bright) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.home-lede {
+  margin: 0 auto 30px;
+  max-width: 54ch;
+  color: var(--text-2);
+  font-size: clamp(0.98rem, 0.9rem + 0.4vw, 1.12rem);
+  line-height: 1.6;
+}
+
+.home-cta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 430px;
+  margin: 0 auto;
+}
+
+.home-points {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 20px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-3);
+  font-size: 0.84rem;
+}
+.home-points li { display: inline-flex; align-items: center; gap: 6px; }
+.home-points .icon { color: var(--green); }
+
+/* Stylised map preview. Pure CSS — no image request, and no screenshot that
+   can drift out of date as the dashboard changes. */
+.home-preview { margin: 42px auto 0; max-width: 880px; }
+.home-map {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  background:
+    radial-gradient(620px 300px at 28% 18%, rgba(59, 130, 246, 0.18), transparent 62%),
+    linear-gradient(160deg, #0b1729 0%, #0a1122 100%);
+  box-shadow: var(--shadow-lg);
+}
+.home-map-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(43, 61, 97, 0.34) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(43, 61, 97, 0.34) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(circle at 50% 45%, #000 18%, transparent 76%);
+  mask-image: radial-gradient(circle at 50% 45%, #000 18%, transparent 76%);
+}
+
+.home-pin {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 9px;
+  border-radius: var(--radius-pill);
+  background: rgba(14, 22, 40, 0.94);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.home-pin i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.18); }
+.home-pin-b i { background: var(--blue); box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.18); }
+.home-pin-c i { background: var(--purple-bright); box-shadow: 0 0 0 4px rgba(167, 139, 250, 0.18); }
+.home-pin-a { left: 14%; top: 44%; }
+.home-pin-b { left: 46%; top: 24%; }
+.home-pin-c { left: 68%; top: 57%; }
+
+.home-map-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 15px;
+  border-radius: var(--radius-pill);
+  background: rgba(14, 22, 40, 0.95);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------- sections */
+.home-section { padding: 58px 0; }
+.home-section-alt {
+  background: linear-gradient(180deg, rgba(18, 28, 51, 0.52), rgba(10, 17, 34, 0.18));
+  border-top: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border-soft);
+}
+.home-section-head { text-align: center; margin-bottom: 34px; }
+.home-section-head .home-eyebrow { margin-bottom: 14px; }
+.home-section-head h2 {
+  margin: 0 0 12px;
+  font-size: clamp(1.45rem, 1.1rem + 1.6vw, 2.1rem);
+  line-height: 1.2;
+  letter-spacing: -0.028em;
+  font-weight: 800;
+}
+.home-section-lede {
+  max-width: 60ch;
+  margin: 0 auto;
+  color: var(--text-2);
+  font-size: 0.97rem;
+  line-height: 1.6;
+}
+
+/* steps */
+.home-steps { display: grid; gap: 14px; }
+.home-step {
+  padding: 24px 20px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.home-step-n {
+  display: inline-grid;
+  place-content: center;
+  width: 32px;
+  height: 32px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--grad-primary);
+  color: #06122a;
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+.home-step h3 { margin: 0 0 6px; font-size: 1rem; letter-spacing: -0.012em; }
+.home-step p { margin: 0; color: var(--text-2); font-size: 0.9rem; line-height: 1.55; }
+
+/* feature cards */
+.home-features { display: grid; gap: 14px; }
+.home-feature {
+  padding: 22px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.home-feature:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+.home-feature-icon {
+  display: inline-grid;
+  place-content: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 13px;
+  border-radius: var(--radius-sm);
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.26);
+  color: var(--blue-bright);
+}
+.home-feature h3 { margin: 0 0 6px; font-size: 0.97rem; letter-spacing: -0.01em; }
+.home-feature p { margin: 0; color: var(--text-2); font-size: 0.88rem; line-height: 1.55; }
+
+/* honest limits */
+.home-limits {
+  padding: 26px 22px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--blue);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.home-limits h2 { margin: 0 0 8px; font-size: 1.22rem; letter-spacing: -0.02em; }
+.home-limits h2 em { color: var(--blue-bright); font-style: normal; }
+.home-limits p { margin: 0 0 14px; color: var(--text-2); font-size: 0.92rem; }
+.home-limits ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.home-limits li { display: flex; align-items: flex-start; gap: 10px; color: var(--text-2); font-size: 0.9rem; line-height: 1.55; }
+.home-limits .icon { color: var(--text-3); margin-top: 3px; flex: 0 0 auto; }
+
+/* FAQ */
+.home-faq { display: grid; gap: 10px; }
+.home-faq details {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+.home-faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 15px 18px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.93rem;
+  list-style: none;
+}
+.home-faq summary::-webkit-details-marker { display: none; }
+.home-faq summary::after {
+  content: '+';
+  flex: 0 0 auto;
+  font-size: 1.2rem;
+  line-height: 1;
+  color: var(--blue-bright);
+}
+.home-faq details[open] summary::after { content: '−'; }
+.home-faq summary:hover { background: var(--surface-2); }
+.home-faq details p { margin: 0; padding: 0 18px 16px; color: var(--text-2); font-size: 0.9rem; line-height: 1.6; }
+
+/* closing CTA */
+.home-cta-section { padding-bottom: 64px; }
+.home-cta-card {
+  padding: 38px 22px;
+  text-align: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  background:
+    radial-gradient(600px 240px at 50% 0%, rgba(59, 130, 246, 0.18), transparent 70%),
+    var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.home-cta-card h2 { margin: 0 0 8px; font-size: clamp(1.35rem, 1.1rem + 1.1vw, 1.9rem); letter-spacing: -0.025em; }
+.home-cta-card > p { margin: 0 0 24px; color: var(--text-2); }
+
+/* ---------------------------------------------------------------- footer */
+.home-footer { margin-top: auto; border-top: 1px solid var(--border-soft); background: rgba(10, 17, 34, 0.6); padding: 26px 0 34px; }
+.home-footer-inner { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.home-footer-brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; font-size: 0.92rem; }
+.home-footer-brand img { border-radius: 8px; }
+.home-footer-note { margin: 0; max-width: 44ch; color: var(--text-3); font-size: 0.83rem; }
+.home-footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 20px; font-size: 0.85rem; }
+.home-footer-links a { color: var(--text-2); text-decoration: none; }
+.home-footer-links a:hover { color: var(--text); text-decoration: underline; }
+
+/* ---------------------------------------------------- a way back from auth */
+/* The auth screen is reached from the home page, so it needs a visible way
+   back. Sits under the brand in the top bar. */
+.auth-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 0.84rem;
+  font-weight: 500;
+  text-decoration: none;
+  padding: 4px 0;
+}
+.auth-back:hover { color: var(--text); text-decoration: none; }
+.auth-back .icon { width: 15px; height: 15px; }
+
+/* Body flag set by showScreen() while the marketing page is up. The home page
+   manages its own background, so the dashboard's fixed mesh is hidden behind it
+   — without this the mesh bleeds through the transparent footer. */
+body.on-home { background: var(--bg); }
+
+/* ------------------------------------------------------------- responsive */
+@media (min-width: 620px) {
+  .home-cta { flex-direction: row; justify-content: center; max-width: none; }
+  .home-cta .btn { flex: 0 0 auto; }
+  .home-steps { grid-template-columns: repeat(3, 1fr); }
+  .home-features { grid-template-columns: repeat(2, 1fr); }
+  .home-footer-inner { flex-direction: row; justify-content: space-between; text-align: left; }
+}
+
+@media (min-width: 900px) {
+  .home-nav { display: flex; }
+  .home-hero { padding: 68px 0 22px; }
+  .home-section { padding: 74px 0; }
+  .home-features { grid-template-columns: repeat(3, 1fr); }
+  .home-cta-card { padding: 48px 40px; }
+}
+
+/* Respect reduced-motion: the hover lifts and smooth scrolling are decorative. */
+@media (prefers-reduced-motion: reduce) {
+  .home { scroll-behavior: auto; }
+  .home-feature:hover { transform: none; }
+}

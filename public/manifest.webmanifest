@@ -2,7 +2,7 @@
   "name": "FamilyCircle — Family Location Safety",
   "short_name": "FamilyCircle",
   "description": "Private family servers with host-approved members and live location sharing.",
-  "start_url": "/?source=pwa",
+  "start_url": "/app?source=pwa",
   "scope": "/",
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
@@ -20,7 +20,7 @@
   ],
   "screenshots": [],
   "shortcuts": [
-    { "name": "Live map", "short_name": "Map", "url": "/?view=map", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Safety", "short_name": "Safety", "url": "/?view=safety", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Live map", "short_name": "Map", "url": "/app?view=map", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Safety", "short_name": "Safety", "url": "/app?view=safety", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

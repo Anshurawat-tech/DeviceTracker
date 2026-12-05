@@ -143,6 +143,26 @@ Dark navy interface with six sections — **Overview, Live map, Members, Safety,
 Account settings** — plus toasts, modals, skeleton loaders, empty states and error states
 throughout. Every button performs a real action.
 
+### Website and entry flow
+
+The link opens a marketing page, not a sign-in form. One route table decides where a
+visitor lands, so the behaviour is testable rather than implied by CSS:
+
+| URL | Session | Screen |
+| --- | --- | --- |
+| `/` | none | website |
+| `/app` or `/app?mode=login\|signup` | none | sign-in form, on that tab |
+| any | valid | dashboard |
+
+- The website needs no API. If the backend is unreachable the page still renders; only
+  `/app` shows the boot error, because the dashboard genuinely cannot start without config.
+- The page reuses the app's design tokens (`public/styles/home.css`) and is readable
+  before any JavaScript runs.
+- It deliberately omits the reference site's "enter any number to locate" field and its
+  trial funnel: this app cannot locate a number you were not approved to see, and there is
+  no payment system behind a "start trial" button. The page says so in plain words, and
+  `tests/entry-flow.test.mjs` keeps that copy honest.
+
 ### PWA
 - Web app manifest, maskable icons, Apple touch icon.
 - Service worker with an offline shell, network-first navigation, cache-first static assets,
