@@ -521,6 +521,18 @@ It drives the actual Vercel entrypoint (`api/index.js`) request by request and a
 schema is created, an account can sign up, the session survives into the next invocation, a
 family can be created, and a duplicate signup is rejected.
 
+**Check the deployment actually uses it.** The browser console will show
+`DATABASE_NOT_CONFIGURED` until a deployment is built *after* the database was attached —
+Vercel does not restart running deployments. Redeploy once (Project → Deployments → ⋯ →
+Redeploy). If a deployment is somehow still unconfigured, the environment list in
+**Settings → Environment Variables** confirms whether the store injected its variables at all.
+
+**Deployment Protection must be off, or nobody can use the app.** With Vercel Authentication
+enabled, the HTML is still served but every `/api/*` request redirects to a Vercel login page,
+so the app reports "Cannot reach the server" for every visitor. Turn it off at
+**Project → Settings → Deployment Protection → Vercel Authentication → Disabled** (this is a
+team-level setting).
+
 **2. `SESSION_SECRET` — any long random string** (`openssl rand -base64 48`). Required in
 production; sessions cannot be signed without it.
 
