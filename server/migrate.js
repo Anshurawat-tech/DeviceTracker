@@ -3,13 +3,45 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
-import { dialect, all, execScript, ensureMigrationsTable, appliedMigrations, recordMigration, markInitialized } from './lib/db.js';
+import { dialect, all, execScript, ensureMigrationsTable, appliedMigrations, recordMigration, markInitialized, ensurePostgres } from './lib/db.js';
 import { logger } from './lib/logger.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.join(__dirname, 'migrations', dialect);
 
+/**
+ * Postgres advisory lock key for migrations.
+ *
+ * Serverless platforms boot many instances in parallel, and a cold start runs
+ * migrations on the first request. Two instances applying 0001_init.sql at the
+ * same instant both see it as pending and both execute it; `CREATE TABLE IF NOT
+ * EXISTS` is not atomic against a concurrent identical statement, so one loses
+ * with `duplicate key value violates unique constraint "pg_type_typname_nsp_index"`.
+ * With N cold instances the odds of at least one losing are high, and the loser
+ * answers 500 to whatever request happened to arrive first.
+ *
+ * An advisory lock serialises the migration run: whoever holds it migrates, and
+ * everyone else waits and then finds the schema already applied.
+ */
+const MIGRATION_LOCK_KEY = 4815162342;
+
 export async function migrate({ silent = false } = {}) {
+  if (dialect === 'postgres') {
+    const pool = await ensurePostgres();
+    const client = await pool.connect();
+    try {
+      // Session-level lock: held for exactly this connection, released in finally.
+      await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK_KEY]);
+      return await runMigrations({ silent });
+    } finally {
+      await client.query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK_KEY]).catch(() => {});
+      client.release();
+    }
+  }
+  return runMigrations({ silent });
+}
+
+async function runMigrations({ silent = false } = {}) {
   await ensureMigrationsTable();
   const applied = await appliedMigrations();
   if (!fs.existsSync(MIGRATIONS_DIR)) throw new Error(`Missing migrations directory: ${MIGRATIONS_DIR}`);
@@ -22,6 +54,10 @@ export async function migrate({ silent = false } = {}) {
       await recordMigration(file);
       if (!silent) logger.info(`migration applied: ${file}`, { dialect });
     } catch (err) {
+      // A migration that raced another process while we waited for the lock is
+      // not an error: re-check whether the schema is already in place.
+      const already = await appliedMigrations().catch(() => new Set());
+      if (already.has(file)) continue;
       logger.error(`migration failed: ${file}`, { dialect, error: err.message });
       throw err;
     }

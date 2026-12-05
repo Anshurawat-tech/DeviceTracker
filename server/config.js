@@ -81,12 +81,54 @@ function deriveEncryptionKey() {
   return Buffer.from(crypto.hkdfSync('sha256', sessionSecret, 'familycircle-salt', 'location-encryption-v1', 32));
 }
 
+/*
+ * Resolve the Postgres connection string.
+ *
+ * Every storage integration names its variable differently: a Neon store sets
+ * POSTGRES_URL, Vercel Postgres sets POSTGRES_URL, Supabase sets POSTGRES_URL
+ * plus a pooled pair, and Neon's Prisma helper adds POSTGRES_PRISMA_URL and
+ * POSTGRES_URL_NON_POOLING. Reading only DATABASE_URL makes "Connect Store" in
+ * the Vercel dashboard look like it did nothing at all — the deployment keeps
+ * answering DATABASE_NOT_CONFIGURED while a perfectly good database sits there.
+ *
+ * DATABASE_URL stays first so an explicit override always beats whatever a
+ * store injects. A value that is not a postgres:// URL is not considered here;
+ * it still falls through to DATABASE_URL so sqlite: overrides keep working.
+ */
+export const DATABASE_URL_VARS = [
+  'DATABASE_URL',
+  'POSTGRES_URL', // Vercel Postgres, Neon, Supabase
+  'POSTGRES_PRISMA_URL', // Neon, pooled
+  'POSTGRES_URL_NON_POOLING', // Neon, direct connection
+  'NEON_DATABASE_URL',
+  'SUPABASE_DB_URL',
+  'PG_URL',
+];
+
+export function resolveDatabaseUrl(env = process.env) {
+  for (const key of DATABASE_URL_VARS) {
+    const raw = String(env[key] || '').trim();
+    if (/^postgres(ql)?:\/\//i.test(raw)) return { url: raw, variable: key };
+  }
+  const fallback = String(env.DATABASE_URL || '').trim();
+  return { url: fallback, variable: fallback ? 'DATABASE_URL' : null };
+}
+
+const RESOLVED_DATABASE = resolveDatabaseUrl();
+
 function parseOrigins() {
   const list = (process.env.ALLOWED_ORIGINS || process.env.APP_ORIGIN || '')
     .split(',')
     .map((s) => s.trim().replace(/\/$/, ''))
     .filter(Boolean);
-  return list;
+  // Vercel hands every deployment its own URL. Without this, a production deploy
+  // would either fail validateConfig() (no allowlist) or 403 every sign-in
+  // (allowlist present but wrong host). VERCEL_URL has no protocol.
+  if (process.env.VERCEL_URL) list.push(`https://${process.env.VERCEL_URL}`);
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    list.push(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
+  }
+  return [...new Set(list)];
 }
 
 export const config = {
@@ -99,7 +141,10 @@ export const config = {
   version: '1.0.0',
 
   // Database: postgres://… uses pg, anything else falls back to the embedded SQLite engine.
-  databaseUrl: process.env.DATABASE_URL || '',
+  // `databaseUrl` is the resolved string; `databaseUrlVariable` names the variable
+  // it came from so the deployment can say which one to fix.
+  databaseUrl: RESOLVED_DATABASE.url,
+  databaseUrlVariable: RESOLVED_DATABASE.variable,
   sqlitePath: process.env.SQLITE_PATH || path.join(DATA_DIR, 'familycircle.sqlite'),
 
   // Sessions & crypto
@@ -174,10 +219,66 @@ export const config = {
   logLevel: (process.env.LOG_LEVEL || (IS_PROD ? 'info' : 'debug')).toLowerCase(),
 };
 
+/**
+ * Normalise a tile/style/geocode URL into a CSP source expression.
+ *
+ * A URL template like `https://tile.openstreetmap.org/{z}/{x}/{y}.png` becomes
+ * `https://tile.openstreetmap.org`. A wildcard host such as
+ * `https://{s}.tile.openstreetmap.org` becomes `https://*.tile.openstreetmap.org`.
+ *
+ * Important: CSP's `*.example.com` matches subdomains *only* — it does not match
+ * the apex `example.com`. Getting that wrong silently blocks every tile, which is
+ * exactly how the map can look permanently blank while the rest of the app works.
+ */
+export function cspHostFromUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  let url;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (!['http:', 'https:'].includes(url.protocol)) return null;
+  let host = url.hostname.toLowerCase();
+  if (!host) return null;
+  // Keep a non-default port — a self-hosted tile server may well live on :8081.
+  // CSP treats the port as part of the source, so dropping it would block the tiles.
+  const portPart = url.port ? `:${url.port}` : '';
+  // `{s}` / `{subdomain}` in a template host means the provider load-balances across subdomains.
+  if (host.includes('{s}') || host.includes('{sub')) {
+    const wildcard = host.replace(/^\{[^}]+\}\./, '*.');
+    return `${url.protocol}//${wildcard}${portPart}`;
+  }
+  return `${url.protocol}//${host}${portPart}`;
+}
+
+/** All map-related hosts the browser is allowed to fetch tiles, styles and glyphs from. */
+export function mapCspHosts() {
+  const urls = [
+    config.maps.streetTileUrl,
+    config.maps.satelliteTileUrl,
+    config.maps.maplibreStyleUrl,
+    config.geocode.nominatimUrl,
+  ];
+  const hosts = new Set();
+  for (const raw of urls) {
+    const host = cspHostFromUrl(raw);
+    if (host) hosts.add(host);
+  }
+  // Tile providers that use `{s}` subdomains also serve the 3D style's sprite/glyph
+  // requests from sibling subdomains, so allow the wildcard form of those hosts too.
+  for (const host of [...hosts]) {
+    const m = host.match(/^(https?):\/\/([^/:]+?)(:\d+)?$/);
+    if (m && !m[2].startsWith('*')) hosts.add(`${m[1]}://*.${m[2]}${m[3] || ''}`);
+  }
+  return [...hosts];
+}
+
 export function validateConfig() {
   const problems = [];
   if (config.isProd) {
     if (!process.env.SESSION_SECRET) problems.push('SESSION_SECRET must be set in production.');
+    // VERCEL_URL (added in parseOrigins) satisfies this on Vercel.
     if (config.allowedOrigins.length === 0) {
       problems.push('ALLOWED_ORIGINS (or APP_ORIGIN) must list the exact frontend origin(s) in production.');
     }

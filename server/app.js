@@ -1,6 +1,7 @@
 /** Express application factory — used by both the server entrypoint and the test suite. */
 import express from 'express';
 import path from 'node:path';
+import fs from 'node:fs';
 import { config, PUBLIC_DIR } from './config.js';
 import { AppError } from './lib/errors.js';
 import { logger } from './lib/logger.js';
@@ -86,18 +87,27 @@ export async function createApp({ runMigrations = true } = {}) {
   app.use('/api', (req, _res, next) => next(new AppError(404, 'NOT_FOUND', `No API route for ${req.method} ${req.path}`)));
 
   /* ------------------------------------------------------------- static */
-  app.use(
-    '/vendor/leaflet',
-    express.static(path.join(NODE_MODULES, 'leaflet/dist'), { maxAge: config.isProd ? '30d' : 0, immutable: config.isProd }),
-  );
-  app.use(
-    '/vendor/maplibre',
-    express.static(path.join(NODE_MODULES, 'maplibre-gl/dist'), { maxAge: config.isProd ? '30d' : 0, immutable: config.isProd, setHeaders: (res) => res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin') }),
-  );
-  app.use(
-    '/vendor/fonts',
-    express.static(path.join(NODE_MODULES, '@fontsource/inter/files'), { maxAge: config.isProd ? '1y' : 0, immutable: config.isProd }),
-  );
+  // Prefer the materialised copies in public/vendor (what a static host serves),
+  // and fall back to node_modules so a fresh clone works without `npm run build`.
+  // Both paths resolve to the same URLs, so behavior is identical either way.
+  const VENDOR = path.join(PUBLIC_DIR, 'vendor');
+  const vendorStatic = (urlPath, candidates, opts) => {
+    for (const dir of candidates) {
+      if (fs.existsSync(dir)) app.use(urlPath, express.static(dir, opts));
+    }
+  };
+  vendorStatic('/vendor/leaflet', [
+    path.join(VENDOR, 'leaflet'),
+    path.join(NODE_MODULES, 'leaflet/dist'),
+  ], { maxAge: config.isProd ? '30d' : 0, immutable: config.isProd });
+  vendorStatic('/vendor/maplibre', [
+    path.join(VENDOR, 'maplibre'),
+    path.join(NODE_MODULES, 'maplibre-gl/dist'),
+  ], { maxAge: config.isProd ? '30d' : 0, immutable: config.isProd, setHeaders: (res) => res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin') });
+  vendorStatic('/vendor/fonts', [
+    path.join(VENDOR, 'fonts'),
+    path.join(NODE_MODULES, '@fontsource/inter/files'),
+  ], { maxAge: config.isProd ? '1y' : 0, immutable: config.isProd });
 
   app.use(
     express.static(PUBLIC_DIR, {

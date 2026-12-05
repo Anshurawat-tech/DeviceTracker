@@ -174,16 +174,20 @@ function ensureLeaflet() {
   });
   window.L.control.zoom({ position: 'bottomright' }).addTo(leafletMap);
 
+  // Tiles are plain <img> loads. `crossOrigin` is deliberately NOT set: it turns
+  // every tile into a CORS request, and a tile host that omits
+  // `Access-Control-Allow-Origin` (OpenStreetMap does on some responses) then fails
+  // every single tile — a blank map with only a console error to show for it.
+  // It is only needed to read pixels back out of a canvas, which this app never
+  // does. Set TILE_CROSSORIGIN=anonymous in the config if you ever add that.
   tileLayers.street = window.L.tileLayer(cfg.street.url, {
     attribution: cfg.street.attribution,
     maxZoom: cfg.street.maxZoom || 19,
-    crossOrigin: true,
   });
   if (cfg.satellite?.url) {
     tileLayers.satellite = window.L.tileLayer(cfg.satellite.url, {
       attribution: cfg.satellite.attribution || '',
       maxZoom: cfg.satellite.maxZoom || 19,
-      crossOrigin: true,
     });
   }
   tileLayers.street.addTo(leafletMap);

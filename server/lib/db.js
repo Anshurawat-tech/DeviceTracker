@@ -31,7 +31,37 @@ function ensureSqlite() {
   return sqlite;
 }
 
-async function ensurePostgres() {
+/**
+ * Decide TLS from the connection string.
+ *
+ * A hosted database (Neon, Supabase, Vercel Postgres, RDS) almost always wants
+ * TLS and often says so only in its own docs, not in the URL — the Vercel/Neon
+ * integration in particular can hand over a string with no `sslmode` at all. A
+ * plaintext client meets a TLS-only server and the deployment fails to connect
+ * with an opaque error on every request.
+ *
+ * So: honour an explicit sslmode; otherwise default to TLS for anything that is
+ * not a loopback address. Local development keeps working without TLS, and
+ * PG_SSL=false remains the escape hatch for an unusual private-network setup.
+ *
+ * rejectUnauthorized is false because managed providers present certificates
+ * signed by their own CAs, which are not in Node's trust store.
+ */
+function sslFor(connectionString) {
+  if (process.env.PG_SSL === 'false') return false;
+  if (process.env.PG_SSL === 'true') return { rejectUnauthorized: false };
+  const mode = /[?&]sslmode=([a-z]+)/i.exec(connectionString)?.[1]?.toLowerCase();
+  if (mode === 'disable' || mode === 'allow' || mode === 'prefer') return false;
+  if (mode === 'require' || mode === 'verify-ca' || mode === 'verify-full') return { rejectUnauthorized: false };
+  let host = '';
+  try { host = new URL(connectionString).hostname; } catch { /* handled below */ }
+  if (!host) return undefined;
+  if (/^(localhost|127\.0\.0\.1|\[::1\]|::1)$/.test(host)) return false;
+  return { rejectUnauthorized: false };
+}
+
+/** The shared Postgres pool (lazily created). Exported so migrations can hold an advisory lock. */
+export async function ensurePostgres() {
   if (pool) return pool;
   const pg = await import('pg');
   const Pool = pg.default?.Pool || pg.Pool;
@@ -40,7 +70,7 @@ async function ensurePostgres() {
     max: Number(process.env.PG_POOL_MAX || 10),
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000,
-    ssl: process.env.PG_SSL === 'false' ? false : /sslmode=(require|verify)/.test(config.databaseUrl) ? { rejectUnauthorized: false } : undefined,
+    ssl: sslFor(config.databaseUrl),
   });
   pool.on('error', (err) => logger.error('postgres pool error', { error: err.message }));
   return pool;

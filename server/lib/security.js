@@ -1,7 +1,25 @@
 /** HTTP hardening: security headers, CORS, cookies, CSRF, origin checks. */
 import crypto from 'node:crypto';
-import { config, isOriginAllowed } from '../config.js';
+import { config, isOriginAllowed, mapCspHosts } from '../config.js';
 import { AppError } from './errors.js';
+
+/**
+ * CSP source list for map tiles, vector styles, glyphs and geocoding.
+ * Built from the URLs actually configured, so a self-hosted tile server or a
+ * MapTiler key keeps working without anyone hand-editing a policy string.
+ */
+function buildMapSources() {
+  const extra = [
+    'https://*.maptiler.com',
+    'https://*.basemaps.cartocdn.com',
+    'https://*.arcgisonline.com',
+    'https://*.tile.openstreetmap.org',
+    'https://tile.openstreetmap.org',
+  ];
+  return [...new Set([...mapCspHosts(), ...extra])].join(' ');
+}
+
+const MAP_SOURCES = buildMapSources();
 
 export function securityHeaders(req, res, next) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -17,9 +35,9 @@ export function securityHeaders(req, res, next) {
       "default-src 'self'",
       "script-src 'self'",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://server.arcgisonline.com https://*.arcgisonline.com https://tiles.openfreemap.org https://*.maptiler.com https://*.basemaps.cartocdn.com",
+      `img-src 'self' data: blob: ${MAP_SOURCES}`,
       "font-src 'self' data:",
-      "connect-src 'self' ws: wss: https://tiles.openfreemap.org https://*.maptiler.com https://nominatim.openstreetmap.org",
+      `connect-src 'self' ws: wss: ${MAP_SOURCES}`,
       "worker-src 'self' blob:",
       "child-src 'self' blob:",
       "frame-ancestors 'none'",

@@ -1,7 +1,15 @@
 /* FamilyCircle service worker — offline app shell + safe caching.
  * Never caches API responses or WebSocket traffic. Location data always hits the network.
  */
-const VERSION = 'fc-v1.0.0';
+/*
+ * Bump this whenever the shell changes.
+ *
+ * Assets are cache-first, so a client that already has the old app.js keeps
+ * running it until the cache name changes. That made a fixed bug look unfixed
+ * in the browser long after the deploy — the page being tested was served from
+ * a stale cache, not from the new deployment.
+ */
+const VERSION = 'fc-v1.0.2';
 const SHELL_CACHE = `${VERSION}-shell`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const MAX_RUNTIME_ITEMS = 60;

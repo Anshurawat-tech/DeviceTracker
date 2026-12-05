@@ -80,6 +80,29 @@ export function createRealtimeHub(server) {
 
     ws.on('pong', () => { ws.isAlive = true; });
 
+    /*
+     * Attach the message listener *before* the first database round-trip.
+     *
+     * The browser sends `ping` the instant the socket opens. When this handler
+     * was registered after awaiting listFamilies() the message arrived with no
+     * listener attached, so it was silently discarded and the client's liveness
+     * check never got a pong. On SQLite the query is sub-millisecond and the
+     * race rarely fired; on Postgres — where every request pays a network round
+     * trip — it fired almost every time. Messages that legitimately need the
+     * family list are queued and replayed once bootstrap finishes.
+     */
+    let bootstrapDone = false;
+    const queue = [];
+
+    ws.on('message', (raw) => {
+      if (bootstrapDone) {
+        handleMessage(ws, state, raw);
+      } else {
+        // Bounded: a client that floods before bootstrap cannot grow memory here.
+        if (queue.length < 32) queue.push(raw);
+      }
+    });
+
     const families = await familyService.listFamilies(auth.user.id).catch(() => []);
     send(ws, {
       type: 'hello',
@@ -94,7 +117,10 @@ export function createRealtimeHub(server) {
       await subscribe(ws, state, f.id);
     }
 
-    ws.on('message', async (raw) => {
+    bootstrapDone = true;
+    while (queue.length) handleMessage(ws, state, queue.shift());
+
+    async function handleMessage(ws, state, raw) {
       const now = Date.now();
       state.messages = state.messages.filter((t) => now - t < 60000);
       if (state.messages.length >= MAX_MESSAGES_PER_MINUTE) {
@@ -124,7 +150,7 @@ export function createRealtimeHub(server) {
       if (msg.type === 'presence') {
         for (const familyId of state.families) await broadcastPresence(familyId);
       }
-    });
+    }
 
     ws.on('close', () => {
       clients.delete(ws);

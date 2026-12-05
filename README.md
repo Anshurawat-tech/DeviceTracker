@@ -244,8 +244,8 @@ Sessions are stored server-side, so deleting the database signs every device out
 | `EADDRINUSE` on start | Something else owns 8080. `PORT=3000 npm start`, or stop the other process. |
 | Location state says **unavailable** | Not a secure context, or the browser has no geolocation. Use `localhost` or HTTPS. |
 | Location state says **blocked** | Permission was denied — reset it in the browser's site settings, then reload. |
-| Map is blank, tiles never load | Outbound network to the tile host is blocked (common on corporate networks). The rest of the app still works; positions, accuracy and lists do not depend on tiles. |
-| Map is blank on a dark screen with no errors | Tiles are blocked but the UI is fine — check the browser Network tab for the tile requests. |
+| Map is blank, tiles never load | **First run `npm run diag:map`.** It checks the CSP, the tile hosts, the vendored Leaflet/MapLibre files and the live map init in one pass. Only after it reports `Map layer is wired correctly` is an outbound network block to the tile host the likely cause. |
+| Map blank in the console: `Refused to load the image … violates the Content-Security-Policy` | The CSP no longer permits the tile host. If you changed `MAP_TILE_URL`, `SATELLITE_TILE_URL` or `MAPLIBRE_STYLE_URL`, the policy follows those variables automatically — restart the server, don't hand-edit the header. A host you added elsewhere must be reachable over `https://` and declared as a full origin. |
 | `Cannot find module 'node:sqlite'` | Node is older than 20.11. `node -v`, then upgrade. |
 | `Invalid configuration: SESSION_SECRET …` | `NODE_ENV=production` without a `SESSION_SECRET`. Set one (see above). |
 | Addresses never resolve | Nominatim is unreachable, or `GEOCODE_PROVIDER=none`. Coordinates still work; only the written address is missing. |
@@ -254,10 +254,14 @@ Sessions are stored server-side, so deleting the database signs every device out
 ### Verifying your checkout
 
 ```bash
-npm run verify        # static gates + 81 unit tests + 56 e2e + 18 DOM checks
+npm run verify        # static gates + 109 unit tests + 56 e2e + 18 DOM checks
+npm run diag:map      # map-specific check against a running server
 ```
 
-`npm run test:e2e` and `npm run test:ui` expect a server already running on port 8080.
+`npm run test:e2e`, `npm run test:ui` and `npm run diag:map` expect a server
+already running on port 8080. `npm test` needs no running server: the CSP
+contract in `tests/map-csp.test.mjs` boots its own throwaway instance on a random
+port, so the policy is checked without any manual setup.
 
 ## Configuration
 
@@ -466,19 +470,96 @@ npm run verify        # everything above, plus static analysis
 
 ### Vercel
 
-`vercel.json` is included. Vercel runs serverless functions, so a WebSocket server **cannot**
-live in the same deployment — point the client at a separate realtime host, or deploy on a
-long-running platform (Railway, Fly.io, Render, a VPS) for full functionality.
+`vercel.json` and `api/index.js` are included and the deployment is ready to run; a
+database and one secret are required before it is fully live.
+
+**1. A Postgres database.** Not optional. Serverless has no persistent disk, so the
+embedded SQLite file cannot work: every invocation would start from an empty schema and
+accounts would vanish.
+
+[![Deploy with Neon](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/Anshurawat-tech/DeviceTracker&env=SESSION_SECRET&envDescription=SESSION_SECRET%20must%20be%20a%20long%20random%20string&integration-store=vercel%2Fneon)
+
+The button asks for `SESSION_SECRET`, creates a Neon database alongside the project, and
+injects its connection variables — `.env.vercel-neon.example` lists the names it provides.
+
+Prefer doing it by hand? **Project → Storage → Create Database → Neon** connects a database
+to an existing project, with the same effect.
+
+If you create the database somewhere else, set **either** of these in
+**Project Settings → Environment Variables**:
+
+| Variable | Notes |
+| --- | --- |
+| `DATABASE_URL` | The canonical name; an explicit value here always wins. |
+| `POSTGRES_URL` | What a Vercel storage integration injects. |
+| `POSTGRES_PRISMA_URL` / `POSTGRES_URL_NON_POOLING` | What the Neon integration injects. |
+
+For a serverless deployment prefer the **pooled** connection string (the one with
+`-pooler` in the host, or port `6543`): every invocation opens its own connection, and the
+direct port runs out of slots under load.
+
+Migrations run automatically on the first request of each instance. Many instances boot at
+once, so they are serialised with a Postgres advisory lock — otherwise two cold starts would
+both try to create the same tables and one would fail with a duplicate-key error.
+
+Until a database is configured, the site loads normally and every API call returns:
+
+```json
+{ "error": { "code": "DATABASE_NOT_CONFIGURED", "message": "No Postgres database is configured for this deployment." } }
+```
+
+That is deliberate — a loud, specific 503 beats silently writing to a filesystem that
+forgets everything.
+
+To check the whole deployment path against a real database before shipping:
+
+```bash
+DATABASE_URL=postgres://… npm run verify:postgres
+```
+
+It drives the actual Vercel entrypoint (`api/index.js`) request by request and asserts the
+schema is created, an account can sign up, the session survives into the next invocation, a
+family can be created, and a duplicate signup is rejected.
+
+**Check the deployment actually uses it.** The browser console will show
+`DATABASE_NOT_CONFIGURED` until a deployment is built *after* the database was attached —
+Vercel does not restart running deployments. Redeploy once (Project → Deployments → ⋯ →
+Redeploy). If a deployment is somehow still unconfigured, the environment list in
+**Settings → Environment Variables** confirms whether the store injected its variables at all.
+
+**Deployment Protection must be off, or nobody can use the app.** With Vercel Authentication
+enabled, the HTML is still served but every `/api/*` request redirects to a Vercel login page,
+so the app reports "Cannot reach the server" for every visitor. Turn it off at
+**Project → Settings → Deployment Protection → Vercel Authentication → Disabled** (this is a
+team-level setting).
+
+**2. `SESSION_SECRET` — any long random string** (`openssl rand -base64 48`). Required in
+production; sessions cannot be signed without it.
+
+`ALLOWED_ORIGINS` is filled in automatically from `VERCEL_URL`, so sign-in works on the
+deployment's own domain without extra configuration. Add it only if you attach a custom
+domain, e.g. `ALLOWED_ORIGINS=https://family.example.com`.
+
+Build settings, if you are wiring the project up by hand rather than importing this repo:
+build command `node scripts/build.js`, output directory `public`, no framework preset.
+The build step is what copies Leaflet and MapLibre into `public/vendor` — without it the map
+library 404s, because Vercel does not serve files out of `node_modules`.
+
+**What is different on Vercel:** there is no WebSocket server in a serverless function, so
+live push is unavailable. The client detects this and falls back to polling every 15
+seconds, so locations still move between family members — just at polling latency instead of
+instantly. For true realtime (and for a single-node deployment of your own), deploy on a
+long-running host: Railway, Fly.io, Render or a VPS.
+
+Deploy from the CLI or by importing the repo in the Vercel dashboard:
 
 ```bash
 npm i -g vercel
-vercel
-vercel env add SESSION_SECRET production     # plus DATABASE_URL, APP_ORIGIN…
+vercel link
+vercel env add DATABASE_URL production
+vercel env add SESSION_SECRET production
 vercel --prod
 ```
-
-Set `DATABASE_URL` to a hosted Postgres (Supabase/Neon) — serverless has no persistent disk,
-so SQLite is not an option there.
 
 ### Cloudflare
 
