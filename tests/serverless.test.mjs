@@ -195,3 +195,35 @@ test('the handler exports a callable, not a listener', async () => {
   assert.doesNotMatch(source, /from '\.\.\/server\/index\.js'/,
     'api/index.js must not start the long-running server');
 });
+
+/* ------------------------------------------------------- entry page shape */
+
+test('the entry page stays simple: no marketing column, one clear action', async () => {
+  // A standing requirement: someone who lands here should see a phone field and
+  // a button, not a pitch. This guards against the two-column hero coming back.
+  const { JSDOM } = await import('jsdom');
+  const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+  const doc = new JSDOM(html).window.document;
+  const auth = doc.getElementById('auth-screen');
+  assert.ok(auth, 'auth screen missing');
+
+  assert.equal(auth.querySelector('.auth-aside'), null, 'marketing aside is back');
+  assert.ok(auth.querySelector('.auth-hero h1'), 'missing a single hero headline');
+  assert.equal(auth.querySelectorAll('.auth-step').length, 3, 'expected exactly 3 "how it works" steps');
+  assert.ok(auth.querySelector('.auth-consent'), 'the consent notice was removed');
+
+  // Both forms must remain functional.
+  for (const id of ['login-phone', 'login-password', 'login-submit',
+    'signup-name', 'signup-phone', 'signup-password', 'signup-confirm', 'signup-submit']) {
+    assert.ok(doc.getElementById(id), `missing #${id}`);
+  }
+});
+
+test('the entry page states that membership is approved by the host', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+  // The reference site's "locate any number" pitch must not creep in: this app
+  // only shares location between members the host has approved, and the page
+  // has to say so plainly.
+  assert.match(html, /host approves/i, 'the entry page no longer explains that the host approves members');
+  assert.doesNotMatch(html, /track (any|someone)|locate any/i, 'entry page implies tracking without consent');
+});

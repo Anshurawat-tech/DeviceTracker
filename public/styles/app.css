@@ -192,12 +192,17 @@ ul, ol { padding: 0; list-style: none; }
 .app-bg { position: fixed; inset: 0; background: var(--grad-mesh); pointer-events: none; z-index: 0; }
 
 /* ------------------------------ auth screen */
-.auth-layout { position: relative; display: grid; grid-template-columns: 1fr; min-height: 100dvh; z-index: 1; }
-.auth-aside { display: none; }
+/* Simple, centred entry page. One column at every width — the old two-column
+   marketing split is gone on purpose: someone signing in should see a phone
+   field, not a pitch. */
+.auth-layout {
+  position: relative; display: flex; flex-direction: column;
+  min-height: 100dvh; z-index: 1;
+}
 .auth-main {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  min-height: 100dvh; padding: 28px var(--page-pad) calc(28px + var(--safe-b));
-  gap: 22px;
+  flex: 1; padding: 76px var(--page-pad) calc(32px + var(--safe-b));
+  gap: 18px; text-align: center;
 }
 .auth-topbar { position: absolute; top: 0; right: 0; left: 0; display: flex; align-items: center; justify-content: space-between; padding: 16px var(--page-pad); z-index: 3; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
@@ -206,14 +211,51 @@ ul, ol { padding: 0; list-style: none; }
 .brand-name { font-weight: 800; letter-spacing: -0.03em; font-size: 1.1rem; }
 .brand-name span { background: var(--grad-primary); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
+/* Hero */
+.auth-hero { max-width: 560px; display: grid; justify-items: center; gap: 10px; animation: fadeUp 0.4s var(--ease) both; }
+.auth-hero-mark { width: 60px; height: 60px; border-radius: 18px; box-shadow: 0 16px 40px -18px rgba(59, 130, 246, 0.85), 0 0 0 1px rgba(96, 165, 250, 0.2); margin-bottom: 2px; }
+.auth-hero h1 { font-size: clamp(1.65rem, 1.15rem + 2vw, 2.4rem); line-height: 1.12; letter-spacing: -0.03em; margin: 0; }
+.auth-hero p { color: var(--text-3); font-size: 0.92rem; max-width: 46ch; margin: 0; }
+
 .auth-card {
   width: 100%; max-width: 430px; background: linear-gradient(180deg, rgba(18, 28, 51, 0.92), rgba(12, 19, 36, 0.96));
   border: 1px solid var(--border); border-radius: var(--radius-xl);
-  padding: 26px 22px 22px; box-shadow: var(--shadow-lg);
-  backdrop-filter: blur(14px);
+  padding: 22px 20px 20px; box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(14px); text-align: left;
   animation: cardIn 0.5s var(--ease-spring) both;
 }
 @keyframes cardIn { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: none; } }
+
+/* How it works — three compact steps under the card. */
+.auth-steps {
+  display: grid; gap: 10px; width: 100%; max-width: 880px; margin-top: 6px;
+  grid-template-columns: 1fr;
+}
+.auth-step {
+  display: flex; gap: 12px; align-items: flex-start; text-align: left;
+  padding: 13px 15px; background: rgba(14, 22, 40, 0.66);
+  border: 1px solid var(--border-soft); border-radius: var(--radius);
+  backdrop-filter: blur(8px);
+}
+.auth-step-n {
+  flex: 0 0 auto; display: grid; place-content: center;
+  width: 26px; height: 26px; border-radius: 50%;
+  background: var(--grad-primary); color: #06122a;
+  font-weight: 800; font-size: 0.78rem;
+}
+.auth-step strong { display: block; font-size: 0.86rem; }
+.auth-step span { font-size: 0.79rem; color: var(--text-3); }
+
+.auth-consent {
+  display: inline-flex; align-items: center; gap: 7px; margin: 2px 0 0;
+  font-size: 0.79rem; color: var(--text-3); max-width: 52ch; text-align: left;
+}
+.auth-consent .icon { color: var(--green); flex: 0 0 auto; }
+
+@media (min-width: 760px) {
+  .auth-steps { grid-template-columns: repeat(3, 1fr); }
+  .auth-main { padding-top: 88px; }
+}
 
 .auth-head { text-align: center; margin-bottom: 20px; }
 .auth-avatar { width: 54px; height: 54px; border-radius: 16px; margin: 0 auto 14px; box-shadow: var(--shadow); }
@@ -245,32 +287,9 @@ ul, ol { padding: 0; list-style: none; }
 .auth-secure .icon { width: 14px; height: 14px; color: var(--green); }
 
 @media (min-width: 1024px) {
-  .auth-layout { grid-template-columns: minmax(420px, 1fr) minmax(480px, 1.05fr); }
-  .auth-aside {
-    display: flex; flex-direction: column; justify-content: center; gap: 30px;
-    padding: 56px 48px; position: relative; overflow: hidden;
-    background: radial-gradient(700px 500px at 20% 10%, rgba(59,130,246,.18), transparent 60%),
-                radial-gradient(600px 500px at 90% 90%, rgba(139,92,246,.16), transparent 60%), var(--bg-2);
-    border-right: 1px solid var(--border-soft);
-  }
-  .auth-aside::before {
-    content: ''; position: absolute; inset: 0;
-    background-image: radial-gradient(rgba(255,255,255,0.055) 1px, transparent 1px);
-    background-size: 26px 26px; mask-image: radial-gradient(ellipse at 40% 40%, #000 30%, transparent 75%);
-  }
-  .auth-aside > * { position: relative; }
-  .aside-copy h2 { font-size: clamp(1.7rem, 1.2rem + 1.4vw, 2.35rem); margin-bottom: 12px; line-height: 1.15; }
-  .aside-copy h2 em { font-style: normal; background: linear-gradient(120deg, #60a5fa, #a78bfa 60%, #4ade80); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .aside-copy p { color: var(--text-2); max-width: 44ch; font-size: 0.95rem; }
-  .aside-points { display: grid; gap: 12px; max-width: 430px; }
-  .aside-point { display: flex; gap: 12px; align-items: flex-start; padding: 13px 15px; background: rgba(14, 22, 40, 0.7); border: 1px solid var(--border-soft); border-radius: var(--radius); backdrop-filter: blur(8px); }
-  .aside-point .icon { color: var(--green); margin-top: 1px; }
-  .aside-point strong { display: block; font-size: 0.88rem; }
-  .aside-point span { font-size: 0.8rem; color: var(--text-3); }
-  .aside-foot { font-size: 0.78rem; color: var(--text-3); display: flex; align-items: center; gap: 8px; }
-  .aside-foot .dot-live { width: 7px; height: 7px; }
-  .auth-main { padding: 88px 40px 40px; }
-  .auth-topbar { display: none; }
+  /* Keep the topbar visible at every width — it carries the brand and the
+     install button, and the layout is single-column now. */
+  .auth-main { padding: 96px var(--page-pad) 44px; }
 }
 
 /* ------------------------------ app frame */

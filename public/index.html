@@ -100,47 +100,29 @@
 
 <!-- ───────────────────────────── auth screen ───────────────────────────── -->
 <section id="auth-screen" class="auth-layout" hidden>
-  <aside class="auth-aside">
+  <!-- Simple entry page: one hero line, one phone field, one primary action.
+       Deliberately no marketing column — a family member landing here should be
+       able to sign in or create an account without reading anything else. -->
+  <header class="auth-topbar">
     <a class="brand" href="/" aria-label="FamilyCircle home">
-      <img src="/icons/icon-192.png" alt="" class="brand-mark" width="38" height="38" />
+      <img src="/icons/icon-192.png" alt="" class="brand-mark" width="36" height="36" />
       <span class="brand-name">Family<span>Circle</span></span>
     </a>
-    <div class="aside-copy">
-      <h2>Your family, <em>always close by.</em></h2>
-      <p>Private family servers, host-approved members and live location sharing — built so only your people can see you.</p>
-    </div>
-    <div class="aside-points">
-      <div class="aside-point">
-        <svg class="icon"><use href="#i-shield-check"></use></svg>
-        <div><strong>Only approved members</strong><span>The family host approves every join request before any location is shared.</span></div>
-      </div>
-      <div class="aside-point">
-        <svg class="icon"><use href="#i-lock"></use></svg>
-        <div><strong>Encrypted at rest</strong><span>Passwords are salted &amp; hashed, coordinates are AES-256-GCM encrypted.</span></div>
-      </div>
-      <div class="aside-point">
-        <svg class="icon"><use href="#i-map"></use></svg>
-        <div><strong>Street, satellite &amp; 3D</strong><span>See your family on real maps with live accuracy and address context.</span></div>
-      </div>
-    </div>
-    <div class="aside-foot"><span class="dot-live"></span> HTTPS-only sessions · no tracking, no ads</div>
-  </aside>
+    <button class="btn btn-sm btn-ghost" type="button" data-action="open-install" id="auth-install-btn" hidden>
+      <svg class="icon icon-sm"><use href="#i-download"></use></svg> Install
+    </button>
+  </header>
 
   <main class="auth-main">
-    <div class="auth-topbar">
-      <a class="brand" href="/" aria-label="FamilyCircle home">
-        <img src="/icons/icon-192.png" alt="" class="brand-mark" width="36" height="36" />
-        <span class="brand-name">Family<span>Circle</span></span>
-      </a>
-      <button class="btn btn-sm btn-ghost" type="button" data-action="open-install" id="auth-install-btn" hidden>
-        <svg class="icon icon-sm"><use href="#i-download"></use></svg> Install
-      </button>
+    <div class="auth-hero">
+      <img src="/icons/icon-192.png" alt="" class="auth-hero-mark" width="60" height="60" />
+      <h1>Know where your family is</h1>
+      <p>Enter a phone number to sign in or create an account. Your location is only ever shared with your own approved family circle.</p>
     </div>
 
     <div class="auth-card">
       <header class="auth-head">
-        <img src="/icons/icon-192.png" alt="" class="auth-avatar" width="54" height="54" />
-        <h1 id="auth-heading">Welcome back</h1>
+        <h2 id="auth-heading">Welcome back</h2>
         <p id="auth-subheading">Sign in to see your family circle.</p>
       </header>
 
@@ -152,7 +134,7 @@
       <div class="auth-alert" id="auth-alert" role="alert" hidden></div>
 
       <!-- login -->
-      <form class="auth-panel active" id="panel-login" role="tabpanel" aria-labelledby="tab-login" novalidate>
+<form class="auth-panel active" id="panel-login" role="tabpanel" aria-labelledby="tab-login" novalidate>
         <div class="field">
           <label for="login-phone">Phone number</label>
           <div class="input-wrap">
@@ -185,7 +167,7 @@
       </form>
 
       <!-- signup -->
-      <form class="auth-panel" id="panel-signup" role="tabpanel" aria-labelledby="tab-signup" novalidate hidden>
+<form class="auth-panel" id="panel-signup" role="tabpanel" aria-labelledby="tab-signup" novalidate hidden>
         <div class="field">
           <label for="signup-name">Full name</label>
           <div class="input-wrap">
@@ -255,6 +237,26 @@
           </button>
         </div>
         <p class="auth-hint">Location sharing only works while this browser tab is open. Background tracking needs the native app.</p>
+      </div>
+    </div>
+
+    <p class="auth-consent">
+      <svg class="icon icon-sm"><use href="#i-shield-check"></use></svg>
+      No one can see your location until your family host approves them — and you can stop sharing at any time.
+    </p>
+
+    <div class="auth-steps" aria-label="How it works">
+      <div class="auth-step">
+        <span class="auth-step-n">1</span>
+        <div><strong>Sign in with your number</strong><span>Your phone number is your account ID.</span></div>
+      </div>
+      <div class="auth-step">
+        <span class="auth-step-n">2</span>
+        <div><strong>Create or join a family</strong><span>Share an invite code, or approve each new member as host.</span></div>
+      </div>
+      <div class="auth-step">
+        <span class="auth-step-n">3</span>
+        <div><strong>See each other on the map</strong><span>Live positions, accuracy and last-seen, only for approved members.</span></div>
       </div>
     </div>
   </main>
