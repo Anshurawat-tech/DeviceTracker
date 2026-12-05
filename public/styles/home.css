@@ -146,69 +146,170 @@
 .home-points li { display: inline-flex; align-items: center; gap: 6px; }
 .home-points .icon { color: var(--green); }
 
-/* Stylised map preview. Pure CSS — no image request, and no screenshot that
-   can drift out of date as the dashboard changes. */
-.home-preview { margin: 42px auto 0; max-width: 880px; }
-.home-map {
+/* --------------------------------------------------------- 3D hero preview
+   A real 3D scene, not a flat mock: the wrapper sets perspective, the card
+   holds a little rotateX, and each layer inside carries its own translateZ.
+   Rotating the card therefore moves the chips and the phone by different
+   amounts, which is what sells the depth. hero.js drives the rotation from the
+   pointer; with reduced-motion it simply never runs and the card sits still. */
+
+.home-preview { margin: 40px auto 0; max-width: 900px; }
+
+.home-scene {
   position: relative;
   aspect-ratio: 16 / 9;
-  min-height: 200px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  overflow: hidden;
-  background:
-    radial-gradient(620px 300px at 28% 18%, rgba(142, 44, 72, 0.22), transparent 62%),
-    linear-gradient(160deg, #17171a 0%, #101012 100%);
-  box-shadow: var(--shadow-lg);
-}
-.home-map-grid {
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(rgba(142, 44, 72, 0.22) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(142, 44, 72, 0.22) 1px, transparent 1px);
-  background-size: 44px 44px;
-  -webkit-mask-image: radial-gradient(circle at 50% 45%, #000 18%, transparent 76%);
-  mask-image: radial-gradient(circle at 50% 45%, #000 18%, transparent 76%);
+  min-height: 220px;
+  perspective: 1100px;
+  perspective-origin: 50% 45%;
+  /* The whole area is interactive; tell touch browsers vertical scroll still wins. */
+  touch-action: pan-y;
 }
 
-.home-pin {
-  position: absolute;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 12px 6px 9px;
-  border-radius: var(--radius-pill);
-  background: rgba(21, 21, 23, 0.96);
+/* Ripple canvas is the card's water surface: a child of .home-3d, stacked above
+   its opaque background but below the grid layer (z 1) and the chips (z 2+), so
+   the rings stay visible without ever covering the HUD text. */
+.home-ripple {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 0; display: block;
+}
+
+.home-3d {
+  position: absolute; inset: 0;
+  transform-style: preserve-3d;
+  transform: rotateX(6deg) rotateY(-8deg);
   border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow);
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: var(--text);
-  white-space: nowrap;
+  border-radius: var(--radius-xl);
+  background:
+    radial-gradient(560px 280px at 26% 16%, rgba(142, 44, 72, 0.3), transparent 64%),
+    radial-gradient(420px 240px at 82% 84%, rgba(142, 44, 72, 0.14), transparent 66%),
+    linear-gradient(160deg, #1a1a1d 0%, #0e0e10 100%);
+  box-shadow: 0 40px 90px -40px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  will-change: transform;
 }
-.home-pin i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.18); }
-.home-pin-b i { background: var(--blue); box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.18); }
-.home-pin-c i { background: var(--purple-bright); box-shadow: 0 0 0 4px rgba(167, 139, 250, 0.18); }
-.home-pin-a { left: 14%; top: 44%; }
-.home-pin-b { left: 46%; top: 24%; }
-.home-pin-c { left: 68%; top: 57%; }
 
-.home-map-bar {
-  position: absolute;
-  left: 50%;
-  bottom: 14px;
-  transform: translateX(-50%);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 15px;
-  border-radius: var(--radius-pill);
-  background: rgba(21, 21, 23, 0.97);
-  border: 1px solid var(--border);
-  font-size: 0.76rem;
-  color: var(--text-2);
+/* Moving sheen. --mx/--my are written by hero.js each frame. */
+.home-3d::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 4;
+  background: radial-gradient(320px 220px at var(--mx, 50%) var(--my, 50%), rgba(196, 87, 122, 0.16), transparent 68%);
+  opacity: 0.9;
+}
+
+.home-layer { position: absolute; inset: 0; pointer-events: none; }
+
+.home-layer-grid {
+  z-index: 1;
+  transform: translateZ(10px);
+  background-image:
+    linear-gradient(rgba(142, 44, 72, 0.2) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(142, 44, 72, 0.2) 1px, transparent 1px);
+  background-size: 46px 46px;
+  -webkit-mask-image: radial-gradient(circle at 50% 46%, #000 22%, transparent 78%);
+  mask-image: radial-gradient(circle at 50% 46%, #000 22%, transparent 78%);
+}
+
+/* HUD chips float above the card. Different Z values = different parallax. */
+.home-chip {
+  position: absolute; z-index: 5;
+  display: inline-flex; align-items: center; gap: 9px;
+  padding: 8px 13px 8px 9px;
+  border-radius: 13px;
+  background: rgba(24, 24, 27, 0.92);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 18px 36px -18px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(8px);
   white-space: nowrap;
+  animation: homeChipFloat 6s var(--ease) infinite;
+}
+.home-chip-ico {
+  width: 26px; height: 26px; border-radius: 8px; flex: 0 0 auto;
+  display: grid; place-items: center;
+  background: var(--wine-soft); color: var(--wine-bright);
+}
+.home-chip-ico .icon { width: 14px; height: 14px; }
+.home-chip-ico.ok { background: rgba(63, 158, 122, 0.16); color: var(--green-bright); }
+.home-chip-meta { display: grid; line-height: 1.15; }
+.home-chip-meta b { font-size: 0.76rem; font-weight: 650; color: var(--text); }
+.home-chip-meta small { font-size: 0.64rem; color: var(--text-3); }
+
+.home-chip-a { left: 4%; top: 16%; transform: translateZ(78px); animation-delay: 0s; }
+.home-chip-b { right: 5%; top: 30%; transform: translateZ(108px); animation-delay: -2s; }
+.home-chip-c { left: 8%; bottom: 13%; transform: translateZ(54px); animation-delay: -4s; }
+
+@keyframes homeChipFloat {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -6px; }
+}
+
+/* The phone sits furthest forward — the focal object of the scene. */
+.home-phone {
+  position: absolute; z-index: 3;
+  right: 13%; bottom: -6%;
+  width: 27%; min-width: 132px; max-width: 210px;
+  aspect-ratio: 9 / 18.5;
+  transform: translateZ(130px) rotateZ(-6deg);
+  border-radius: 26px;
+  padding: 7px;
+  background: linear-gradient(160deg, #33333a 0%, #17171a 42%, #0c0c0e 100%);
+  box-shadow:
+    0 46px 70px -30px rgba(0, 0, 0, 0.98),
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 1px 1px rgba(255, 255, 255, 0.16);
+}
+.home-phone-screen {
+  position: relative; height: 100%; overflow: hidden;
+  border-radius: 20px;
+  background: linear-gradient(170deg, #191a1e 0%, #101013 100%);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+.home-phone-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(142, 44, 72, 0.3) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(142, 44, 72, 0.3) 1px, transparent 1px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(circle at 52% 42%, #000 30%, transparent 82%);
+  mask-image: radial-gradient(circle at 52% 42%, #000 30%, transparent 82%);
+}
+.home-phone-pin {
+  position: absolute; width: 11px; height: 11px; border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--wine-bright);
+  box-shadow: 0 0 0 4px rgba(196, 87, 122, 0.22), 0 6px 12px -4px rgba(0, 0, 0, 0.7);
+}
+.home-phone-pin i { position: absolute; inset: 3px; border-radius: 50%; background: #fff; opacity: 0.85; }
+.home-phone-pin.p1 { left: 30%; top: 32%; }
+.home-phone-pin.p2 { left: 62%; top: 24%; background: var(--green); box-shadow: 0 0 0 4px rgba(63, 158, 122, 0.22), 0 6px 12px -4px rgba(0, 0, 0, 0.7); }
+.home-phone-pin.p3 { left: 48%; top: 58%; }
+.home-phone-badge {
+  position: absolute; left: 10px; bottom: 12px;
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 9px; border-radius: var(--radius-pill);
+  background: rgba(10, 10, 11, 0.85);
+  border: 1px solid var(--border);
+  font-size: 0.58rem; font-weight: 600; color: var(--text-2);
+}
+.home-phone-badge .dot-live { width: 5px; height: 5px; }
+
+.home-glow {
+  position: absolute; z-index: 2; left: 50%; top: 52%;
+  width: 62%; aspect-ratio: 1; transform: translate(-50%, -50%) translateZ(0);
+  background: radial-gradient(circle, rgba(142, 44, 72, 0.35), transparent 66%);
+  filter: blur(24px); pointer-events: none;
+}
+
+@media (max-width: 620px) {
+  /* On a narrow screen the chips would collide with the phone. Keep the scene
+     but drop the two side chips and shrink the phone. */
+  .home-chip-c { display: none; }
+  .home-chip-a { left: 3%; top: 10%; }
+  .home-chip-b { right: 3%; top: 62%; }
+  .home-phone { right: 32%; width: 30%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-chip { animation: none; }
+  .home-3d { transform: none; }
 }
 
 /* --------------------------------------------------------------- sections */
