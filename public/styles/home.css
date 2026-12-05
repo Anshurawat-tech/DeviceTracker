@@ -315,7 +315,7 @@
 /* --------------------------------------------------------------- sections */
 .home-section { padding: 58px 0; }
 .home-section-alt {
-  background: linear-gradient(180deg, rgba(18, 28, 51, 0.52), rgba(10, 17, 34, 0.18));
+  background: linear-gradient(180deg, rgba(28, 28, 31, 0.55), rgba(16, 16, 18, 0.2));
   border-top: 1px solid var(--border-soft);
   border-bottom: 1px solid var(--border-soft);
 }
@@ -446,7 +446,7 @@
 .home-cta-card > p { margin: 0 0 24px; color: var(--text-2); }
 
 /* ---------------------------------------------------------------- footer */
-.home-footer { margin-top: auto; border-top: 1px solid var(--border-soft); background: rgba(10, 17, 34, 0.6); padding: 26px 0 34px; }
+.home-footer { margin-top: auto; border-top: 1px solid var(--border-soft); background: rgba(10, 10, 11, 0.6); padding: 26px 0 34px; }
 .home-footer-inner { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .home-footer-brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; font-size: 0.92rem; }
 .home-footer-brand img { border-radius: 8px; }
