@@ -1,0 +1,5 @@
+VERIFIED 2026-12-05T10:00:08Z
+static/import/CSS gates: pass
+unit/integration: 81/81
+end-to-end (live server): 56/56
+headless DOM (real front end): 18/18
