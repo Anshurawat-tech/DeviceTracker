@@ -497,7 +497,7 @@ deployment's own domain without extra configuration. Add it only if you attach a
 domain, e.g. `ALLOWED_ORIGINS=https://family.example.com`.
 
 Build settings, if you are wiring the project up by hand rather than importing this repo:
-build command `node scripts/copy-vendor.js`, output directory `public`, no framework preset.
+build command `node scripts/build.js`, output directory `public`, no framework preset.
 The build step is what copies Leaflet and MapLibre into `public/vendor` — without it the map
 library 404s, because Vercel does not serve files out of `node_modules`.
 

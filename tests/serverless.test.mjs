@@ -38,7 +38,7 @@ test('vercel.json runs the vendor copy at build time', () => {
   const cfg = readJson('vercel.json');
   // The build step is what puts the map library into public/vendor, which is the
   // only reason a static host can serve it at all.
-  assert.match(cfg.buildCommand, /copy-vendor/, 'buildCommand does not materialise vendor assets');
+  assert.match(cfg.buildCommand, /build\.js|copy-vendor/, 'buildCommand does not materialise vendor assets');
   assert.equal(cfg.outputDirectory, 'public');
 });
 
@@ -56,7 +56,7 @@ test('vercel.json bundles the server and vendor modules into the function', () =
 test('copy-vendor produces exactly the files index.html references', async () => {
   // Run the real script, then assert every asset the page asks for exists.
   const { execFileSync } = await import('node:child_process');
-  execFileSync(process.execPath, ['scripts/copy-vendor.js'], { cwd: ROOT, stdio: 'pipe' });
+  execFileSync(process.execPath, ['scripts/build.js'], { cwd: ROOT, stdio: 'pipe' });
 
   const required = [
     'vendor/leaflet/leaflet.js',
@@ -77,6 +77,34 @@ test('copy-vendor produces exactly the files index.html references', async () =>
   for (const urlPath of referenced) {
     const abs = path.join(ROOT, 'public', urlPath.replace(/^\//, ''));
     assert.ok(fs.existsSync(abs), `fonts.css references ${urlPath} but it was not copied`);
+  }
+});
+
+test('the build regenerates the PWA icons it needs', () => {
+  // The icons are generated PNGs, not source files, so a deploy that cannot
+  // upload binaries is only complete if the build recreates them.
+  for (const rel of [
+    'public/favicon.png',
+    'public/icons/icon-192.png',
+    'public/icons/icon-512.png',
+    'public/icons/maskable-512.png',
+    'public/icons/apple-touch-icon.png',
+    'public/icons/favicon-32.png',
+    'public/icons/favicon-64.png',
+  ]) {
+    const abs = path.join(ROOT, rel);
+    assert.ok(fs.existsSync(abs), `missing ${rel} after build`);
+    assert.ok(fs.statSync(abs).size > 200, `${rel} looks empty`);
+  }
+});
+
+test('the manifest references icons that actually exist', () => {
+  const manifest = readJson('public/manifest.webmanifest');
+  const paths = (manifest.icons || []).map((i) => i.src);
+  assert.ok(paths.length > 0, 'manifest declares no icons');
+  for (const src of paths) {
+    const rel = src.replace(/^\//, '');
+    assert.ok(fs.existsSync(path.join(ROOT, 'public', rel)), `manifest references missing ${src}`);
   }
 });
 
