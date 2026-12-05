@@ -433,7 +433,7 @@ function updateSharingBadge() {
 
 /* ================================================================ routing */
 const VIEW_TITLES = {
-  overview: 'Overview', map: 'Live map', members: 'Members', safety: 'Safety', permissions: 'Permissions', account: 'Account settings',
+  overview: 'Dashboard', map: 'Live map', members: 'Members', safety: 'Safety', permissions: 'Permissions', account: 'Account settings',
 };
 
 function switchView(name, { force = false } = {}) {
@@ -661,6 +661,19 @@ async function handleAction(action, el, event) {
         return;
       }
       case 'rotate-invite': return await rotateInvite();
+      case 'members-add': {
+        // The add-member path IS the invite code. It lives in the Add member
+        // card; scroll it into view instead of duplicating the code up top.
+        const card = $('#members-content .invite-box')?.closest('.card');
+        if (!card) {
+          toast('Only the family host can add members.', { type: 'info' });
+          return;
+        }
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.classList.add('flash-highlight');
+        setTimeout(() => card.classList.remove('flash-highlight'), 1200);
+        return;
+      }
       case 'open-create': return openCreateFamilyModal();
       case 'open-join': return openJoinFamilyModal();
       case 'open-install': return openInstallModal();

@@ -83,11 +83,11 @@ function inviteCard(family) {
   if (!family?.inviteCode) return '';
   return `<div class="card">
     <div class="card-header">
-      <h2>${icon('key')} Invite family</h2>
+      <h2>${icon('key')} Add member</h2>
       <span class="badge badge-purple">Host only</span>
     </div>
     <div class="card-body">
-      <p class="tiny muted" style="margin-bottom:10px">Share this code. New members join as <strong>pending</strong> until you approve them.</p>
+      <p class="tiny muted" style="margin-bottom:10px">Share this code with someone you want in the circle. They join as <strong>pending</strong> until you approve them.</p>
       <div class="invite-box">
         <span class="invite-code" id="invite-code-value">${esc(family.inviteCode)}</span>
         <button class="btn btn-sm btn-primary" type="button" data-action="copy-invite">${icon('copy')} Copy</button>
@@ -372,12 +372,11 @@ export function renderOverview(root) {
             <button class="btn btn-sm btn-ghost" type="button" data-nav="members">View all ${icon('chevron-right')}</button>
           </div>
           <div class="card-body">
-            ${memberCards ? `<div class="grid grid-2">${memberCards}</div>` : `<p class="small muted">No other approved members yet. Invite your family with the code on the right.</p>`}
+            ${memberCards ? `<div class="grid grid-2">${memberCards}</div>` : `<p class="small muted">No other approved members yet. Use Add member to invite your family.</p>`}
           </div>
         </div>
       </div>
       <div class="stack">
-        ${inviteCard(fs.family)}
         ${pendingCard()}
         ${familySummaryCard()}
         ${sharingControlCard()}
@@ -474,6 +473,7 @@ export function renderMembers(root) {
 
   root.innerHTML = `
     ${familySwitcher()}
+    ${fs.canManage ? inviteCard(fs.family) : ''}
     ${fs.canManage ? pendingCard() : ''}
     <div class="card">
       <div class="card-header">
@@ -504,7 +504,6 @@ export function renderMembers(root) {
         </div>`).join('')}
       </div></div>
     </div>` : ''}
-    ${fs.canManage ? inviteCard(fs.family) : ''}
     ${pending.length && !fs.canManage ? pendingFamilyCard(fs.family) : ''}
     ${!fs.canViewRoster ? `<div class="alert alert-warn">${icon('eye-off')}<div>Member list visibility is off for your account. The host can re-enable it in Permissions.</div></div>` : ''}`;
 }

@@ -582,7 +582,7 @@
     <aside class="sidebar" id="sidebar" aria-label="Main navigation">
       <nav class="side-nav">
         <span class="side-label">Family</span>
-        <button class="nav-item" data-nav="overview"><svg class="icon"><use href="#i-home"></use></svg> Overview</button>
+        <button class="nav-item" data-nav="overview"><svg class="icon"><use href="#i-home"></use></svg> Dashboard</button>
         <button class="nav-item" data-nav="map"><svg class="icon"><use href="#i-map"></use></svg> Live map</button>
         <button class="nav-item" data-nav="members"><svg class="icon"><use href="#i-users"></use></svg> Members <span class="badge badge-amber" id="nav-pending" hidden>0</span></button>
         <span class="side-label">Safety</span>
@@ -610,7 +610,7 @@
     </aside>
 
     <main class="app-main" id="app-main">
-      <!-- ── Overview ── -->
+      <!-- ── Dashboard ── -->
       <section class="view" id="view-overview" hidden>
         <div class="page-head">
           <div>
@@ -657,6 +657,11 @@
             <p>Approve requests, manage access and review last activity.</p>
           </div>
           <div class="page-head-actions">
+            <!-- The host's add-member path is the invite code, which lives in the
+                 Add member card below. Scrolled to rather than duplicated here. -->
+            <button class="btn btn-primary btn-sm" type="button" data-action="members-add">
+              <svg class="icon icon-sm"><use href="#i-user-plus"></use></svg> Add member
+            </button>
             <button class="btn btn-outline btn-sm" type="button" data-action="open-join">
               <svg class="icon icon-sm"><use href="#i-key"></use></svg> Join family
             </button>
@@ -704,7 +709,7 @@
   </div>
 
   <nav class="bottom-nav" aria-label="Primary mobile navigation">
-    <button type="button" data-nav="overview"><svg class="icon"><use href="#i-home"></use></svg>Overview</button>
+    <button type="button" data-nav="overview"><svg class="icon"><use href="#i-home"></use></svg>Dashboard</button>
     <button type="button" data-nav="map"><svg class="icon"><use href="#i-map"></use></svg>Map</button>
     <button type="button" data-nav="members"><svg class="icon"><use href="#i-users"></use></svg>Members<span class="nav-dot" id="mobile-pending" hidden></span></button>
     <button type="button" data-nav="safety"><svg class="icon"><use href="#i-shield"></use></svg>Safety</button>

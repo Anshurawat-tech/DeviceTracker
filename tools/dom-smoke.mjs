@@ -392,6 +392,20 @@ if (hasSubmit) {
       check('no empty map box is rendered', !emptyShell,
         emptyShell ? 'a .map-shell with no map inside it' : '');
     }
+    // The invite code used to sit on the dashboard; it now belongs to Members,
+    // under the label Add member. Both halves matter: moved AND renamed.
+    const navLabels = [...doc.querySelectorAll('[data-nav="overview"]')].map((b) => b.textContent.trim());
+    check('the first nav item is labelled Dashboard',
+      navLabels.length > 0 && navLabels.every((t) => t === 'Dashboard'), navLabels.join(' | '));
+    check('no element still says Overview', !/\bOverview\b/.test(doc.body.textContent || ''),
+      (doc.body.textContent || '').match(/.{0,30}Overview.{0,30}/)?.[0] || '');
+
+    doc.querySelector('[data-nav="overview"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(160);
+    const dash = doc.getElementById('overview-content');
+    check('the dashboard no longer shows the invite code',
+      !dash?.querySelector('#invite-code-value'), 'the invite code is still on the dashboard');
+
     check('no console errors while navigating', errors.length === 0, errors.slice(0, 2).join(' | '));
   }
 }

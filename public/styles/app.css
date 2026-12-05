@@ -931,6 +931,19 @@ body.is-offline .offline-bar { display: flex; }
 .map-shell.map-mini { height: clamp(300px, 44vh, 430px); }
 @media (min-width: 1200px) { .map-shell.map-mini { height: 460px; } }
 
+/* Briefly marks the card an action scrolled to, so the destination is obvious
+   rather than leaving the user to guess why the page moved. */
+.flash-highlight {
+  animation: flashHighlight 1.2s var(--ease);
+}
+@keyframes flashHighlight {
+  0%, 100% { box-shadow: none; }
+  18% { box-shadow: 0 0 0 2px var(--wine-bright), 0 12px 30px -14px var(--wine-glow); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flash-highlight { animation: none; box-shadow: 0 0 0 2px var(--wine-bright); }
+}
+
 /* the shared map card lives inside slots */
 #map-card { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 #overview-map-slot #map-card .map-toolbar, #map-view-slot #map-card .map-toolbar { border-top: 0; }
