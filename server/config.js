@@ -86,7 +86,14 @@ function parseOrigins() {
     .split(',')
     .map((s) => s.trim().replace(/\/$/, ''))
     .filter(Boolean);
-  return list;
+  // Vercel hands every deployment its own URL. Without this, a production deploy
+  // would either fail validateConfig() (no allowlist) or 403 every sign-in
+  // (allowlist present but wrong host). VERCEL_URL has no protocol.
+  if (process.env.VERCEL_URL) list.push(`https://${process.env.VERCEL_URL}`);
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    list.push(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
+  }
+  return [...new Set(list)];
 }
 
 export const config = {
@@ -233,6 +240,7 @@ export function validateConfig() {
   const problems = [];
   if (config.isProd) {
     if (!process.env.SESSION_SECRET) problems.push('SESSION_SECRET must be set in production.');
+    // VERCEL_URL (added in parseOrigins) satisfies this on Vercel.
     if (config.allowedOrigins.length === 0) {
       problems.push('ALLOWED_ORIGINS (or APP_ORIGIN) must list the exact frontend origin(s) in production.');
     }

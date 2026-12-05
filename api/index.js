@@ -65,10 +65,10 @@ let handler;
 if (isServerless && !hasPostgres) {
   // Fail loudly and usefully instead of letting the first write hit a read-only
   // filesystem (or write to /tmp, which is per-invocation and never shared).
+  //
+  // The static site is still served, so the deployment is browsable and the
+  // message appears in context rather than as a bare JSON error on the root.
   logger.error('serverless.preflight_failed', { error: MISSING_DB_MESSAGE });
-  handler = (req, res) => plainHandler(req, res, 503, {
-    error: { code: 'DATABASE_NOT_CONFIGURED', message: MISSING_DB_MESSAGE },
-  });
 } else {
   if (!hasPostgres) {
     logger.warn('serverless.using_sqlite', {
@@ -89,6 +89,16 @@ if (isServerless && !hasPostgres) {
       });
     }
   };
+}
+
+// Vercel serves public/ from the filesystem before rewrites run, so index.html,
+// the JS, CSS and vendor assets are all served by the CDN and never reach this
+// function. Only /api/* lands here — and without a database the honest answer is
+// a 503 that names the missing variable. The UI stays browsable and shows it.
+if (!handler) {
+  handler = (req, res) => plainHandler(req, res, 503, {
+    error: { code: 'DATABASE_NOT_CONFIGURED', message: MISSING_DB_MESSAGE },
+  });
 }
 
 export default handler;

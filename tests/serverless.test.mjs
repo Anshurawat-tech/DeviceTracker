@@ -124,6 +124,40 @@ test('the handler refuses to boot without Postgres on Vercel', async () => {
   assert.match(result.body.error.message, /Postgres/i);
 });
 
+test('a production deploy trusts its own Vercel origin', async () => {
+  // Two failure modes this prevents: validateConfig() aborting because no
+  // allowlist was set, and every sign-in 403ing because the allowlist named a
+  // host the deployment does not actually serve.
+  const { spawnSync } = await import('node:child_process');
+  const script = `
+    const { config, isOriginAllowed, validateConfig } = await import(${JSON.stringify(path.join(ROOT, 'server/config.js'))});
+    validateConfig();
+    console.log(JSON.stringify({
+      origins: config.allowedOrigins,
+      own: isOriginAllowed('https://familycircle-demo.vercel.app'),
+      evil: isOriginAllowed('https://evil.example.com'),
+    }));
+  `;
+  const out = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      SESSION_SECRET: 'test-secret',
+      VERCEL_URL: 'familycircle-demo.vercel.app',
+      ALLOWED_ORIGINS: '',
+      APP_ORIGIN: '',
+    },
+    encoding: 'utf8',
+  });
+  const line = out.stdout.trim().split('\n').filter(Boolean).pop();
+  assert.ok(line, `config produced no output. stderr: ${out.stderr.slice(0, 300)}`);
+  const result = JSON.parse(line);
+  assert.ok(result.origins.includes('https://familycircle-demo.vercel.app'));
+  assert.equal(result.own, true, 'the deployment cannot talk to itself');
+  assert.equal(result.evil, false, 'an unrelated origin was trusted');
+});
+
 test('the handler exports a callable, not a listener', async () => {
   const source = fs.readFileSync(path.join(ROOT, 'api/index.js'), 'utf8');
   assert.match(source, /export default handler/);

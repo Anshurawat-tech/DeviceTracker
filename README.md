@@ -254,7 +254,7 @@ Sessions are stored server-side, so deleting the database signs every device out
 ### Verifying your checkout
 
 ```bash
-npm run verify        # static gates + 100 unit tests + 56 e2e + 18 DOM checks
+npm run verify        # static gates + 109 unit tests + 56 e2e + 18 DOM checks
 npm run diag:map      # map-specific check against a running server
 ```
 
@@ -470,19 +470,52 @@ npm run verify        # everything above, plus static analysis
 
 ### Vercel
 
-`vercel.json` is included. Vercel runs serverless functions, so a WebSocket server **cannot**
-live in the same deployment — point the client at a separate realtime host, or deploy on a
-long-running platform (Railway, Fly.io, Render, a VPS) for full functionality.
+`vercel.json` and `api/index.js` are included and the deployment is ready to run; two
+environment variables are required before it is fully live.
+
+**1. `DATABASE_URL` — a Postgres database.** Not optional. Serverless has no persistent
+disk, so the embedded SQLite file cannot work: every invocation would start from an empty
+schema and accounts would vanish. Create a free database at [Neon](https://neon.tech) or
+[Supabase](https://supabase.com), copy the `postgres://…` connection string, and add it in
+**Project Settings → Environment Variables**. Migrations run automatically on the first
+request of each instance.
+
+Until it is set, the site loads normally and every API call returns:
+
+```json
+{ "error": { "code": "DATABASE_NOT_CONFIGURED", "message": "DATABASE_URL must point at …" } }
+```
+
+That is deliberate — a loud, specific 503 beats silently writing to a filesystem that
+forgets everything.
+
+**2. `SESSION_SECRET` — any long random string** (`openssl rand -base64 48`). Required in
+production; sessions cannot be signed without it.
+
+`ALLOWED_ORIGINS` is filled in automatically from `VERCEL_URL`, so sign-in works on the
+deployment's own domain without extra configuration. Add it only if you attach a custom
+domain, e.g. `ALLOWED_ORIGINS=https://family.example.com`.
+
+Build settings, if you are wiring the project up by hand rather than importing this repo:
+build command `node scripts/copy-vendor.js`, output directory `public`, no framework preset.
+The build step is what copies Leaflet and MapLibre into `public/vendor` — without it the map
+library 404s, because Vercel does not serve files out of `node_modules`.
+
+**What is different on Vercel:** there is no WebSocket server in a serverless function, so
+live push is unavailable. The client detects this and falls back to polling every 15
+seconds, so locations still move between family members — just at polling latency instead of
+instantly. For true realtime (and for a single-node deployment of your own), deploy on a
+long-running host: Railway, Fly.io, Render or a VPS.
+
+Deploy from the CLI or by importing the repo in the Vercel dashboard:
 
 ```bash
 npm i -g vercel
-vercel
-vercel env add SESSION_SECRET production     # plus DATABASE_URL, APP_ORIGIN…
+vercel link
+vercel env add DATABASE_URL production
+vercel env add SESSION_SECRET production
 vercel --prod
 ```
-
-Set `DATABASE_URL` to a hosted Postgres (Supabase/Neon) — serverless has no persistent disk,
-so SQLite is not an option there.
 
 ### Cloudflare
 
