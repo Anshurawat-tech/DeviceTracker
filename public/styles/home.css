@@ -30,7 +30,7 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(7, 12, 24, 0.82);
+  background: rgba(255, 255, 255, 0.8);
   backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border-soft);
 }
@@ -56,7 +56,35 @@
 .home-topbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
 /* ------------------------------------------------------------------- hero */
-.home-hero { padding: 44px 0 16px; text-align: center; }
+/* Soft organic blobs plus a scatter of dots, echoing the reference's floating
+   shapes. All absolutely positioned decoration drawn in CSS — no images, so
+   nothing to load and nothing for the CSP to block. */
+.home-hero {
+  position: relative; padding: 44px 0 16px; text-align: center;
+  overflow: hidden; isolation: isolate;
+}
+.home-hero::before,
+.home-hero::after {
+  content: ''; position: absolute; z-index: -1; border-radius: 50%;
+  filter: blur(2px); pointer-events: none;
+}
+.home-hero::before {
+  width: min(620px, 78vw); aspect-ratio: 1; top: -16%; left: -14%;
+  background: radial-gradient(circle at 35% 35%, rgba(139, 92, 246, 0.2), transparent 68%);
+}
+.home-hero::after {
+  width: min(560px, 70vw); aspect-ratio: 1; top: -6%; right: -12%;
+  background: radial-gradient(circle at 60% 40%, rgba(122, 132, 255, 0.22), transparent 68%);
+}
+.home-dots {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image:
+    radial-gradient(circle, rgba(90, 97, 255, 0.55) 0 3.5px, transparent 4px),
+    radial-gradient(circle, rgba(139, 92, 246, 0.45) 0 2.5px, transparent 3px),
+    radial-gradient(circle, rgba(90, 97, 255, 0.35) 0 5px, transparent 5.5px);
+  background-position: 12% 58%, 78% 26%, 92% 72%;
+  background-repeat: no-repeat;
+}
 
 .home-eyebrow {
   display: inline-flex;
@@ -129,16 +157,16 @@
   border-radius: var(--radius-xl);
   overflow: hidden;
   background:
-    radial-gradient(620px 300px at 28% 18%, rgba(59, 130, 246, 0.18), transparent 62%),
-    linear-gradient(160deg, #0b1729 0%, #0a1122 100%);
+    radial-gradient(620px 300px at 28% 18%, rgba(122, 132, 255, 0.2), transparent 62%),
+    linear-gradient(160deg, #f7f8ff 0%, #eef0fb 100%);
   box-shadow: var(--shadow-lg);
 }
 .home-map-grid {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(43, 61, 97, 0.34) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(43, 61, 97, 0.34) 1px, transparent 1px);
+    linear-gradient(rgba(90, 97, 255, 0.13) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(90, 97, 255, 0.13) 1px, transparent 1px);
   background-size: 44px 44px;
   -webkit-mask-image: radial-gradient(circle at 50% 45%, #000 18%, transparent 76%);
   mask-image: radial-gradient(circle at 50% 45%, #000 18%, transparent 76%);
@@ -151,7 +179,7 @@
   gap: 7px;
   padding: 6px 12px 6px 9px;
   border-radius: var(--radius-pill);
-  background: rgba(14, 22, 40, 0.94);
+  background: rgba(255, 255, 255, 0.96);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   font-size: 0.74rem;
@@ -176,7 +204,7 @@
   gap: 8px;
   padding: 7px 15px;
   border-radius: var(--radius-pill);
-  background: rgba(14, 22, 40, 0.95);
+  background: rgba(255, 255, 255, 0.97);
   border: 1px solid var(--border);
   font-size: 0.76rem;
   color: var(--text-2);
@@ -224,7 +252,7 @@
   margin-bottom: 14px;
   border-radius: var(--radius-sm);
   background: var(--grad-primary);
-  color: #06122a;
+  color: #fff;
   font-weight: 800;
   font-size: 0.9rem;
 }

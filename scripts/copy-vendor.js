@@ -52,7 +52,6 @@ const copyFile = (from, to) => {
  */
 const LEAF = path.join(NM, 'leaflet', 'dist');
 const MAPL = path.join(NM, 'maplibre-gl', 'dist');
-const FONT = path.join(NM, '@fontsource', 'inter', 'files');
 
 let copied = 0;
 
@@ -65,18 +64,34 @@ copied += copyDir(path.join(LEAF, 'images'), path.join(VENDOR, 'leaflet', 'image
 copied += copyFile(path.join(MAPL, 'maplibre-gl.js'), path.join(VENDOR, 'maplibre', 'maplibre-gl.js'));
 copied += copyFile(path.join(MAPL, 'maplibre-gl.css'), path.join(VENDOR, 'maplibre', 'maplibre-gl.css'));
 
-// Inter: only the latin normal weights that public/styles/fonts.css references.
-// Both formats are copied because the @font-face declares woff2 and woff.
-const weights = new Set(
-  [...fs.readFileSync(path.join(ROOT, 'public', 'styles', 'fonts.css'), 'utf8')
-    .matchAll(/inter-latin-(\d+)-normal\.woff2/g)].map((m) => m[1]),
-);
-if (weights.size === 0) {
+// Fonts: only the latin normal weights that public/styles/fonts.css references.
+// Both formats are copied because every @font-face declares woff2 and woff.
+// Derived from stylesheets rather than hardcoded so adding a face means editing
+// fonts.css and nothing else. Each family has its own source directory.
+const FACES = [
+  { pkg: 'inter', family: 'inter' },
+  { pkg: 'poppins', family: 'poppins' },
+];
+const css = fs.readFileSync(path.join(ROOT, 'public', 'styles', 'fonts.css'), 'utf8');
+let fontFiles = 0;
+for (const face of FACES) {
+  const weights = new Set(
+    [...css.matchAll(new RegExp(`${face.family}-latin-(\\d+)-normal\\.woff2`, 'g'))].map((m) => m[1]),
+  );
+  if (weights.size === 0) continue; // family not used yet
+  const dir = path.join(NM, '@fontsource', face.pkg, 'files');
+  if (!fs.existsSync(dir)) {
+    console.error(`✖ vendor: ${face.pkg} is referenced by fonts.css but not installed.`);
+    process.exit(1);
+  }
+  const re = new RegExp(`^${face.family}-latin-(?:${[...weights].join('|')})-normal\\.woff2?$`);
+  fontFiles += copyDir(dir, path.join(VENDOR, 'fonts'), (name) => re.test(name));
+}
+if (fontFiles === 0) {
   console.error('✖ vendor: could not read font weights from public/styles/fonts.css');
   process.exit(1);
 }
-const FONT_RE = new RegExp(`^inter-latin-(?:${[...weights].join('|')})-normal\\.woff2?$`);
-copied += copyDir(FONT, path.join(VENDOR, 'fonts'), (name) => FONT_RE.test(name));
+copied += fontFiles;
 
 // A couple of tiny files worth pinning for offline/PWA completeness.
 copied += copyFile(path.join(NM, 'leaflet', 'LICENSE'), path.join(VENDOR, 'leaflet', 'LICENSE'));
