@@ -47,8 +47,10 @@ test('vercel.json bundles the server and vendor modules into the function', () =
   const fn = cfg.functions?.['api/index.js'];
   assert.ok(fn, 'no function declared for api/index.js');
   assert.match(fn.includeFiles, /server\/\*\*/, 'server sources are not bundled');
-  assert.match(fn.includeFiles, /node_modules\/leaflet/, 'leaflet is not bundled as a fallback');
-  assert.match(fn.includeFiles, /node_modules\/maplibre-gl/, 'maplibre is not bundled as a fallback');
+  // Vendor is NOT bundled into the function on purpose: the build copies it to
+  // public/vendor, which the CDN serves. Bundling it here would balloon the
+  // function past Vercel's size limit for no benefit.
+  assert.doesNotMatch(fn.includeFiles, /node_modules/, 'bundling node_modules bloats the function');
 });
 
 /* ------------------------------------------------- public/vendor contract */
