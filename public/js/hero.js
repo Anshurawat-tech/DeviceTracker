@@ -23,9 +23,40 @@ const TILT_DEG = 9;
 const MAX_RIPPLES = 14;
 const RIPPLE_LIFE = 1500; // ms from spawn to fully faded
 const MOVE_THROTTLE_MS = 42;
+// Rings are wider on the page surface than inside the hero card, because the
+// card is a small panel and the page is the whole viewport.
+const PAGE_RIPPLE_SCALE = 0.55;
 
 /** Ease a ring's expansion so it starts fast and settles, like water. */
 const easeOut = (t) => 1 - (1 - t) ** 3;
+
+/**
+ * Paint the live rings for one surface.
+ * Shared by the hero card and the page so both read as the same water rather
+ * than two different effects.
+ */
+function paintRipples(ctx, ripples, now, maxRadius) {
+  let alive = 0;
+  for (const r of ripples) {
+    const t = (now - r.t0) / RIPPLE_LIFE;
+    if (t >= 1) continue;
+    alive += 1;
+    const radius = r.r0 + (Math.min(maxRadius, r.r1) - r.r0) * easeOut(t);
+    const fade = (1 - t) ** 1.6;
+
+    // A ring rather than a disc: transparent core, soft band, transparent edge.
+    const grad = ctx.createRadialGradient(r.x, r.y, Math.max(0, radius * 0.68), r.x, r.y, radius);
+    grad.addColorStop(0, 'rgba(196, 87, 122, 0)');
+    grad.addColorStop(0.62, `rgba(196, 87, 122, ${(r.alpha * fade * 0.75).toFixed(3)})`);
+    grad.addColorStop(0.85, `rgba(212, 120, 155, ${(r.alpha * fade * 0.35).toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(196, 87, 122, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return alive;
+}
 
 export function initHeroPreview(root = document) {
   const scene = root.getElementById('hero-3d');
@@ -55,7 +86,7 @@ export function initHeroPreview(root = document) {
 
   /** @type {{x:number,y:number,r0:number,r1:number,t0:number,alpha:number}[]} */
   const ripples = [];
-  let lastMove = 0;
+  let lastMove = -Infinity;
 
   /* ------------------------------------------------------------- canvas size */
   let cssW = 0;
@@ -130,25 +161,7 @@ export function initHeroPreview(root = document) {
 
     // Paint ripples.
     cortex.clearRect(0, 0, cssW, cssH);
-    let alive = 0;
-    for (const r of ripples) {
-      const t = (now - r.t0) / RIPPLE_LIFE;
-      if (t >= 1) continue;
-      alive += 1;
-      const radius = r.r0 + (r.r1 - r.r0) * easeOut(t);
-      const fade = (1 - t) ** 1.6;
-
-      // A ring rather than a disc: transparent core, soft band, transparent edge.
-      const grad = cortex.createRadialGradient(r.x, r.y, Math.max(0, radius * 0.68), r.x, r.y, radius);
-      grad.addColorStop(0, 'rgba(196, 87, 122, 0)');
-      grad.addColorStop(0.62, `rgba(196, 87, 122, ${(r.alpha * fade * 0.75).toFixed(3)})`);
-      grad.addColorStop(0.85, `rgba(212, 120, 155, ${(r.alpha * fade * 0.35).toFixed(3)})`);
-      grad.addColorStop(1, 'rgba(196, 87, 122, 0)');
-      cortex.fillStyle = grad;
-      cortex.beginPath();
-      cortex.arc(r.x, r.y, radius, 0, Math.PI * 2);
-      cortex.fill();
-    }
+    const alive = paintRipples(cortex, ripples, now, Math.min(cssW, cssH) * 0.34);
 
     // Drop dead ripples so the array cannot grow without bound.
     for (let i = ripples.length - 1; i >= 0; i -= 1) {
@@ -205,6 +218,117 @@ export function initHeroPreview(root = document) {
   };
 }
 
+/**
+ * Water that follows the cursor across the whole marketing page, not just the
+ * hero card. Separate from initHeroPreview because it has a different job:
+ * no tilt, no card, and it must keep working while the page scrolls.
+ *
+ * The canvas is position:fixed, so pointer coordinates from the viewport map
+ * straight onto it — no getBoundingClientRect needed, and scrolling cannot
+ * desynchronise the two.
+ */
+export function initPageRipple(root = document) {
+  const canvas = root.getElementById('page-ripple');
+  if (!canvas) return null;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  if (reduced) {
+    canvas.hidden = true;
+    return { destroy() {}, ripple: false };
+  }
+
+  let cssW = 0;
+  let cssH = 0;
+  function sizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cssW = window.innerWidth || root.documentElement.clientWidth || 0;
+    cssH = window.innerHeight || root.documentElement.clientHeight || 0;
+    if (!cssW || !cssH) return false;
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return true;
+  }
+
+  /** @type {{x:number,y:number,r0:number,r1:number,t0:number,alpha:number}[]} */
+  const ripples = [];
+  let raf = 0;
+  let running = false;
+  let lastMove = -Infinity;
+  let destroyed = false;
+
+  const maxRadius = () => Math.max(90, Math.min(cssW, cssH) * PAGE_RIPPLE_SCALE);
+
+  function frame(now) {
+    if (destroyed) return;
+    ctx.clearRect(0, 0, cssW, cssH);
+    const alive = paintRipples(ctx, ripples, now, maxRadius());
+    for (let i = ripples.length - 1; i >= 0; i -= 1) {
+      if (now - ripples[i].t0 >= RIPPLE_LIFE) ripples.splice(i, 1);
+    }
+    if (alive === 0) {
+      // Nothing left to draw: stop rather than hold a permanent rAF loop.
+      running = false;
+      return;
+    }
+    raf = window.requestAnimationFrame(frame);
+  }
+
+  function start() {
+    if (running || destroyed) return;
+    if (!sizeCanvas()) return;
+    running = true;
+    raf = window.requestAnimationFrame(frame);
+  }
+
+  function onPointerMove(event) {
+    if (event.pointerType === 'touch') return; // a finger has no resting cursor
+    const now = performance.now();
+    if (now - lastMove < MOVE_THROTTLE_MS) return;
+    lastMove = now;
+    if (ripples.length >= MAX_RIPPLES) ripples.shift();
+    ripples.push({
+      x: event.clientX,
+      y: event.clientY,
+      r0: 8,
+      r1: maxRadius(),
+      t0: now,
+      // Deliberately fainter than the card rings. This surface passes behind
+      // body copy, and at 0.38 the smallest labels dropped to 4.34:1 where a
+      // ring peaked. 0.24 holds them at 5.27:1, still visible water.
+      alpha: 0.24,
+    });
+    start();
+  }
+
+  function onVisibility() {
+    if (document.visibilityState === 'hidden') {
+      running = false;
+      window.cancelAnimationFrame(raf);
+    }
+  }
+
+  root.addEventListener('pointermove', onPointerMove, { passive: true });
+  window.addEventListener('resize', sizeCanvas, { passive: true });
+  document.addEventListener('visibilitychange', onVisibility);
+  sizeCanvas();
+
+  return {
+    destroy() {
+      destroyed = true;
+      running = false;
+      window.cancelAnimationFrame(raf);
+      root.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('resize', sizeCanvas);
+      document.removeEventListener('visibilitychange', onVisibility);
+    },
+    ripple: true,
+  };
+}
+
 // Self-initialise when loaded as a module. Kept separate from app.js so the
 // landing page does not carry the dashboard's module graph to get this effect.
 if (typeof document !== 'undefined' && !window.__fcHeroInit) {
@@ -212,4 +336,5 @@ if (typeof document !== 'undefined' && !window.__fcHeroInit) {
   // Kept on window so a page can stop the effect (and so tests can assert on the
   // live instance instead of booting a second one against the same DOM).
   window.__fcHeroApi = initHeroPreview(document);
+  window.__fcPageRippleApi = initPageRipple(document);
 }

@@ -108,6 +108,11 @@
      Every class is prefixed `home-` because app.css already defines `.map-card`,
      `.dot` and `.btn` — unprefixed names would silently inherit dashboard styles. -->
 <section id="home-screen" class="home" hidden>
+  <!-- Page-wide water surface. Sits behind every section, above the page
+       background, so the ripple follows the cursor down the whole page
+       instead of stopping at the hero card. Decoration only: no pointer
+       events, and aria-hidden so it never reaches a screen reader. -->
+  <canvas class="home-page-ripple" id="page-ripple" aria-hidden="true"></canvas>
   <header class="home-topbar">
     <div class="home-wrap home-topbar-inner">
       <a class="brand" href="#home" data-action="home-top" aria-label="FamilyCircle home">

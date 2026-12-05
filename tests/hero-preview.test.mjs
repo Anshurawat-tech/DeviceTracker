@@ -26,6 +26,11 @@ function harness({ reducedMotion = false } = {}) {
   const { window } = dom;
   const fills = [];
 
+  // getContext() returns a new object per call, so the hero card and the page
+  // surface get independent contexts. Sharing one would let the hero's
+  // clearRect() wipe the page's rings every frame — a bug real canvases cannot
+  // have, so the harness must not invent it. `fills` is captured in closure,
+  // which is what lets the assertions see paint activity from either surface.
   window.HTMLCanvasElement.prototype.getContext = () => ({
     setTransform() {}, clearRect() {}, beginPath() {}, arc() {}, fill() {},
     createRadialGradient: () => ({ addColorStop() {} }),
@@ -161,6 +166,71 @@ test('the ripple canvas is inside the card, not painted out behind it', () => {
   const rule = css.match(/\.home-ripple\s*\{([^}]*)\}/);
   assert.ok(rule, '.home-ripple rule is missing');
   assert.match(rule[1], /pointer-events:\s*none/, 'the canvas must not eat pointer events meant for the scene');
+});
+
+test('a page-wide canvas spans the site, not just the hero box', () => {
+  const canvas = page.getElementById('page-ripple');
+  assert.ok(canvas, 'the page-wide ripple canvas is missing');
+  assert.equal(canvas.parentElement.id, 'home-screen',
+    'the page ripple must cover the whole marketing page, so it belongs to #home-screen');
+  assert.ok(!page.getElementById('hero-3d').contains(canvas),
+    'the page ripple must not be nested inside the hero card');
+  assert.equal(canvas.getAttribute('aria-hidden'), 'true', 'decoration must not reach a screen reader');
+
+  const css = fs.readFileSync(path.join(ROOT, 'public/styles/home.css'), 'utf8');
+  const rule = css.match(/\.home-page-ripple\s*\{([^}]*)\}/);
+  assert.ok(rule, '.home-page-ripple rule is missing');
+  assert.match(rule[1], /position:\s*fixed/, 'the ripple must follow the cursor while the page scrolls');
+  assert.match(rule[1], /pointer-events:\s*none/, 'a full-page overlay must never eat clicks');
+  assert.match(rule[1], /z-index:\s*-1/, 'it must sit behind the copy it is drawn under');
+});
+
+test('page ripple spawns rings from raw viewport coordinates and settles', () => {
+  const h = harness();
+  assert.ok(h.window.__fcPageRippleApi, 'page ripple did not initialise');
+  const before = h.fills.length;
+
+  // Two moves in the same millisecond: the first is inside the throttle window
+  // opened by whatever ran before it, the second is not. The page surface reads
+  // raw viewport coords, so no getBoundingClientRect is involved.
+  const section = h.doc.getElementById('home-screen');
+  section.dispatchEvent(new h.window.MouseEvent('pointermove', { clientX: 300, clientY: 850, bubbles: true }));
+  section.dispatchEvent(new h.window.MouseEvent('pointermove', { clientX: 320, clientY: 900, bubbles: true }));
+
+  assert.ok(h.frames.length > 0, 'no frame was scheduled for the page surface');
+  h.pump();
+  assert.ok(h.fills.length > before, 'no ring was painted for the page surface');
+});
+
+// The ripple is painted on a fixed, full-viewport canvas at z-index -1. If any
+// section painted an opaque background above it, the effect would be invisible
+// below the hero — exactly the bug the user reported. Pin the layering.
+test('the page ripple layer stays behind copy but above the page fill', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public/styles/home.css'), 'utf8');
+  const homeRule = css.match(/\.home\s*\{([^}]*)\}/);
+  assert.ok(homeRule, '.home rule is missing');
+  // Without a stacking context on .home, z-index:-1 would escape behind the
+  // page background and vanish entirely.
+  assert.match(homeRule[1], /position:\s*relative/, '.home must establish position');
+  assert.match(homeRule[1], /z-index:\s*1/, '.home must establish a stacking context');
+
+  const rule = css.match(/\.home-page-ripple\s*\{([^}]*)\}/)[1];
+  assert.match(rule, /position:\s*fixed/);
+  assert.match(rule, /z-index:\s*-1/);
+
+  // The hero canvas must remain scoped to its card, not become a second overlay.
+  const heroRule = css.match(/\.home-ripple\s*\{([^}]*)\}/)[1];
+  assert.match(heroRule, /position:\s*absolute/, 'the hero ripple must not cover the page');
+});
+
+test('page ripple ignores touch pointers so a tap does not leave a ring behind', () => {
+  const h = harness();
+  const before = h.fills.length;
+  const ev = new h.window.MouseEvent('pointermove', { clientX: 100, clientY: 100, bubbles: true });
+  Object.defineProperty(ev, 'pointerType', { value: 'touch' });
+  h.doc.getElementById('home-screen').dispatchEvent(ev);
+  h.pump();
+  assert.equal(h.fills.length, before, 'a touch pointer spawned a page ripple');
 });
 
 test('hero.js is cached by the service worker for offline use', () => {
