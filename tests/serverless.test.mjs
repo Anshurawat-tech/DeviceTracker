@@ -303,3 +303,31 @@ test('the websocket listener is attached before the first database query', async
   assert.ok(firstAwaitAt !== -1, 'listFamilies call not found');
   assert.ok(listenerAt < firstAwaitAt, 'the message listener is registered after an await, so early messages are lost');
 });
+
+test('a hosted database gets TLS even without sslmode in the URL', async () => {
+  // A Vercel/Neon integration string often carries no sslmode. Failing to use
+  // TLS against a TLS-only server makes every request error out, so the default
+  // for a non-loopback host must be TLS — while local development stays plain.
+  const { spawnSync } = await import('node:child_process');
+  const probe = `
+    const { ensurePostgres, close } = await import(${JSON.stringify(path.join(ROOT, 'server/lib/db.js'))});
+    const pool = await ensurePostgres();
+    console.log(JSON.stringify(pool.options.ssl));
+    await close();
+  `;
+  const cases = [
+    ['postgresql://u:p@ep-cool-1.us-east-2.aws.neon.tech/db', { rejectUnauthorized: false }, 'remote host'],
+    ['postgresql://u:p@db.example.com/db?sslmode=disable', false, 'sslmode=disable'],
+    ['postgresql://postgres@127.0.0.1:5432/db', false, 'loopback'],
+  ];
+  for (const [url, expected, label] of cases) {
+    const out = spawnSync(process.execPath, ['--input-type=module', '-e', probe], {
+      cwd: ROOT,
+      env: { ...process.env, DATABASE_URL: url, SESSION_SECRET: 'x'.repeat(40), PG_SSL: '' },
+      encoding: 'utf8',
+    });
+    const line = out.stdout.trim().split('\n').filter(Boolean).pop();
+    assert.ok(line, `${label}: no output. stderr: ${out.stderr.slice(0, 300)}`);
+    assert.deepEqual(JSON.parse(line), expected, `${label} resolved to the wrong ssl mode`);
+  }
+});
