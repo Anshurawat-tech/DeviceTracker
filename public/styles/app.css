@@ -1,9 +1,9 @@
 /* ============================================================================
    FamilyCircle — design system
-   Soft lavender light theme: near-white lilac surfaces, charcoal type, indigo
-   accents, generously rounded cards and low-contrast shadows. The previous
-   dark navy palette was inverted wholesale — every token below is tuned so the
-   app, the sign-in page and the marketing page read as one product.
+   Black, grey and wine green: near-black surfaces stepping up a grey ramp,
+   near-white type, and a single wine accent for emphasis. The palette has been
+   inverted twice (dark navy -> lavender -> this); every token below is tuned so
+   the app, the sign-in page and the marketing page read as one product.
    Mobile-first: every layout starts single column and grows at breakpoints.
    ========================================================================== */
 
