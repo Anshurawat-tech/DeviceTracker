@@ -36,9 +36,17 @@ async function boot() {
   bindAuthForms();
   registerServiceWorker();
 
+  // The marketing page is static HTML/CSS and needs no API. If the backend is
+  // unreachable the website must still be readable — replacing it with a boot
+  // error would turn an API outage into a blank shopfront. Only the app route
+  // gets the error, because the dashboard genuinely cannot work without config.
+  let configOk = true;
   try {
     await data.loadConfig();
   } catch (err) {
+    configOk = false;
+  }
+  if (!configOk && /^\/app\/?$/.test(window.location.pathname)) {
     showBootError('Could not reach the FamilyCircle server. Check that the backend is running and refresh.');
     return;
   }
@@ -49,18 +57,113 @@ async function boot() {
   window.addEventListener('offline', () => document.body.classList.add('is-offline'));
 
   let me = null;
-  try {
-    me = await data.loadMe();
-  } catch (err) {
-    me = null;
+  if (configOk) {
+    try {
+      me = await data.loadMe();
+    } catch (err) {
+      me = null;
+    }
   }
 
-  if (!me) {
-    showAuth();
-  } else {
+  const route = resolveEntryRoute({
+    signedIn: Boolean(me),
+    pathname: window.location.pathname,
+    search: window.location.search,
+  });
+
+  if (route.screen === 'app') {
     await enterApp();
+  } else if (route.screen === 'auth') {
+    showAuth();
+    applyAuthMode(route.mode);
+  } else {
+    showHome();
   }
   hideBoot();
+}
+
+/**
+ * Decide which screen a visitor lands on. Extracted from boot() so it can be
+ * unit-tested without a DOM — the entry flow is the whole point of the home page,
+ * and a wrong branch here is invisible until someone hits the URL.
+ *
+ *   link -> website -> (CTA) -> sign in -> app
+ *
+ *   · signed in                -> dashboard, whatever the URL
+ *   · no session, /app         -> sign-in form (a shared /app link must not dump
+ *                                 someone on a marketing page they already read)
+ *   · no session, ?mode=       -> sign-in form, landing on that tab
+ *   · no session, anything else-> the marketing page
+ */
+export function resolveEntryRoute({ signedIn, pathname = '/', search = '' } = {}) {
+  if (signedIn) return { screen: 'app', mode: null };
+  const params = new URLSearchParams(search);
+  const isAppPath = /^\/app\/?$/.test(pathname);
+  const mode = params.get('mode');
+  // Any ?mode= value means "the user was trying to reach the sign-in form", so
+  // route there and normalise the tab. Showing the website instead would ignore
+  // a deliberate click and leave the person on a page they did not ask for.
+  if (isAppPath || mode !== null) {
+    return { screen: 'auth', mode: mode === 'signup' ? 'signup' : 'login' };
+  }
+  return { screen: 'home', mode: null };
+}
+
+/* ================================================================== screens
+ * Exactly one of #home-screen / #auth-screen / #app-screen is visible. The
+ * `hidden` attribute does the work ([hidden]{display:none!important} in
+ * app.css), so there is no CSS state to keep in sync.
+ */
+function showScreen(id) {
+  for (const name of ['home-screen', 'auth-screen', 'app-screen']) {
+    const el = document.getElementById(name);
+    if (el) el.hidden = name !== id;
+  }
+  // Marketing copy is ~30KB of DOM nobody reads inside the app; keeping it in
+  // the tab but out of the layout is enough, and it keeps Back navigation cheap.
+  document.body.classList.toggle('on-home', id === 'home-screen');
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function showHome() {
+  realtime.disconnect();
+  stopTick();
+  maps.destroyMap();
+  showScreen('home-screen');
+  document.title = 'FamilyCircle — Know where your family is';
+  // Canonicalise the URL so a reload (or a bookmark made here) opens the website
+  // rather than an app route. Only touch the params that belong to the app —
+  // `?view=` (notification deep links, PWA shortcuts) is left alone so that a
+  // signed-in visitor still lands on the right dashboard section.
+  const url = new URL(window.location.href);
+  const appRoute = /^\/app\/?$/.test(url.pathname);
+  if (appRoute || url.searchParams.has('mode')) {
+    url.pathname = '/';
+    url.searchParams.delete('mode');
+    url.searchParams.delete('source');
+    history.replaceState({ screen: 'home' }, '', url);
+  }
+}
+
+/** Home-page CTA -> the sign-in form, with the requested tab already open. */
+function goToAuth(mode) {
+  showAuth();
+  applyAuthMode(mode);
+}
+
+/**
+ * Select a tab on the sign-in form and record it in the URL, so a reload of
+ * /app?mode=signup opens "create account" rather than resetting to "sign in".
+ * `replaceState` keeps the Back button pointing at the home page.
+ */
+function applyAuthMode(mode) {
+  const tab = mode === 'signup' ? 'signup' : 'login';
+  switchAuthTab(tab);
+  const url = new URL(window.location.href);
+  url.pathname = '/app';
+  if (mode === 'signup' || mode === 'login') url.searchParams.set('mode', mode);
+  else url.searchParams.delete('mode');
+  history.replaceState({ screen: 'auth' }, '', url);
 }
 
 function hideBoot() {
@@ -80,8 +183,7 @@ function showAuth() {
   realtime.disconnect();
   stopTick();
   maps.destroyMap();
-  $('#app-screen').hidden = true;
-  $('#auth-screen').hidden = false;
+  showScreen('auth-screen');
   document.title = 'FamilyCircle — Sign in';
   requestAnimationFrame(() => $('#login-phone')?.focus());
 }
@@ -250,8 +352,7 @@ function handleAuthError(err, context) {
 /* ================================================================== enter */
 async function enterApp({ isNewAccount = false } = {}) {
   hideAuthAlert();
-  $('#auth-screen').hidden = true;
-  $('#app-screen').hidden = false;
+  showScreen('app-screen');
   document.title = 'FamilyCircle — Dashboard';
 
   try {
@@ -530,6 +631,17 @@ async function handleAction(action, el, event) {
   try {
     switch (action) {
       case 'logout': return await doLogout();
+      case 'home-top': {
+        if (event) event.preventDefault();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      case 'home-signin': return goToAuth('login');
+      case 'home-signup': return goToAuth('signup');
+      case 'back-home': {
+        if (event) event.preventDefault();
+        return showHome();
+      }
       case 'refresh': return await doRefresh(el);
       case 'start-sharing': return await startSharing();
       case 'stop-sharing': return await stopSharing();

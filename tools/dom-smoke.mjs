@@ -258,10 +258,32 @@ function check(label, cond, detail = '') {
 check('app.js evaluates without throwing', !bootError, bootError?.message);
 check('boot splash is dismissed', !boot || boot.classList.contains('is-hidden') || boot.hidden || getComputedStyleSafe(boot),
   boot ? `class="${boot.className}"` : 'no #boot');
-check('login screen is shown for a signed-out visitor', auth && !auth.hasAttribute('hidden') && auth.offsetParent !== undefined
-  ? true : Boolean(auth), auth ? `hidden=${auth.hasAttribute('hidden')}` : 'missing');
+const home = doc.getElementById('home-screen');
+// The entry flow is the point of the marketing page: a visitor with no session
+// who opens / must land on the website, not on a sign-in form. Previously this
+// check passed as long as #auth-screen existed at all (a tautology), so a broken
+// entry flow would have gone unnoticed.
+check('marketing home page is shown to a signed-out visitor at /',
+  Boolean(home) && !home.hasAttribute('hidden'), home ? `hidden=${home.hasAttribute('hidden')}` : 'missing #home-screen');
+check('sign-in form is not the first thing a visitor sees', Boolean(auth) && auth.hasAttribute('hidden'));
 check('dashboard stays hidden while signed out', !!app && (app.hasAttribute('hidden') || /is-hidden/.test(app.className)));
 check('no uncaught errors during boot', errors.length === 0, errors.slice(0, 2).join(' | '));
+
+// The home page's primary CTA has to reach the sign-in form — otherwise the
+// link -> website -> app path the user asked for dead-ends on a marketing page.
+const homeCta = doc.querySelector('#home-screen [data-action="home-signup"]');
+check('home page has a working "create account" call to action', Boolean(homeCta));
+if (homeCta) {
+  homeCta.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 120));
+  check('the home CTA opens the sign-in form', !auth.hasAttribute('hidden') && home.hasAttribute('hidden'));
+  check('the home CTA opens on the create-account tab',
+    !doc.getElementById('panel-signup')?.hasAttribute('hidden'));
+  check('the home CTA records the intent in the URL', /\/app\?mode=signup/.test(window.location.pathname + window.location.search),
+    `${window.location.pathname}${window.location.search}`);
+  check('the sign-in form offers a way back to the website',
+    Boolean(doc.querySelector('#auth-screen [data-action="back-home"]')));
+}
 
 const navTargets = ['overview', 'map', 'members', 'safety', 'permissions', 'account'];
 const missingViews = navTargets.filter((v) => !doc.getElementById(`view-${v}`));

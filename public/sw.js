@@ -9,7 +9,7 @@
  * in the browser long after the deploy — the page being tested was served from
  * a stale cache, not from the new deployment.
  */
-const VERSION = 'fc-v1.0.2';
+const VERSION = 'fc-v1.0.3';
 const SHELL_CACHE = `${VERSION}-shell`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const MAX_RUNTIME_ITEMS = 60;
@@ -18,6 +18,7 @@ const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/styles/app.css',
+  '/styles/home.css',
   '/styles/fonts.css',
   '/js/app.js',
   '/js/api.js',
