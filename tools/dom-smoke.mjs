@@ -375,6 +375,23 @@ if (hasSubmit) {
       }
     }
     check('every dashboard section routes without error', viewErrors.length === 0, viewErrors.join(', '));
+
+    // Routing alone is not enough: the map view once rendered correctly *below*
+    // a second, hardcoded map card that nothing ever filled, so the user saw an
+    // empty grey box above their map. Assert on what actually reaches the screen.
+    const mapSection = doc.getElementById('view-map');
+    if (mapSection) {
+      doc.querySelector('[data-nav="map"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+      await wait(160);
+      const shells = mapSection.querySelectorAll('.map-shell');
+      const cards = mapSection.querySelectorAll('.map-card');
+      check('the map view shows exactly one map surface', shells.length <= 1, `${shells.length} .map-shell nodes`);
+      check('no stray static map card in the map view', cards.length <= 1, `${cards.length} .map-card nodes`);
+      // An empty shell is the symptom the user reported; catch it directly.
+      const emptyShell = [...shells].find((sh) => !sh.children.length);
+      check('no empty map box is rendered', !emptyShell,
+        emptyShell ? 'a .map-shell with no map inside it' : '');
+    }
     check('no console errors while navigating', errors.length === 0, errors.slice(0, 2).join(' | '));
   }
 }

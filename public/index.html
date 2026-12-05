@@ -642,28 +642,10 @@
             </button>
           </div>
         </div>
-        <div class="map-card">
-          <div class="map-toolbar">
-            <div class="segmented" role="tablist" aria-label="Map mode">
-              <button type="button" role="tab" data-map-mode="street" aria-selected="true" class="active">
-                <svg class="icon"><use href="#i-map"></use></svg> Street
-              </button>
-              <button type="button" role="tab" data-map-mode="satellite" aria-selected="false">
-                <svg class="icon"><use href="#i-satellite"></use></svg> Satellite
-              </button>
-              <button type="button" role="tab" data-map-mode="3d" aria-selected="false">
-                <svg class="icon"><use href="#i-building"></use></svg> 3D
-              </button>
-            </div>
-            <button class="btn btn-sm btn-ghost" type="button" data-action="map-center">
-              <svg class="icon icon-sm"><use href="#i-crosshair"></use></svg> Center
-            </button>
-            <button class="btn btn-sm btn-ghost" type="button" data-action="map-fit">
-              <svg class="icon icon-sm"><use href="#i-maximize"></use></svg> Fit family
-            </button>
-          </div>
-          <div class="map-shell map-tall" id="map-shell"></div>
-        </div>
+        <!-- The map card is NOT written here. maps.js builds it once (#map-card)
+             and attaches it to #map-view-slot, which renderMapView() writes into
+             #map-side. A second, hardcoded card used to sit here; nothing ever
+             filled it, so it rendered as an empty grey box above the real map. -->
         <div id="map-side" class="grid grid-2" style="margin-top:16px"></div>
       </section>
 
