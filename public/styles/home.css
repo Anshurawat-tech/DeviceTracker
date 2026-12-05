@@ -94,7 +94,7 @@
   padding: 6px 14px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
-  background: rgba(59, 130, 246, 0.08);
+  background: var(--wine-soft);
   color: var(--text-2);
   font-size: 0.78rem;
   font-weight: 600;
@@ -377,8 +377,8 @@
   height: 40px;
   margin-bottom: 13px;
   border-radius: var(--radius-sm);
-  background: rgba(59, 130, 246, 0.12);
-  border: 1px solid rgba(59, 130, 246, 0.26);
+  background: var(--wine-soft);
+  border: 1px solid rgba(142, 44, 72, 0.32);
   color: var(--blue-bright);
 }
 .home-feature h3 { margin: 0 0 6px; font-size: 0.97rem; letter-spacing: -0.01em; }
@@ -438,7 +438,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xl);
   background:
-    radial-gradient(600px 240px at 50% 0%, rgba(59, 130, 246, 0.18), transparent 70%),
+    radial-gradient(600px 240px at 50% 0%, rgba(142, 44, 72, 0.22), transparent 70%),
     var(--surface);
   box-shadow: var(--shadow-lg);
 }
