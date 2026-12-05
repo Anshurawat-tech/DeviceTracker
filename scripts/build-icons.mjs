@@ -20,11 +20,11 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 
 /* ------------------------------------------------------------ brand tokens */
-const BG_TOP = [10, 17, 32]; // #0a1120  deep navy
-const BG_BOTTOM = [6, 11, 22]; // #060b16
-const BLUE = [59, 130, 246]; // #3b82f6  --grad-primary start
-const VIOLET = [124, 58, 237]; // #7c3aed  --grad-primary end
-const TEAL = [94, 234, 212]; // #5eead4  accent
+const BG_TOP = [22, 22, 25]; // #161619  charcoal
+const BG_BOTTOM = [8, 8, 9]; // #080809  near-black
+const BLUE = [142, 44, 72]; // #8e2c48  --wine
+const VIOLET = [196, 87, 122]; // #c4577a  --wine-bright
+const TEAL = [240, 214, 221]; // #f0d6dd  pale pink accent, reads on wine
 const WHITE = [255, 255, 255];
 
 /* --------------------------------------------------------------- geometry */
