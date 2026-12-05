@@ -20,6 +20,7 @@ device management and an installable PWA.
 ## Contents
 
 - [Quick start](#quick-start)
+- [Running it locally, in detail](#running-it-locally-in-detail)
 - [What you get](#what-you-get)
 - [Privacy model](#privacy-model)
 - [Configuration](#configuration)
@@ -40,10 +41,20 @@ git clone <your-repo-url> familycircle
 cd familycircle
 
 npm install
-cp .env.example .env          # then edit SESSION_SECRET at minimum
+cp .env.example .env          # optional in development — see the note below
 npm run migrate               # creates data/familycircle.sqlite
 npm start                     # http://localhost:8080
 ```
+
+> **`.env` is optional for local development.** With no `.env` at all the app generates and
+> persists a development session secret in `data/.dev-session-secret`, so `npm install &&
+> npm run migrate && npm start` is genuinely enough. Create `.env` when you want to change
+> ports, point at Postgres, add map keys or configure a notification provider.
+>
+> If you do copy `.env.example`, note that `COOKIE_SECURE` is intentionally **commented out** in
+> that file. Secure cookies require HTTPS; leaving it `true` on `http://localhost` makes the
+> browser silently drop the session cookie, so sign-in "succeeds" and then bounces you straight
+> back to the login screen. The server warns about this at boot if you get it wrong.
 
 Create the demo family (four people, an invite code and a waiting request):
 
@@ -160,6 +171,93 @@ This is the reason the app exists, so the rules are explicit:
 - Revoking access deletes stored coordinates in the same transaction.
 
 ---
+
+## Running it locally, in detail
+
+### The three commands that matter
+
+```bash
+npm install          # once
+npm run migrate      # creates/updates the database (safe to re-run)
+npm start            # http://localhost:8080
+```
+
+`npm run dev` runs the same server under `node --watch`, so it restarts when you edit a file.
+There is no build step and no bundler — the browser loads the ES modules directly.
+
+### Choosing a port
+
+```bash
+PORT=3000 npm start
+```
+
+Anything already exported into your shell wins over `.env`, so `PORT=3000 npm start` is the
+quickest way to move it for one run.
+
+### Using your own Postgres instead of SQLite
+
+```bash
+DATABASE_URL=postgres://user:pass@localhost:5432/familycircle npm run migrate
+DATABASE_URL=postgres://user:pass@localhost:5432/familycircle npm start
+```
+
+No `.env` edit needed. Add `PG_SSL=false` for a local Postgres that has no TLS.
+
+### Testing from your phone on the same Wi-Fi
+
+The server already binds `0.0.0.0`, so it is reachable on your LAN:
+
+```bash
+# find your machine's address
+hostname -I | awk '{print $1}'          # Linux
+ipconfig getifaddr en0                  # macOS
+```
+
+Then open `http://<that-address>:8080` on the phone. **Everything works except the GPS**, because
+browsers only expose `navigator.geolocation` in a *secure context* — `https://` or `localhost`.
+Over plain `http://192.168.x.x` the app correctly reports the location state as **unavailable**.
+
+To get real GPS on a phone, put a TLS tunnel in front of it:
+
+```bash
+cloudflared tunnel --url http://localhost:8080     # gives you an https://… URL
+# or
+ngrok http 8080
+```
+
+Open the HTTPS URL on the phone, allow location, and the map goes live.
+
+### Resetting local data
+
+```bash
+rm -f data/familycircle.sqlite*    # stop the server first
+npm run migrate
+```
+
+Sessions are stored server-side, so deleting the database signs every device out.
+
+### Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| Sign-in succeeds, then bounces back to login | `COOKIE_SECURE=true` over `http://`. Comment it out in `.env`, or use HTTPS. The server logs a warning at boot. |
+| `EADDRINUSE` on start | Something else owns 8080. `PORT=3000 npm start`, or stop the other process. |
+| Location state says **unavailable** | Not a secure context, or the browser has no geolocation. Use `localhost` or HTTPS. |
+| Location state says **blocked** | Permission was denied — reset it in the browser's site settings, then reload. |
+| Map is blank, tiles never load | Outbound network to the tile host is blocked (common on corporate networks). The rest of the app still works; positions, accuracy and lists do not depend on tiles. |
+| Map is blank on a dark screen with no errors | Tiles are blocked but the UI is fine — check the browser Network tab for the tile requests. |
+| `Cannot find module 'node:sqlite'` | Node is older than 20.11. `node -v`, then upgrade. |
+| `Invalid configuration: SESSION_SECRET …` | `NODE_ENV=production` without a `SESSION_SECRET`. Set one (see above). |
+| Addresses never resolve | Nominatim is unreachable, or `GEOCODE_PROVIDER=none`. Coordinates still work; only the written address is missing. |
+| `npm run seed` says the rate limit was reached | Default signup limit is 10/hour per IP. `RATE_SIGNUP_PER_HOUR=1000 npm start`, or wait. |
+
+### Verifying your checkout
+
+```bash
+npm run verify        # static gates + 81 unit tests + 56 e2e + 18 DOM checks
+```
+
+`npm run test:e2e` and `npm run test:ui` expect a server already running on port 8080.
 
 ## Configuration
 

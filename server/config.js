@@ -9,6 +9,27 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
+
+/*
+ * Load `.env` from the project root before anything reads process.env.
+ *
+ * node:process.loadEnvFile (Node >= 20.12) parses quoting and `#` comments and
+ * — crucially — never overwrites a variable that is already set. That gives the
+ * precedence everyone expects: real environment variables (CI, Docker, `PORT=9000
+ * npm start`) win over the file. A missing .env is normal in production, where
+ * configuration comes from the platform.
+ */
+const ENV_FILE = process.env.FC_ENV_FILE || path.join(ROOT_DIR, '.env');
+if (fs.existsSync(ENV_FILE) && typeof process.loadEnvFile === 'function') {
+  try {
+    process.loadEnvFile(ENV_FILE);
+  } catch (err) {
+    // A broken .env should be loud, but must not take the process down before
+    // the logger exists — surface it on stderr and let validateConfig() decide.
+    console.error(`[config] could not read ${ENV_FILE}: ${err.message}`);
+  }
+}
+
 export const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 export const DATA_DIR = process.env.DATA_DIR || path.join(ROOT_DIR, 'data');
 

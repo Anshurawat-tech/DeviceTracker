@@ -46,6 +46,15 @@ async function main() {
     if (config.isProd && !config.notifications.provider.match(/^(twilio|textbelt|none)$/)) {
       logger.warn('unknown notification provider configured', { provider: config.notifications.provider });
     }
+    // The single most confusing local-setup failure: COOKIE_SECURE=true over
+    // plain HTTP makes the browser drop the session cookie, so login silently
+    // bounces back to the sign-in screen. Say so at boot instead.
+    if (config.cookieSecure && config.env !== 'production') {
+      logger.warn(
+        'COOKIE_SECURE=true in development — sign-in will fail over http://. '
+        + 'Use https, or comment out COOKIE_SECURE in .env for local hosting.',
+      );
+    }
   });
 
   let shuttingDown = false;
