@@ -244,8 +244,8 @@ Sessions are stored server-side, so deleting the database signs every device out
 | `EADDRINUSE` on start | Something else owns 8080. `PORT=3000 npm start`, or stop the other process. |
 | Location state says **unavailable** | Not a secure context, or the browser has no geolocation. Use `localhost` or HTTPS. |
 | Location state says **blocked** | Permission was denied — reset it in the browser's site settings, then reload. |
-| Map is blank, tiles never load | Outbound network to the tile host is blocked (common on corporate networks). The rest of the app still works; positions, accuracy and lists do not depend on tiles. |
-| Map is blank on a dark screen with no errors | Tiles are blocked but the UI is fine — check the browser Network tab for the tile requests. |
+| Map is blank, tiles never load | **First run `npm run diag:map`.** It checks the CSP, the tile hosts, the vendored Leaflet/MapLibre files and the live map init in one pass. Only after it reports `Map layer is wired correctly` is an outbound network block to the tile host the likely cause. |
+| Map blank in the console: `Refused to load the image … violates the Content-Security-Policy` | The CSP no longer permits the tile host. If you changed `MAP_TILE_URL`, `SATELLITE_TILE_URL` or `MAPLIBRE_STYLE_URL`, the policy follows those variables automatically — restart the server, don't hand-edit the header. A host you added elsewhere must be reachable over `https://` and declared as a full origin. |
 | `Cannot find module 'node:sqlite'` | Node is older than 20.11. `node -v`, then upgrade. |
 | `Invalid configuration: SESSION_SECRET …` | `NODE_ENV=production` without a `SESSION_SECRET`. Set one (see above). |
 | Addresses never resolve | Nominatim is unreachable, or `GEOCODE_PROVIDER=none`. Coordinates still work; only the written address is missing. |
@@ -254,10 +254,14 @@ Sessions are stored server-side, so deleting the database signs every device out
 ### Verifying your checkout
 
 ```bash
-npm run verify        # static gates + 81 unit tests + 56 e2e + 18 DOM checks
+npm run verify        # static gates + 100 unit tests + 56 e2e + 18 DOM checks
+npm run diag:map      # map-specific check against a running server
 ```
 
-`npm run test:e2e` and `npm run test:ui` expect a server already running on port 8080.
+`npm run test:e2e`, `npm run test:ui` and `npm run diag:map` expect a server
+already running on port 8080. `npm test` needs no running server: the CSP
+contract in `tests/map-csp.test.mjs` boots its own throwaway instance on a random
+port, so the policy is checked without any manual setup.
 
 ## Configuration
 

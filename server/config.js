@@ -174,6 +174,61 @@ export const config = {
   logLevel: (process.env.LOG_LEVEL || (IS_PROD ? 'info' : 'debug')).toLowerCase(),
 };
 
+/**
+ * Normalise a tile/style/geocode URL into a CSP source expression.
+ *
+ * A URL template like `https://tile.openstreetmap.org/{z}/{x}/{y}.png` becomes
+ * `https://tile.openstreetmap.org`. A wildcard host such as
+ * `https://{s}.tile.openstreetmap.org` becomes `https://*.tile.openstreetmap.org`.
+ *
+ * Important: CSP's `*.example.com` matches subdomains *only* — it does not match
+ * the apex `example.com`. Getting that wrong silently blocks every tile, which is
+ * exactly how the map can look permanently blank while the rest of the app works.
+ */
+export function cspHostFromUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  let url;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (!['http:', 'https:'].includes(url.protocol)) return null;
+  let host = url.hostname.toLowerCase();
+  if (!host) return null;
+  // Keep a non-default port — a self-hosted tile server may well live on :8081.
+  // CSP treats the port as part of the source, so dropping it would block the tiles.
+  const portPart = url.port ? `:${url.port}` : '';
+  // `{s}` / `{subdomain}` in a template host means the provider load-balances across subdomains.
+  if (host.includes('{s}') || host.includes('{sub')) {
+    const wildcard = host.replace(/^\{[^}]+\}\./, '*.');
+    return `${url.protocol}//${wildcard}${portPart}`;
+  }
+  return `${url.protocol}//${host}${portPart}`;
+}
+
+/** All map-related hosts the browser is allowed to fetch tiles, styles and glyphs from. */
+export function mapCspHosts() {
+  const urls = [
+    config.maps.streetTileUrl,
+    config.maps.satelliteTileUrl,
+    config.maps.maplibreStyleUrl,
+    config.geocode.nominatimUrl,
+  ];
+  const hosts = new Set();
+  for (const raw of urls) {
+    const host = cspHostFromUrl(raw);
+    if (host) hosts.add(host);
+  }
+  // Tile providers that use `{s}` subdomains also serve the 3D style's sprite/glyph
+  // requests from sibling subdomains, so allow the wildcard form of those hosts too.
+  for (const host of [...hosts]) {
+    const m = host.match(/^(https?):\/\/([^/:]+?)(:\d+)?$/);
+    if (m && !m[2].startsWith('*')) hosts.add(`${m[1]}://*.${m[2]}${m[3] || ''}`);
+  }
+  return [...hosts];
+}
+
 export function validateConfig() {
   const problems = [];
   if (config.isProd) {

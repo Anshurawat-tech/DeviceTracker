@@ -1,7 +1,7 @@
 /* FamilyCircle service worker — offline app shell + safe caching.
  * Never caches API responses or WebSocket traffic. Location data always hits the network.
  */
-const VERSION = 'fc-v1.0.0';
+const VERSION = 'fc-v1.0.1';
 const SHELL_CACHE = `${VERSION}-shell`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const MAX_RUNTIME_ITEMS = 60;
