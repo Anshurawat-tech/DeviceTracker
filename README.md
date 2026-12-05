@@ -1,1 +1,491 @@
-# DeviceTracker
+# FamilyCircle
+
+A private, self-hostable **family live-location safety app**. One family server per household,
+an invite code that is useless without the host's approval, and location rules that are
+private by default: **the host is invisible to members until the host chooses otherwise.**
+
+Real application, not a mockup — phone + password auth with hashed sessions, encrypted
+coordinates at rest, a live map over WebSocket, three map modes, SOS, trusted contacts,
+device management and an installable PWA.
+
+```
+┌─────────────┐   invite code    ┌──────────────┐   approval    ┌─────────────────┐
+│  Host       │ ───────────────► │  Family      │ ────────────► │  Member sees    │
+│  creates    │   FC-7N4K2       │  server      │   by host     │  live locations │
+└─────────────┘                  └──────────────┘               └─────────────────┘
+```
+
+---
+
+## Contents
+
+- [Quick start](#quick-start)
+- [What you get](#what-you-get)
+- [Privacy model](#privacy-model)
+- [Configuration](#configuration)
+- [API reference](#api-reference)
+- [Testing](#testing)
+- [Deployment](#deployment)
+- [Mobile app path](#mobile-app-path)
+- [Known limits](#known-limits)
+
+---
+
+## Quick start
+
+Requires **Node.js 20.11+** (uses the built-in `node:sqlite` driver for local development).
+
+```bash
+git clone <your-repo-url> familycircle
+cd familycircle
+
+npm install
+cp .env.example .env          # then edit SESSION_SECRET at minimum
+npm run migrate               # creates data/familycircle.sqlite
+npm start                     # http://localhost:8080
+```
+
+Create the demo family (four people, an invite code and a waiting request):
+
+```bash
+npm run seed
+```
+
+Then open <http://localhost:8080> and sign in as the host:
+
+| Role | Phone | Password |
+| --- | --- | --- |
+| Host | `+919876500001` | `FamilyCircle2024` |
+| Member | `+919876500002` | `FamilyCircle2024` |
+| Member | `+919876500003` | `FamilyCircle2024` |
+| Member | `+919876500004` | `FamilyCircle2024` |
+| Pending | `+919876500005` | `FamilyCircle2024` |
+
+> Any 10-digit Indian number works without a country code — `9876543210` and `+91 98765 43210`
+> resolve to the same account, so nobody accidentally ends up with two.
+
+**Device location needs a secure context.** Browsers only expose `navigator.geolocation` on
+`https://` or on `localhost`. To use the map from a phone on your LAN, put a TLS tunnel in front
+of it (`cloudflared tunnel --url http://localhost:8080`, `ngrok http 8080`, or deploy — see
+[Deployment](#deployment)).
+
+---
+
+## What you get
+
+### Authentication
+- Phone number is the account identifier. **No SMS OTP is required**, today or later.
+- Password policy enforced on both sides: ≥ 8 characters, at least one letter and one number.
+- Passwords stored with **scrypt** (`N=2^15, r=8, p=1`, 16-byte random salt) — never plaintext,
+  never reversible. Verification is constant-time.
+- Sessions are **random 256-bit tokens**; only the SHA-256 hash is stored server-side, so a
+  database leak cannot be replayed as a login.
+- Cookies are `HttpOnly`, `SameSite=Lax`, `Secure` in production, with a rolling idle expiry
+  plus a hard absolute cap.
+- Login errors are deliberately generic ("Incorrect phone number or password") and the
+  unknown-account path performs a dummy hash to keep timing flat.
+- Rate limits on login, signup, geocoding, location uploads and SOS.
+- Every mutation carries a per-session **CSRF token** (double submit, verified in constant time).
+- Origin allow-listing, strict security headers, and no `X-Powered-By`.
+
+### Private family servers
+- A host creates a server and receives an invite code like `FC-7N4K2`.
+- Anyone with the code can **request** to join; **nothing is visible until the host approves.**
+- The host can approve, revoke (access removed immediately, coordinates deleted) or remove
+  (membership row deleted) any member.
+- Invite codes can be rotated, which instantly invalidates the old code.
+- One person may belong to several family servers and switch between them.
+
+### Live location
+- Continuous `watchPosition` sharing in four honest states: **live**, **paused**,
+  **blocked** (permission denied) and **unavailable** (no fix / no geolocation API).
+- Each position carries latitude, longitude, **accuracy radius in metres**, heading, speed,
+  last-updated timestamp and an age in seconds.
+- Reverse-geocoded address (road, colony/neighbourhood, city, postal code) with a
+  server-side cache and a rate limit.
+- Positions are encrypted at rest with AES-256-GCM before they touch the database.
+- Updates stream to the right people over a WebSocket (`/ws`), re-checking each viewer's
+  permission on every broadcast.
+
+### Maps
+Three switchable modes, all key-free by default and all configurable via env:
+
+| Mode | Provider | Notes |
+| --- | --- | --- |
+| Street | OpenStreetMap raster tiles | Always available, no key |
+| Satellite | Esri World Imagery | Attribution required, no key |
+| 3D Buildings | MapLibre GL + OpenFreeMap `Liberty` style | Real extrusions, no key |
+
+Tiles are **only** loaded from URLs in `/api/config`, never hard-coded in the client, so you
+can point them at your own tile server. The service worker caches tiles cache-first for offline
+last-known positions.
+
+### Safety
+- **SOS** creates a real alert visible to the whole family (live-pushed). It sends **no SMS**
+  unless you configure a notification provider — until then it shows a demo confirmation and
+  says so explicitly.
+- Trusted contacts (encrypted phone numbers, up to 10).
+- Alert history with resolve.
+
+### Dashboard
+Dark navy interface with six sections — **Overview, Live map, Members, Safety, Permissions,
+Account settings** — plus toasts, modals, skeleton loaders, empty states and error states
+throughout. Every button performs a real action.
+
+### PWA
+- Web app manifest, maskable icons, Apple touch icon.
+- Service worker with an offline shell, network-first navigation, cache-first static assets,
+  tile caching, and an explicit bypass for `/api/` and `/ws`.
+- In-app install button that appears when the browser offers installation.
+
+---
+
+## Privacy model
+
+This is the reason the app exists, so the rules are explicit:
+
+| Viewer | Sees own location | Sees host location | Sees other members |
+| --- | --- | --- | --- |
+| Host (approved) | yes | — | yes |
+| Member (approved), host hidden **(default)** | yes | **no** | yes |
+| Member (approved), host visible | yes | yes | yes |
+| Pending | no | no | no |
+| Revoked | no | no | no |
+
+- **The host is hidden from members by default.** Turning on *Host visibility* is an opt-in
+  decision the host makes in Permissions.
+- Pending and revoked users see an empty roster and **zero coordinates**, with an explanation
+  of why, rather than a broken screen.
+- Per-member overrides exist for `canShareLocation`, `canViewMembers` and `canViewHost`.
+- Revoking access deletes stored coordinates in the same transaction.
+
+---
+
+## Configuration
+
+Copy `.env.example` to `.env`. Everything has a safe default except secrets.
+
+### Required in production
+
+```ini
+NODE_ENV=production
+SESSION_SECRET=<64+ random characters>
+APP_ORIGIN=https://your-domain.example
+ALLOWED_ORIGINS=https://your-domain.example
+COOKIE_SECURE=true
+DATABASE_URL=postgres://user:pass@host:5432/familycircle
+```
+
+Generate a secret with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+```
+
+### Database
+
+| Value | Database |
+| --- | --- |
+| `DATABASE_URL` unset | Embedded SQLite at `data/familycircle.sqlite` (default, dev) |
+| `DATABASE_URL=postgres://…` | PostgreSQL (recommended for production) |
+
+Both dialects share one migration runner and identical schema semantics.
+
+### Maps
+
+| Variable | Used for |
+| --- | --- |
+| `MAP_TILE_URL` | OSM raster tile template |
+| `SATELLITE_TILE_URL` / `SATELLITE_PROVIDER` | Esri World Imagery (or MapTiler/Mapbox) |
+| `MAPLIBRE_STYLE_URL` / `MAPLIBRE_STYLE_NAME` | MapLibre style JSON (OpenFreeMap Liberty) |
+| `MAPTILER_KEY` | Optional key for MapTiler-hosted styles |
+| `MAP_TILE_ATTRIBUTION` / `SATELLITE_ATTRIBUTION` | Required attribution lines |
+
+Tile/style URLs are served to the client through `GET /api/config`, so **no map key ever
+appears in front-end source** — it stays server-side.
+
+### Reverse geocoding
+
+| Variable | Meaning |
+| --- | --- |
+| `GEOCODE_PROVIDER` | `nominatim` (default), `geoapify`, `maptiler`, `mapbox`, or `none` |
+| `NOMINATIM_URL` | Nominatim base URL (point at your own instance for volume) |
+| `GEOCODE_USER_AGENT` | Required politeness header for OSM's public instance |
+| `GEOCODE_CACHE_TTL_SECONDS` | Server-side cache lifetime (default 300) |
+| `GEOCODE_MIN_INTERVAL_MS` | Minimum spacing between upstream calls (default 1100) |
+
+### Notifications (optional)
+
+SOS deliberately does not pretend to send anything. To make it real:
+
+```ini
+NOTIFY_PROVIDER=twilio        # none | twilio | textbelt
+NOTIFY_API_KEY=…
+NOTIFY_FROM=+1…
+NOTIFY_SOS_RECIPIENTS=+91…,+91…
+```
+
+With `NOTIFY_PROVIDER=none` (the default) the UI shows *"Demo mode — no SMS was sent because no
+notification provider is configured."*
+
+### Rate limits
+
+All overridable: `RATE_LOGIN_ATTEMPTS`, `RATE_LOGIN_WINDOW_MS`, `RATE_SIGNUP_PER_HOUR`,
+`RATE_GLOBAL_PER_MINUTE`, `RATE_GEOCODE_PER_MINUTE`, `RATE_LOCATION_PER_MINUTE`,
+`RATE_SOS_PER_HOUR`.
+
+> The default signup limit is **10 accounts per hour per IP**. That is deliberately tight for
+> production; it will also throttle repeated `npm run seed` runs.
+
+---
+
+## API reference
+
+All endpoints are JSON. Authenticated endpoints use the `fc_session` cookie; every
+state-changing request must also echo the `fc_csrf` token in an `X-CSRF-Token` header.
+
+Errors always look like this:
+
+```json
+{ "error": { "code": "INVALID_CREDENTIALS", "message": "Incorrect phone number or password. Please try again.",
+             "details": {} }, "requestId": "9f2c…" }
+```
+
+### Auth
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/auth/signup` | Create an account. `{name, phone, password, confirmPassword}` → `201 {user, csrfToken, session}` |
+| `POST` | `/api/auth/login` | Sign in → `200 {user, csrfToken, session}` |
+| `POST` | `/api/auth/logout` | Destroy this session server-side |
+| `GET` | `/api/auth/me` | Current user, or `401` |
+| `POST` | `/api/auth/password` | Change password (requires current password; revokes other sessions) |
+
+### Family servers
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/family/create` | `{name}` → `201 {familyId, inviteCode, state}` |
+| `POST` | `/api/family/join` | `{inviteCode}` → `201 {familyId, memberId, status:"pending"}` |
+| `POST` | `/api/family/approve` | Host approves. `{familyId, memberId}` |
+| `POST` | `/api/family/revoke` | Host revokes and deletes stored coordinates |
+| `GET` | `/api/family/state` | Everything the dashboard needs for one server |
+| `GET` | `/api/family/members` | Approved roster |
+| `DELETE` | `/api/family/member` | Remove a membership. Body `{familyId, memberId}` |
+| `PATCH` | `/api/family/settings` | `{hostVisible, memberVisibility}` |
+| `PATCH` | `/api/family/member` | Per-member permission overrides |
+| `POST` | `/api/family/invite/rotate` | New invite code, old one dies |
+| `GET` | `/api/family/permissions` | Permission matrix for the host |
+
+### Location
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/location` | Upload a position. `{latitude, longitude, accuracy?, heading?, speed?}` |
+| `GET` | `/api/locations` | Only the coordinates this viewer may see, plus `hidden[]` reasons |
+| `DELETE` | `/api/location` | Stop sharing and delete my stored coordinates |
+| `GET` | `/api/geocode/reverse?lat=&lng=` | Cached reverse geocode |
+
+### Safety & account
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/safety/sos` | Raise an SOS alert (demo unless a provider is configured) |
+| `GET` | `/api/safety/alerts` | Open + recent alerts |
+| `POST` | `/api/safety/alerts/:id/resolve` | Resolve |
+| `GET/POST/DELETE` | `/api/safety/contacts[/:id]` | Trusted contacts |
+| `GET` | `/api/account/sessions` | Devices signed in |
+| `DELETE` | `/api/account/sessions/:id` | Sign one device out |
+| `POST` | `/api/account/sessions/revoke-all` | Sign out all other devices |
+| `PATCH` | `/api/profile` | Change display name |
+| `GET` | `/api/health` | Liveness + database + realtime + migrations |
+| `GET` | `/api/config` | Public, secret-free client configuration |
+
+### WebSocket `/ws`
+
+Connected with the same session cookie. The server sends `hello` and subscribes you to your
+family automatically.
+
+```jsonc
+// client → server
+{ "type": "subscribe", "familyId": "fam_…" }
+{ "type": "ping" }
+
+// server → client
+{ "type": "hello", "user": {…} }
+{ "type": "location:update", "memberId": "mem_…", "location": { latitude, longitude, accuracy, updatedAt } }
+{ "type": "presence", "online": ["usr_…"] }
+{ "type": "family:updated", "reason": "member.approved" }
+{ "type": "alert:new", "alert": {…} }
+{ "type": "access:revoked" }
+{ "type": "pong" }
+```
+
+Permissions are re-evaluated per broadcast, so a revoked member stops receiving the moment the
+revocation commits.
+
+---
+
+## Testing
+
+The project ships four independent layers, all runnable locally:
+
+```bash
+npm test              # 81 unit/integration tests (node:test + real HTTP)
+npm run test:e2e      # 56 checks against a running server (two real users)
+npm run test:ui       # boots the real front end in a headless DOM (18 checks)
+npm run verify        # everything above, plus static analysis
+```
+
+| Script | What it proves |
+| --- | --- |
+| `npm test` | Auth, hashing, cookies, CSRF, rate limits, invites, approvals, revocation, the privacy matrix, encryption at rest, WebSocket auth, SOS, PWA assets — on an isolated database |
+| `npm run test:e2e` | The whole product flow against the live process: signup → create family → invite → approve → live location over WebSocket → host-visibility toggle → revoke → SOS |
+| `npm run test:ui` | `public/index.html` + the real ES modules in jsdom: boot, tab switching, a real signup through the form, and navigation across all six sections |
+| `npm run check:ui` | Every icon exists in the sprite, every `getElementById` target is created, every `data-action` has a handler, and every client REST call matches a server route |
+| `npm run check:imports` | Every named ES import is actually exported |
+
+`npm run test:ui` needs `jsdom` (`npm i -D jsdom`) and a server already running.
+
+### Manual QA checklist
+
+1. Sign up with a weak password → rejected with a specific reason.
+2. Sign up properly → land on the dashboard, session survives a refresh.
+3. Create a family → note the `FC-XXXXX` code.
+4. In a second browser profile, join with that code → see the "waiting for approval" state.
+5. As host, approve → the member's roster appears without a reload.
+6. Share location on both sides → pins move on the map within a few seconds.
+7. Confirm the member **cannot** see the host, then enable *Host visibility* → they can.
+8. Revoke the member → they immediately lose the roster, the map and sharing.
+9. Raise an SOS → the alert appears for everyone; confirm the demo-mode notice.
+10. Toggle street / satellite / 3D buildings.
+11. Sign in on a second device → Account settings lists both; revoke one.
+
+---
+
+## Deployment
+
+### Vercel
+
+`vercel.json` is included. Vercel runs serverless functions, so a WebSocket server **cannot**
+live in the same deployment — point the client at a separate realtime host, or deploy on a
+long-running platform (Railway, Fly.io, Render, a VPS) for full functionality.
+
+```bash
+npm i -g vercel
+vercel
+vercel env add SESSION_SECRET production     # plus DATABASE_URL, APP_ORIGIN…
+vercel --prod
+```
+
+Set `DATABASE_URL` to a hosted Postgres (Supabase/Neon) — serverless has no persistent disk,
+so SQLite is not an option there.
+
+### Cloudflare
+
+- **Pages** can host the static client (`public/`) behind the same domain.
+- For the API + WebSocket, run the Node process on a container host (Fly.io, Railway, Render)
+  and put Cloudflare in front for TLS, caching and DDoS protection.
+- Ensure `wss://` is allowed by your proxy (WebSockets are enabled by default on Cloudflare).
+
+### Supabase (Postgres)
+
+1. Create a project and copy the connection string (use the **pooled** port for serverless,
+   the direct port for a long-running server).
+2. `DATABASE_URL=postgresql://postgres:[PASSWORD]@db.[PROJECT].supabase.co:5432/postgres`
+3. Run `npm run migrate` once against that URL.
+
+The schema uses portable SQL (TEXT ids, ISO timestamps, explicit indexes) and works on both
+SQLite and Postgres without changes.
+
+### Any VPS / Docker host
+
+```bash
+git clone … && cd familycircle
+npm ci --omit=dev
+cp .env.example .env       # fill in secrets, set NODE_ENV=production
+npm run migrate
+npm start                  # behind nginx/caddy for TLS
+```
+
+Front it with Caddy for automatic HTTPS:
+
+```
+family.example.com {
+    reverse_proxy localhost:8080
+}
+```
+
+> **TLS is mandatory in production.** `COOKIE_SECURE=true` sets the `Secure` flag, and browsers
+> refuse geolocation on insecure origins.
+
+### Database backups
+
+- SQLite: copy `data/familycircle.sqlite` (stop the server first, or use `.backup`).
+- Postgres: `pg_dump "$DATABASE_URL" > backup.sql`.
+
+---
+
+## Mobile app path
+
+The structure is deliberately native-convertible:
+
+- The client is a **static SPA** (`public/`) that talks to a versioned JSON API — nothing is
+  rendered on the server.
+- Auth is cookie-based for the browser; the API also returns a CSRF token in the body, so a
+  native shell can adopt a bearer-token variant with a single middleware.
+- **Capacitor** can wrap `public/` directly. `navigator.geolocation` is already abstracted in
+  `public/js/geo.js`, so a Capacitor `@capacitor/geolocation` plugin can be swapped in there
+  without touching the UI.
+- Push notifications: the service worker already has `push` and `notificationclick` handlers;
+  a native build would use FCM/APNs and the same `/api/safety` alert endpoints.
+
+---
+
+## Known limits
+
+**Browser location is not a background tracker.** This is a browser and operating-system
+restriction, not a bug:
+
+- Location updates **stop when the browser tab is closed**, backgrounded on mobile, or when the
+  OS suspends the browser. iOS Safari and Android Chrome both throttle or freeze background
+  tabs.
+- Locking the phone screen will usually stop updates.
+- The map therefore shows the **last known position with a timestamp and age**, and members see
+  "last updated 12 min ago" rather than a silently frozen pin.
+- Truly continuous tracking requires a native app with a foreground service (Android) or
+  background location entitlement (iOS) — see [Mobile app path](#mobile-app-path).
+- Geolocation requires HTTPS. On `localhost` it works for development only.
+- Reverse geocoding uses OpenStreetMap's public Nominatim when configured; respect its usage
+  policy, or point `NOMINATIM_URL` at your own instance.
+- SOS is an in-app alert. It is not a substitute for calling emergency services, and it sends
+  no SMS until you configure a provider.
+
+---
+
+## Project layout
+
+```
+server/
+  app.js              Express app: middleware, static, SPA fallback, errors
+  index.js            HTTP + WebSocket bootstrap
+  config.js           Environment parsing & validation
+  migrate.js          Dual-dialect migration runner
+  migrations/         sqlite/ and postgres/ 0001_init.sql
+  lib/                crypto, db, errors, logger, ratelimit, security, validate
+  services/           authService, familyService, permissions, geocode
+  routes/             auth, family, locations, safety, account
+  realtime.js         WebSocket hub, per-broadcast permission checks
+public/
+  index.html          App shell + SVG icon sprite
+  styles/             Design system, self-hosted fonts
+  js/                 api, store, ui, geo, realtime, data, maps, views, app, install
+  sw.js               Service worker (offline shell, tile cache, push)
+tests/                node:test suites (auth, family, locations)
+tools/                static-check, check-imports, e2e-smoke, dom-smoke
+scripts/seed-demo.js  Demo family seeder
+```
+
+## License
+
+Private project. All rights reserved.

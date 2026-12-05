@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>FamilyCircle — Offline</title>
+  <meta name="theme-color" content="#070c18" />
+  <link rel="icon" href="/favicon.png" sizes="32x32" />
+  <link rel="stylesheet" href="/styles/app.css" />
+  <link rel="stylesheet" href="/styles/fonts.css" />
+</head>
+<body>
+  <div class="app-bg" aria-hidden="true"></div>
+  <main style="position:relative;z-index:1;min-height:100dvh;display:grid;place-items:center;padding:24px">
+    <div class="auth-card text-center" style="max-width:420px">
+      <img src="/icons/icon-192.png" alt="" class="auth-avatar" width="58" height="58" />
+      <h1 style="font-size:1.4rem;margin-bottom:8px">You are offline</h1>
+      <p class="small" style="color:var(--text-2);margin-bottom:18px">
+        FamilyCircle needs a connection to sync live locations. Your last viewed family data will be available again as soon as you reconnect.
+      </p>
+      <div class="alert alert-warn" style="text-align:left;margin-bottom:16px">
+        <svg class="icon"><use href="#i-wifi-off"></use></svg>
+        <div>Location sharing is paused while you are offline.</div>
+      </div>
+      <button class="btn btn-primary btn-block" type="button" onclick="location.reload()">Try again</button>
+      <p class="tiny muted" style="margin-top:14px">Your family's privacy is never compromised by caching location data offline.</p>
+    </div>
+  </main>
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+    <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2-1.45"/><path d="M2 8.82a15 15 0 0 1 4.18-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="m2 2 20 20"/></symbol>
+  </svg>
+</body>
+</html>

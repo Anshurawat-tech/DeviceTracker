@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>FamilyCircle — Private family location safety</title>
+  <meta name="description" content="FamilyCircle keeps trusted family members connected in private family servers with live location, approvals and end-to-end account security." />
+  <meta name="theme-color" content="#070c18" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="FamilyCircle" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/favicon.png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/styles/app.css" />
+  <link rel="stylesheet" href="/styles/fonts.css" />
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
+  <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css" />
+</head>
+<body>
+<!-- ───────────────────────────── icon sprite ───────────────────────────── -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 4.99-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 14.99 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M14.1 5.55a2 2 0 0 0 1.8 0l3.65-1.83A1 1 0 0 1 21 4.62v12.76a1 1 0 0 1-.55.9l-4.56 2.27a2 2 0 0 1-1.78 0l-4.22-2.1a2 2 0 0 0-1.78 0l-3.66 1.83A1 1 0 0 1 3 19.38V6.62a1 1 0 0 1 .55-.9l4.56-2.27a2 2 0 0 1 1.78 0z"/><path d="M15 5.76v15M9 3.24v15"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></symbol>
+  <symbol id="i-user-check" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></symbol>
+  <symbol id="i-user-x" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 8 5 5M22 8l-5 5"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/></symbol>
+  <symbol id="i-log-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol>
+  <symbol id="i-log-in" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+  <symbol id="i-building" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M8 10h.01M16 10h.01M8 14h.01M16 14h.01M12 6h.01M12 10h.01M12 14h.01"/></symbol>
+  <symbol id="i-satellite" viewBox="0 0 24 24"><path d="M4 10a7.31 7.31 0 0 0 10 10Z"/><path d="m9 15 3-3"/><path d="M17 13a6 6 0 0 0-6-6"/><path d="M21 13A10 10 0 0 0 11 3"/></symbol>
+  <symbol id="i-alert-triangle" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-alert-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M13.83 16.57a1 1 0 0 0 1.21-.3l.36-.47A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.47.35a1 1 0 0 0-.29 1.23 14 14 0 0 0 6.39 6.39"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.73 5.08a10.74 10.74 0 0 1 11.2 6.57 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-1.44 2.49"/><path d="M14.08 14.16a3 3 0 0 1-4.24-4.24"/><path d="M17.48 17.5a10.75 10.75 0 0 1-15.42-5.15 1 1 0 0 1 0-.7 10.75 10.75 0 0 1 4.45-5.14"/><path d="m2 2 20 20"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.86a10 10 0 0 1 14 0"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/></symbol>
+  <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2-1.45"/><path d="M2 8.82a15 15 0 0 1 4.18-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="m2 2 20 20"/></symbol>
+  <symbol id="i-navigation" viewBox="0 0 24 24"><path d="m3 11 19-9-9 19-2-8z"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><path d="M2.59 17.41A2 2 0 0 0 2 18.83V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.17a2 2 0 0 0 1.42-.59l.81-.81a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5"/></symbol>
+  <symbol id="i-smartphone" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4M12 2v13"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+  <symbol id="i-siren" viewBox="0 0 24 24"><path d="M7 18v-6a5 5 0 1 1 10 0v6"/><path d="M5 21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2z"/><path d="M21 12h1M18.5 4.5 18 5M2 12h1M12 2v1M4.93 4.93l.71.71"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M21.17 6.81a1 1 0 0 0-3.98-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.63l4.36-1.32a2 2 0 0 0 .83-.5z"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 24 24"><path d="M11.56 3.27a.5.5 0 0 1 .88 0l2.95 5.6a1 1 0 0 0 1.52.3L21.18 5.5a.5.5 0 0 1 .8.52l-2.83 10.25a1 1 0 0 1-.96.73H5.81a1 1 0 0 1-.96-.73L2.02 6.02a.5.5 0 0 1 .8-.52l4.28 3.67a1 1 0 0 0 1.51-.3z"/><path d="M5 21h14"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol>
+  <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></symbol>
+  <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3.5v17a1 1 0 0 0 1.53.85l13-8.5a1 1 0 0 0 0-1.7l-13-8.5A1 1 0 0 0 6 3.5"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-road" viewBox="0 0 24 24"><path d="M4 20 8 4M20 20 16 4M12 9v2M12 15v2"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></symbol>
+  <symbol id="i-loader" viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></symbol>
+</svg>
+
+<div class="app-bg" aria-hidden="true"></div>
+
+<!-- ───────────────────────────── boot splash ───────────────────────────── -->
+<div id="boot" class="boot-splash" role="status" aria-live="polite">
+  <img src="/icons/icon-192.png" alt="" class="brand-mark" width="56" height="56" />
+  <div class="spinner" aria-hidden="true"></div>
+  <span class="sr-only">Loading FamilyCircle…</span>
+</div>
+
+<!-- ───────────────────────────── auth screen ───────────────────────────── -->
+<section id="auth-screen" class="auth-layout" hidden>
+  <aside class="auth-aside">
+    <a class="brand" href="/" aria-label="FamilyCircle home">
+      <img src="/icons/icon-192.png" alt="" class="brand-mark" width="38" height="38" />
+      <span class="brand-name">Family<span>Circle</span></span>
+    </a>
+    <div class="aside-copy">
+      <h2>Your family, <em>always close by.</em></h2>
+      <p>Private family servers, host-approved members and live location sharing — built so only your people can see you.</p>
+    </div>
+    <div class="aside-points">
+      <div class="aside-point">
+        <svg class="icon"><use href="#i-shield-check"></use></svg>
+        <div><strong>Only approved members</strong><span>The family host approves every join request before any location is shared.</span></div>
+      </div>
+      <div class="aside-point">
+        <svg class="icon"><use href="#i-lock"></use></svg>
+        <div><strong>Encrypted at rest</strong><span>Passwords are salted &amp; hashed, coordinates are AES-256-GCM encrypted.</span></div>
+      </div>
+      <div class="aside-point">
+        <svg class="icon"><use href="#i-map"></use></svg>
+        <div><strong>Street, satellite &amp; 3D</strong><span>See your family on real maps with live accuracy and address context.</span></div>
+      </div>
+    </div>
+    <div class="aside-foot"><span class="dot-live"></span> HTTPS-only sessions · no tracking, no ads</div>
+  </aside>
+
+  <main class="auth-main">
+    <div class="auth-topbar">
+      <a class="brand" href="/" aria-label="FamilyCircle home">
+        <img src="/icons/icon-192.png" alt="" class="brand-mark" width="36" height="36" />
+        <span class="brand-name">Family<span>Circle</span></span>
+      </a>
+      <button class="btn btn-sm btn-ghost" type="button" data-action="open-install" id="auth-install-btn" hidden>
+        <svg class="icon icon-sm"><use href="#i-download"></use></svg> Install
+      </button>
+    </div>
+
+    <div class="auth-card">
+      <header class="auth-head">
+        <img src="/icons/icon-192.png" alt="" class="auth-avatar" width="54" height="54" />
+        <h1 id="auth-heading">Welcome back</h1>
+        <p id="auth-subheading">Sign in to see your family circle.</p>
+      </header>
+
+      <div class="auth-tabs" role="tablist" aria-label="Account access">
+        <button class="auth-tab" id="tab-login" role="tab" aria-selected="true" aria-controls="panel-login" data-tab="login">Sign in</button>
+        <button class="auth-tab" id="tab-signup" role="tab" aria-selected="false" aria-controls="panel-signup" data-tab="signup">Create account</button>
+      </div>
+
+      <div class="auth-alert" id="auth-alert" role="alert" hidden></div>
+
+      <!-- login -->
+      <form class="auth-panel active" id="panel-login" role="tabpanel" aria-labelledby="tab-login" novalidate>
+        <div class="field">
+          <label for="login-phone">Phone number</label>
+          <div class="input-wrap">
+            <svg class="icon"><use href="#i-phone"></use></svg>
+            <input class="input" id="login-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel"
+                   placeholder="+91 98765 43210" aria-describedby="login-phone-error" required />
+          </div>
+          <p class="field-error" id="login-phone-error">
+            <svg class="icon"><use href="#i-alert-circle"></use></svg><span></span>
+          </p>
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <div class="input-wrap">
+            <svg class="icon"><use href="#i-lock"></use></svg>
+            <input class="input has-action" id="login-password" name="password" type="password" autocomplete="current-password"
+                   placeholder="Your password" aria-describedby="login-password-error" required />
+            <button class="input-action" type="button" data-toggle-password="login-password" aria-label="Show password">
+              <svg class="icon icon-sm"><use href="#i-eye"></use></svg>
+            </button>
+          </div>
+          <p class="field-error" id="login-password-error">
+            <svg class="icon"><use href="#i-alert-circle"></use></svg><span></span>
+          </p>
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit" id="login-submit">
+          <svg class="icon"><use href="#i-log-in"></use></svg> Sign in
+        </button>
+        <p class="auth-secure"><svg class="icon"><use href="#i-lock"></use></svg> Encrypted session · secure HttpOnly cookie</p>
+      </form>
+
+      <!-- signup -->
+      <form class="auth-panel" id="panel-signup" role="tabpanel" aria-labelledby="tab-signup" novalidate hidden>
+        <div class="field">
+          <label for="signup-name">Full name</label>
+          <div class="input-wrap">
+            <svg class="icon"><use href="#i-user"></use></svg>
+            <input class="input" id="signup-name" name="name" type="text" autocomplete="name" placeholder="Aarav Sharma"
+                   aria-describedby="signup-name-error" required />
+          </div>
+          <p class="field-error" id="signup-name-error"><svg class="icon"><use href="#i-alert-circle"></use></svg><span></span></p>
+        </div>
+        <div class="field">
+          <label for="signup-phone">Phone number <span class="label-hint">includes country code</span></label>
+          <div class="input-wrap">
+            <svg class="icon"><use href="#i-phone"></use></svg>
+            <input class="input" id="signup-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel"
+                   placeholder="+91 98765 43210" aria-describedby="signup-phone-error" required />
+          </div>
+          <p class="field-error" id="signup-phone-error"><svg class="icon"><use href="#i-alert-circle"></use></svg><span></span></p>
+        </div>
+        <div class="field">
+          <label for="signup-password">Password</label>
+          <div class="input-wrap">
+            <svg class="icon"><use href="#i-lock"></use></svg>
+            <input class="input has-action" id="signup-password" name="password" type="password" autocomplete="new-password"
+                   placeholder="At least 8 characters" aria-describedby="signup-password-error pw-meter-label" required />
+            <button class="input-action" type="button" data-toggle-password="signup-password" aria-label="Show password">
+              <svg class="icon icon-sm"><use href="#i-eye"></use></svg>
+            </button>
+          </div>
+          <div class="pw-meter" id="pw-meter" data-score="0">
+            <div class="pw-bars" aria-hidden="true">
+              <span class="pw-bar"></span><span class="pw-bar"></span><span class="pw-bar"></span><span class="pw-bar"></span><span class="pw-bar"></span>
+            </div>
+            <span class="pw-meter-label" id="pw-meter-label">Use 8+ characters with a letter and a number</span>
+          </div>
+          <div class="pw-rules" id="pw-rules">
+            <span class="pw-rule" data-rule="length"><svg class="icon"><use href="#i-check"></use></svg>8 or more characters</span>
+            <span class="pw-rule" data-rule="letter"><svg class="icon"><use href="#i-check"></use></svg>At least one letter</span>
+            <span class="pw-rule" data-rule="number"><svg class="icon"><use href="#i-check"></use></svg>At least one number</span>
+          </div>
+          <p class="field-error" id="signup-password-error"><svg class="icon"><use href="#i-alert-circle"></use></svg><span></span></p>
+        </div>
+        <div class="field">
+          <label for="signup-confirm">Confirm password</label>
+          <div class="input-wrap">
+            <svg class="icon"><use href="#i-lock"></use></svg>
+            <input class="input has-action" id="signup-confirm" name="confirmPassword" type="password" autocomplete="new-password"
+                   placeholder="Repeat your password" aria-describedby="signup-confirm-error" required />
+            <button class="input-action" type="button" data-toggle-password="signup-confirm" aria-label="Show password">
+              <svg class="icon icon-sm"><use href="#i-eye"></use></svg>
+            </button>
+          </div>
+          <p class="field-error" id="signup-confirm-error"><svg class="icon"><use href="#i-alert-circle"></use></svg><span></span></p>
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit" id="signup-submit">
+          <svg class="icon"><use href="#i-user-plus"></use></svg> Create account
+        </button>
+        <p class="auth-hint">SMS verification is coming later — your phone number is your account ID.</p>
+      </form>
+
+      <div class="auth-foot">
+        <div class="auth-foot-links">
+          <button class="link-btn" type="button" data-action="open-security">
+            <svg class="icon icon-sm"><use href="#i-shield"></use></svg> Security details
+          </button>
+          <button class="link-btn" type="button" data-action="open-install">
+            <svg class="icon icon-sm"><use href="#i-download"></use></svg> Install app
+          </button>
+        </div>
+        <p class="auth-hint">Location sharing only works while this browser tab is open. Background tracking needs the native app.</p>
+      </div>
+    </div>
+  </main>
+</section>
+
+<!-- ───────────────────────────── dashboard ───────────────────────────── -->
+<div id="app-screen" class="shell" hidden>
+  <header class="app-header">
+    <button class="btn btn-ghost btn-icon" type="button" data-action="toggle-sidebar" id="btn-sidebar" aria-label="Open navigation" aria-expanded="false">
+      <svg class="icon"><use href="#i-menu"></use></svg>
+    </button>
+    <div class="header-title">
+      <strong id="header-family">FamilyCircle</strong>
+      <span><span class="dot-live" id="conn-dot"></span><span id="conn-label">Connecting…</span></span>
+    </div>
+    <div class="header-spacer"></div>
+    <div class="header-actions">
+      <span class="badge badge-live" id="sharing-badge" hidden><span class="dot-live"></span> Sharing</span>
+      <button class="btn btn-icon btn-ghost tooltip" type="button" data-action="open-alerts" data-tip="Safety alerts" aria-label="Safety alerts">
+        <svg class="icon"><use href="#i-bell"></use></svg>
+        <span class="count-pill" id="alert-count" hidden>0</span>
+      </button>
+      <button class="btn btn-icon btn-ghost tooltip" type="button" data-action="refresh" data-tip="Refresh" aria-label="Refresh data">
+        <svg class="icon"><use href="#i-refresh"></use></svg>
+      </button>
+      <button class="btn btn-icon btn-ghost tooltip" type="button" data-nav="account" data-tip="Account" aria-label="Account settings">
+        <span class="avatar avatar-sm" id="header-avatar">A</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="offline-bar">
+    <svg class="icon icon-sm"><use href="#i-wifi-off"></use></svg>
+    You are offline — showing the last synced family data. Location sharing is paused.
+  </div>
+
+  <div class="body-wrap">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <nav class="side-nav">
+        <span class="side-label">Family</span>
+        <button class="nav-item" data-nav="overview"><svg class="icon"><use href="#i-home"></use></svg> Overview</button>
+        <button class="nav-item" data-nav="map"><svg class="icon"><use href="#i-map"></use></svg> Live map</button>
+        <button class="nav-item" data-nav="members"><svg class="icon"><use href="#i-users"></use></svg> Members <span class="badge badge-amber" id="nav-pending" hidden>0</span></button>
+        <span class="side-label">Safety</span>
+        <button class="nav-item" data-nav="safety"><svg class="icon"><use href="#i-shield"></use></svg> Safety</button>
+        <button class="nav-item" data-nav="permissions"><svg class="icon"><use href="#i-key"></use></svg> Permissions</button>
+        <span class="side-label">Account</span>
+        <button class="nav-item" data-nav="account"><svg class="icon"><use href="#i-settings"></use></svg> Account settings</button>
+      </nav>
+      <div class="side-profile">
+        <div class="security-item" style="margin-bottom:10px">
+          <svg class="icon"><use href="#i-lock"></use></svg>
+          <span>Encrypted <small id="side-security">AES-256-GCM at rest</small></span>
+        </div>
+        <button class="side-user" type="button" data-nav="account">
+          <span class="avatar" id="side-avatar">F</span>
+          <span class="side-user-meta">
+            <strong id="side-name">Family member</strong>
+            <span id="side-phone">—</span>
+          </span>
+        </button>
+        <button class="nav-item" type="button" data-action="logout" style="margin-top:2px">
+          <svg class="icon"><use href="#i-log-out"></use></svg> Sign out
+        </button>
+      </div>
+    </aside>
+
+    <main class="app-main" id="app-main">
+      <!-- ── Overview ── -->
+      <section class="view" id="view-overview" hidden>
+        <div class="page-head">
+          <div>
+            <h1 id="greeting">Welcome</h1>
+            <p id="greeting-sub">Here is what is happening in your family circle.</p>
+          </div>
+          <div class="page-head-actions">
+            <button class="btn btn-outline" type="button" data-action="refresh">
+              <svg class="icon"><use href="#i-refresh"></use></svg> Refresh
+            </button>
+            <button class="btn btn-primary" type="button" data-action="start-sharing">
+              <svg class="icon"><use href="#i-navigation"></use></svg> Use my location
+            </button>
+          </div>
+        </div>
+        <div id="overview-content" class="stack"></div>
+      </section>
+
+      <!-- ── Live map ── -->
+      <section class="view" id="view-map" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Live map</h1>
+            <p>Street, satellite and 3D views. Tap a marker for details.</p>
+          </div>
+          <div class="page-head-actions">
+            <button class="btn btn-outline btn-sm" type="button" data-action="refresh">
+              <svg class="icon icon-sm"><use href="#i-refresh"></use></svg> Refresh map
+            </button>
+          </div>
+        </div>
+        <div class="map-card">
+          <div class="map-toolbar">
+            <div class="segmented" role="tablist" aria-label="Map mode">
+              <button type="button" role="tab" data-map-mode="street" aria-selected="true" class="active">
+                <svg class="icon"><use href="#i-map"></use></svg> Street
+              </button>
+              <button type="button" role="tab" data-map-mode="satellite" aria-selected="false">
+                <svg class="icon"><use href="#i-satellite"></use></svg> Satellite
+              </button>
+              <button type="button" role="tab" data-map-mode="3d" aria-selected="false">
+                <svg class="icon"><use href="#i-building"></use></svg> 3D
+              </button>
+            </div>
+            <button class="btn btn-sm btn-ghost" type="button" data-action="map-center">
+              <svg class="icon icon-sm"><use href="#i-crosshair"></use></svg> Center
+            </button>
+            <button class="btn btn-sm btn-ghost" type="button" data-action="map-fit">
+              <svg class="icon icon-sm"><use href="#i-maximize"></use></svg> Fit family
+            </button>
+          </div>
+          <div class="map-shell map-tall" id="map-shell"></div>
+        </div>
+        <div id="map-side" class="grid grid-2" style="margin-top:16px"></div>
+      </section>
+
+      <!-- ── Members ── -->
+      <section class="view" id="view-members" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Members</h1>
+            <p>Approve requests, manage access and review last activity.</p>
+          </div>
+          <div class="page-head-actions">
+            <button class="btn btn-outline btn-sm" type="button" data-action="open-join">
+              <svg class="icon icon-sm"><use href="#i-key"></use></svg> Join family
+            </button>
+            <button class="btn btn-outline btn-sm" type="button" data-action="open-create">
+              <svg class="icon icon-sm"><use href="#i-plus"></use></svg> New family
+            </button>
+          </div>
+        </div>
+        <div id="members-content" class="stack"></div>
+      </section>
+
+      <!-- ── Safety ── -->
+      <section class="view" id="view-safety" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Safety</h1>
+            <p>Emergency SOS, trusted contacts and sharing controls.</p>
+          </div>
+        </div>
+        <div id="safety-content" class="stack"></div>
+      </section>
+
+      <!-- ── Permissions ── -->
+      <section class="view" id="view-permissions" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Permissions</h1>
+            <p>Control who can see whom. The host decides what every member can access.</p>
+          </div>
+        </div>
+        <div id="permissions-content" class="stack"></div>
+      </section>
+
+      <!-- ── Account ── -->
+      <section class="view" id="view-account" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Account settings</h1>
+            <p>Profile, devices and security.</p>
+          </div>
+        </div>
+        <div id="account-content" class="stack"></div>
+      </section>
+    </main>
+  </div>
+
+  <nav class="bottom-nav" aria-label="Primary mobile navigation">
+    <button type="button" data-nav="overview"><svg class="icon"><use href="#i-home"></use></svg>Overview</button>
+    <button type="button" data-nav="map"><svg class="icon"><use href="#i-map"></use></svg>Map</button>
+    <button type="button" data-nav="members"><svg class="icon"><use href="#i-users"></use></svg>Members<span class="nav-dot" id="mobile-pending" hidden></span></button>
+    <button type="button" data-nav="safety"><svg class="icon"><use href="#i-shield"></use></svg>Safety</button>
+    <button type="button" data-nav="account"><svg class="icon"><use href="#i-settings"></use></svg>More</button>
+  </nav>
+</div>
+
+<div id="toast-region" class="toast-region" role="status" aria-live="polite" aria-atomic="false"></div>
+<div id="modal-root"></div>
+<noscript><div class="banner banner-red" style="margin:20px">FamilyCircle needs JavaScript enabled to share live location.</div></noscript>
+
+<!-- Vendor libs are served from node_modules by the backend (no CDN dependency, works offline) -->
+<script src="/vendor/leaflet/leaflet.js" defer></script>
+<script src="/vendor/maplibre/maplibre-gl.js" defer></script>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>
