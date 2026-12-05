@@ -1,0 +1,94 @@
+/**
+ * Vercel entrypoint — exports the Express app as a serverless handler.
+ *
+ * Deliberately does NOT import server/index.js: that file opens an HTTP listener,
+ * a WebSocket hub and a 10-minute maintenance timer, none of which are meaningful
+ * inside a request-scoped function.
+ *
+ * Consequences of running on Vercel, handled explicitly below:
+ *   • No WebSocket hub. The client's 15s location poll takes over, so locations
+ *     still move between family members — just at polling latency, not instantly.
+ *   • No persistent disk. SQLite cannot survive between invocations, so this
+ *     refuses to start without a Postgres DATABASE_URL rather than silently
+ *     writing a database that vanishes on the next request.
+ *   • No in-process rate limiting across invocations. Exact global limits need a
+ *     shared store; per-invocation limits here are best-effort by design.
+ */
+import { config, validateConfig } from '../server/config.js';
+import { createApp } from '../server/app.js';
+import { logger } from '../server/lib/logger.js';
+
+const isServerless = Boolean(process.env.VERCEL);
+const hasPostgres = /^postgres(ql)?:\/\//i.test(config.databaseUrl || '');
+
+const MISSING_DB_MESSAGE = [
+  'DATABASE_URL must point at a Postgres database when deploying to Vercel.',
+  'Vercel has no persistent disk, so the embedded SQLite database cannot be used:',
+  'every invocation would start from an empty schema and users would disappear.',
+  'Set DATABASE_URL (Neon, Supabase, Vercel Postgres, …) in Project Settings →',
+  'Environment Variables, then redeploy. See README → Deployment → Vercel.',
+].join(' ');
+
+let appPromise = null;
+
+/**
+ * Build the app once per warm instance. createApp() runs migrations, so this
+ * happens on the first request of an instance rather than at module load — a
+ * failing migration then surfaces as a 500 instead of killing the build.
+ */
+function boot() {
+  if (!appPromise) {
+    appPromise = createApp()
+      .then((app) => {
+        // No WebSocket hub exists here. Routes already use `?.` on this, so a
+        // null hub degrades to "no push" and the REST polls do the work.
+        app.set('realtime', null);
+        return app;
+      })
+      .catch((err) => {
+        appPromise = null; // let the next invocation retry a transient failure
+        throw err;
+      });
+  }
+  return appPromise;
+}
+
+function plainHandler(req, res, statusCode, body) {
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(body));
+  return undefined;
+}
+
+let handler;
+
+if (isServerless && !hasPostgres) {
+  // Fail loudly and usefully instead of letting the first write hit a read-only
+  // filesystem (or write to /tmp, which is per-invocation and never shared).
+  logger.error('serverless.preflight_failed', { error: MISSING_DB_MESSAGE });
+  handler = (req, res) => plainHandler(req, res, 503, {
+    error: { code: 'DATABASE_NOT_CONFIGURED', message: MISSING_DB_MESSAGE },
+  });
+} else {
+  if (!hasPostgres) {
+    logger.warn('serverless.using_sqlite', {
+      warning: 'SQLite under Vercel is per-invocation and will not persist. Use Postgres.',
+    });
+  }
+  validateConfig();
+
+  handler = async (req, res) => {
+    try {
+      const app = await boot();
+      return app(req, res);
+    } catch (err) {
+      logger.error('serverless.boot_failed', { error: err.message });
+      if (res.headersSent) return undefined;
+      return plainHandler(req, res, 500, {
+        error: { code: 'BOOT_FAILED', message: 'The server could not start. Check the deployment logs.' },
+      });
+    }
+  };
+}
+
+export default handler;

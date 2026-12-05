@@ -10,6 +10,7 @@
   },
   "scripts": {
     "start": "node server/index.js",
+    "build": "node scripts/copy-vendor.js",
     "dev": "node --watch server/index.js",
     "migrate": "node server/migrate.js",
     "seed": "node scripts/seed-demo.js",

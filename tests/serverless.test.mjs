@@ -1,0 +1,133 @@
+/**
+ * Vercel / serverless deployment contract.
+ *
+ * The deployment is easy to get subtly wrong in ways that only show up in
+ * production: a legacy `builds` block that never publishes node_modules (so the
+ * map library 404s), or SQLite on a filesystem that is wiped between invocations
+ * (so accounts disappear). These tests pin the shape of the deployment.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const readJson = (p) => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'));
+
+/* ------------------------------------------------------------- vercel.json */
+
+test('vercel.json does not use the legacy builds block', () => {
+  // With `builds`, Vercel publishes only the declared build outputs — files from
+  // node_modules are never served, so /vendor/leaflet/leaflet.js 404s and the map
+  // silently fails to load. The modern schema serves the output dir + function.
+  const cfg = readJson('vercel.json');
+  assert.equal('builds' in cfg, false, 'vercel.json still has a builds block');
+  assert.equal('routes' in cfg, false, 'vercel.json still has legacy routes');
+});
+
+test('vercel.json routes every request to the function', () => {
+  const cfg = readJson('vercel.json');
+  assert.ok(Array.isArray(cfg.rewrites) && cfg.rewrites.length > 0, 'no rewrites defined');
+  const catchAll = cfg.rewrites[cfg.rewrites.length - 1];
+  assert.equal(catchAll.source, '/:path*', 'last rewrite must be the catch-all');
+  assert.equal(catchAll.destination, '/api/index');
+});
+
+test('vercel.json runs the vendor copy at build time', () => {
+  const cfg = readJson('vercel.json');
+  // The build step is what puts the map library into public/vendor, which is the
+  // only reason a static host can serve it at all.
+  assert.match(cfg.buildCommand, /copy-vendor/, 'buildCommand does not materialise vendor assets');
+  assert.equal(cfg.outputDirectory, 'public');
+});
+
+test('vercel.json bundles the server and vendor modules into the function', () => {
+  const cfg = readJson('vercel.json');
+  const fn = cfg.functions?.['api/index.js'];
+  assert.ok(fn, 'no function declared for api/index.js');
+  assert.match(fn.includeFiles, /server\/\*\*/, 'server sources are not bundled');
+  assert.match(fn.includeFiles, /node_modules\/leaflet/, 'leaflet is not bundled as a fallback');
+  assert.match(fn.includeFiles, /node_modules\/maplibre-gl/, 'maplibre is not bundled as a fallback');
+});
+
+/* ------------------------------------------------- public/vendor contract */
+
+test('copy-vendor produces exactly the files index.html references', async () => {
+  // Run the real script, then assert every asset the page asks for exists.
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, ['scripts/copy-vendor.js'], { cwd: ROOT, stdio: 'pipe' });
+
+  const required = [
+    'vendor/leaflet/leaflet.js',
+    'vendor/leaflet/leaflet.css',
+    'vendor/maplibre/maplibre-gl.js',
+    'vendor/maplibre/maplibre-gl.css',
+  ];
+  for (const rel of required) {
+    const abs = path.join(ROOT, 'public', rel);
+    assert.ok(fs.existsSync(abs), `missing ${rel} — the map library will 404 on a static host`);
+    assert.ok(fs.statSync(abs).size > 1000, `${rel} looks truncated`);
+  }
+
+  // Fonts referenced by fonts.css must exist too, or the UI silently falls back.
+  const fontsCss = fs.readFileSync(path.join(ROOT, 'public/styles/fonts.css'), 'utf8');
+  const referenced = new Set([...fontsCss.matchAll(/url\('(\/vendor\/fonts\/[^']+)'\)/g)].map((m) => m[1]));
+  assert.ok(referenced.size > 0, 'fonts.css declares no vendor fonts');
+  for (const urlPath of referenced) {
+    const abs = path.join(ROOT, 'public', urlPath.replace(/^\//, ''));
+    assert.ok(fs.existsSync(abs), `fonts.css references ${urlPath} but it was not copied`);
+  }
+});
+
+test('the vendor output stays small enough to deploy', () => {
+  // Shipping whole dist folders is ~13 MB. Only referenced files should ship.
+  const dir = path.join(ROOT, 'public', 'vendor');
+  let bytes = 0;
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else bytes += fs.statSync(p).size;
+    }
+  };
+  if (fs.existsSync(dir)) walk(dir);
+  assert.ok(bytes > 0, 'public/vendor is empty — run npm run build');
+  assert.ok(bytes < 4 * 1024 * 1024, `public/vendor is ${(bytes / 1048576).toFixed(1)} MB; trim it`);
+});
+
+/* ---------------------------------------------------- serverless handler */
+
+test('the handler refuses to boot without Postgres on Vercel', async () => {
+  // Import the real entrypoint with VERCEL=1 and no DATABASE_URL in a child
+  // process (module state is captured at import time, so it must be fresh).
+  const { spawnSync } = await import('node:child_process');
+  const script = `
+    const mod = await import(${JSON.stringify(path.join(ROOT, 'api/index.js'))});
+    const res = {
+      statusCode: 0, headers: {},
+      setHeader(k, v) { this.headers[k] = v; },
+      end(b) { console.log(JSON.stringify({ status: this.statusCode, body: JSON.parse(b) })); },
+    };
+    await mod.default({ method: 'GET', url: '/api/health', headers: {} }, res);
+  `;
+  const out = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: ROOT,
+    env: { ...process.env, VERCEL: '1', NODE_ENV: 'production', SESSION_SECRET: 'test-secret', DATABASE_URL: '' },
+    encoding: 'utf8',
+  });
+  const line = out.stdout.trim().split('\n').filter(Boolean).pop();
+  assert.ok(line, `handler produced no output. stderr: ${out.stderr.slice(0, 400)}`);
+  const result = JSON.parse(line);
+  assert.equal(result.status, 503, 'expected a 503 rather than running on ephemeral SQLite');
+  assert.equal(result.body.error.code, 'DATABASE_NOT_CONFIGURED');
+  assert.match(result.body.error.message, /Postgres/i);
+});
+
+test('the handler exports a callable, not a listener', async () => {
+  const source = fs.readFileSync(path.join(ROOT, 'api/index.js'), 'utf8');
+  assert.match(source, /export default handler/);
+  // It must not import the server entrypoint, which opens a port and a WS hub.
+  assert.doesNotMatch(source, /from '\.\.\/server\/index\.js'/,
+    'api/index.js must not start the long-running server');
+});
