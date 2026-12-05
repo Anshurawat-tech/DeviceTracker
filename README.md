@@ -477,9 +477,13 @@ database and one secret are required before it is fully live.
 embedded SQLite file cannot work: every invocation would start from an empty schema and
 accounts would vanish.
 
-The easiest way is to let Vercel provision one: **Project → Storage → Create Database →
-Neon** (or the Vercel Postgres / Supabase integration). Connecting the store injects the
-connection variables automatically — no copying and pasting.
+[![Deploy with Neon](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/Anshurawat-tech/DeviceTracker&env=SESSION_SECRET&envDescription=SESSION_SECRET%20must%20be%20a%20long%20random%20string&integration-store=vercel%2Fneon)
+
+The button asks for `SESSION_SECRET`, creates a Neon database alongside the project, and
+injects its connection variables — `.env.vercel-neon.example` lists the names it provides.
+
+Prefer doing it by hand? **Project → Storage → Create Database → Neon** connects a database
+to an existing project, with the same effect.
 
 If you create the database somewhere else, set **either** of these in
 **Project Settings → Environment Variables**:
