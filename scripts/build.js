@@ -59,3 +59,23 @@ if (missing.length) {
 }
 
 console.log(`✔ build complete — ${required.length} required assets present`);
+
+/*
+ * Report which database configuration reached the build.
+ *
+ * Connecting a store in the dashboard and then forgetting to redeploy is the
+ * single most likely way to end up with a deployment that still answers
+ * DATABASE_NOT_CONFIGURED, and there is no way to see the runtime environment
+ * from a build log otherwise. Print the *variable name* only, never the value:
+ * this log is visible to anyone with project access.
+ */
+const dbVars = ['DATABASE_URL', 'POSTGRES_URL', 'POSTGRES_PRISMA_URL', 'POSTGRES_URL_NON_POOLING'];
+const found = dbVars.filter((k) => process.env[k]);
+if (found.length) {
+  const raw = process.env[found[0]] || '';
+  let host = '';
+  try { host = new URL(raw).hostname; } catch { host = '(unparseable)'; }
+  console.log(`✔ database configured via ${found[0]} → host ${host}`);
+} else {
+  console.log('⚠ no database variable is set for this build — the API will answer DATABASE_NOT_CONFIGURED');
+}
