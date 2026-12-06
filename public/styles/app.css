@@ -1403,6 +1403,14 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .map-overlay.bottom-right { bottom: 12px; right: 12px; }
 .map-legend { display: flex; flex-wrap: wrap; gap: 8px; padding: 7px 11px; background: var(--scrim-2); backdrop-filter: blur(10px); border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: 0.72rem; color: var(--text-2); box-shadow: var(--shadow-sm); }
 .map-legend span { display: inline-flex; align-items: center; gap: 5px; }
+/* Separates the people markers from the basemap symbology: they answer
+   different questions and read as one undifferentiated list otherwise. */
+.map-legend .legend-sep { width: 1px; height: 12px; background: var(--border-strong); }
+/* Below 560px the legend already fills the map's bottom edge, so the basemap
+   keys are dropped rather than wrapped into a third row that covers the map. */
+@media (max-width: 560px) {
+  .map-legend .legend-sep, .map-legend .legend-sep ~ span { display: none; }
+}
 .legend-dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--on-accent); }
 .map-status-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: var(--radius-pill); background: var(--scrim-2); border: 1px solid var(--border); backdrop-filter: blur(10px); box-shadow: var(--shadow-sm); font-size: 0.76rem; font-weight: 550; }
 .map-zoom-controls { display: grid; gap: 4px; }
