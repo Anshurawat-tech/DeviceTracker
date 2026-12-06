@@ -489,10 +489,11 @@ ul, ol { padding: 0; list-style: none; }
   background: transparent; border: 1px solid transparent; cursor: pointer;
 }
 .settings-trigger:hover { background: var(--surface-2); border-color: var(--border); }
-.settings-trigger[aria-expanded='true'] { background: var(--surface-2); border-color: var(--border-strong); }
+/* Open state must be visibly different from hover, or the button looks stuck
+   when the panel is already showing. */
+.settings-trigger[aria-expanded='true'] { background: var(--surface-hover); border-color: var(--accent); }
 .settings-trigger .avatar { --size: 32px; font-size: .78rem; }
 .settings-trigger-caret { color: var(--text-3); }
-.settings-trigger[aria-expanded='true'] { background: var(--surface-3); color: var(--text); }
 
 .settings-pop {
   position: absolute; top: calc(100% + 10px); right: 0; z-index: 60;
