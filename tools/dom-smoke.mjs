@@ -413,51 +413,86 @@ if (hasSubmit) {
     const htmlEl = doc.documentElement;
     check('the default theme is Midnight', !htmlEl.getAttribute('data-theme'),
       `unexpected data-theme="${htmlEl.getAttribute('data-theme')}"`);
-    // The marketing topbar used to carry a gear that cycled themes. It is gone:
-    // on a public landing page a control that silently repaints the site is
-    // noise, and the real appearance control lives in Settings. The auth screen
-    // keeps its toggle, which is what drives these assertions.
-    check('the marketing topbar has no theme gear',
-      !doc.querySelector('.home-topbar [data-action="toggle-theme"]'),
-      'the topbar gear is back');
+    // Theme choice is explicit: a button that opens a list you pick from, never
+    // a control that silently advances to the next theme. Both controls on the
+    // public site open the same dialog.
+    const topbarTrigger = doc.querySelector('.home-topbar [data-action="open-theme-picker"]');
+    check('the website topbar offers a theme control',
+      Boolean(topbarTrigger), 'no theme control in the topbar');
+    check('the theme control names the current theme instead of only showing an icon',
+      topbarTrigger?.querySelector('[data-theme-badge]')?.textContent?.trim() === 'Midnight',
+      `label: ${topbarTrigger?.querySelector('[data-theme-badge]')?.textContent}`);
+    check('the theme control opens a dialog rather than acting immediately',
+      topbarTrigger?.getAttribute('aria-haspopup') === 'dialog',
+      `aria-haspopup="${topbarTrigger?.getAttribute('aria-haspopup')}"`);
+    check('nothing on the marketing page changes the theme on a single click',
+      !doc.querySelector('.home-topbar [data-action="toggle-theme"], .home-topbar [data-action="set-theme"]'),
+      'a control that repaints without asking is back');
 
-    check('the auth screen still offers a theme toggle',
-      Boolean(doc.querySelector('#auth-screen [data-action="toggle-theme"]')),
-      'no toggle on the sign-in screen');
+    topbarTrigger?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(250);
+    const topSheet = doc.querySelector('[data-sheet]');
+    check('the control opens the theme picker', Boolean(topSheet),
+      'no sheet opened from the topbar');
+    check('the picker offers every theme as an option',
+      topSheet?.querySelectorAll('[data-action="set-theme"]').length === 3,
+      `options: ${topSheet?.querySelectorAll('[data-action="set-theme"]').length}`);
+    check('the picker is a radio group, so choice is one-of-three',
+      topSheet?.querySelector('[role="radiogroup"]')?.getAttribute('aria-label') === 'Theme',
+      'no radiogroup');
+    check('the current theme is marked chosen before anything is clicked',
+      topSheet?.querySelector('[data-theme-name="midnight"]')?.getAttribute('aria-checked') === 'true',
+      'midnight is not marked as the current theme');
+    check('opening the picker does not change the theme by itself',
+      !htmlEl.getAttribute('data-theme'),
+      `merely opening it applied data-theme="${htmlEl.getAttribute('data-theme')}"`);
 
-    const toggle = doc.querySelector('#auth-screen [data-action="toggle-theme"]');
-    check('the toggle is announced as a control',
-      Boolean(toggle.getAttribute('aria-label')));
-
-    // Toggle through the real delegated handler, then assert the attribute and
-    // the persisted key — the two things that survive a reload.
-    toggle.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-    await wait(150);
-    check('clicking the toggle applies the soft theme',
+    // Picking is an explicit act, and it is the only thing that changes it.
+    topSheet?.querySelector('[data-theme-name="soft"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(250);
+    check('choosing Soft applies it',
       htmlEl.getAttribute('data-theme') === 'soft',
       `got data-theme="${htmlEl.getAttribute('data-theme')}"`);
-    check('the soft theme is saved for the next load',
+    check('the choice is saved for the next load',
       window.localStorage.getItem('fc_theme') === 'soft',
       `stored ${window.localStorage.getItem('fc_theme')}`);
-    check('the browser chrome colour follows the theme',
+    check('the browser chrome colour follows the chosen theme',
       doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')?.toLowerCase() === '#f7f7ff',
       `meta theme-color is ${doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')}`);
+    check('the topbar label updates to the chosen theme without a reload',
+      doc.querySelector('.home-topbar [data-theme-badge]')?.textContent?.trim() === 'Soft',
+      `label: ${doc.querySelector('.home-topbar [data-theme-badge]')?.textContent}`);
+    check('the picker stays open after choosing, so you can compare',
+      Boolean(doc.querySelector('[data-sheet] [data-action="set-theme"]')),
+      'the sheet closed on click');
+    check('the chosen row is the only one marked',
+      doc.querySelector('[data-sheet] [data-theme-name="soft"]')?.getAttribute('aria-checked') === 'true' &&
+      doc.querySelector('[data-sheet] [data-theme-name="midnight"]')?.getAttribute('aria-checked') === 'false',
+      'selection is not exclusive');
 
-    // With three themes the toggle walks the list and wraps. Midnight -> Soft
-    // already happened above, so the next press must land on Bloom, and the one
-    // after that must come back to Midnight with no attribute at all, because
-    // "no attribute" is what Midnight means.
-    toggle.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-    await wait(150);
-    check('the toggle reaches the third theme',
+    // Bloom.
+    doc.querySelector('[data-sheet] [data-theme-name="bloom"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(250);
+    check('choosing Bloom applies it',
       htmlEl.getAttribute('data-theme') === 'bloom' && window.localStorage.getItem('fc_theme') === 'bloom',
       `data-theme="${htmlEl.getAttribute('data-theme')}" stored=${window.localStorage.getItem('fc_theme')}`);
+    check('the browser chrome colour follows Bloom',
+      doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')?.toLowerCase() === '#fff7fa',
+      `meta theme-color is ${doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')}`);
 
-    toggle.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-    await wait(150);
-    check('the toggle wraps back to Midnight',
+    // Going back to a theme you already used must be one click, not a cycle.
+    doc.querySelector('[data-sheet] [data-theme-name="midnight"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(250);
+    check('Midnight can be chosen again directly, with no cycling',
       !htmlEl.getAttribute('data-theme') && window.localStorage.getItem('fc_theme') === 'midnight',
       `data-theme="${htmlEl.getAttribute('data-theme')}" stored=${window.localStorage.getItem('fc_theme')}`);
+
+    // Close the sheet so later checks see the page, not a modal.
+    doc.querySelector('[data-sheet-close]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(200);
+    check('the picker closes without changing the theme',
+      !doc.querySelector('[data-sheet]') && !htmlEl.getAttribute('data-theme'),
+      'sheet still open or theme changed on close');
 
     // The header's settings button is a navigation entry now: it opens the
     // Settings page rather than a popover. The page list carries a matching row.

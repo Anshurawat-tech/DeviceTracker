@@ -770,10 +770,44 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 }
 .theme-swatch i { flex: 1; }
 
-.theme-option-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.theme-option { position: relative; }
+.theme-option-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
 .theme-option-text strong { display: flex; align-items: center; gap: 5px; font-size: 0.92rem; }
 .theme-option-text strong .icon { width: 15px; height: 15px; color: var(--accent-bright); }
 .theme-option-text small { color: var(--text-3); font-size: 0.76rem; line-height: 1.35; }
+
+/* The tick only exists on the chosen row, and it sits at the end of the row so
+   the label stays on the same left edge in every state. Reserving the space
+   with visibility rather than display keeps the labels from reflowing as the
+   selection moves. */
+.theme-option-check {
+  flex: 0 0 auto; display: grid; place-items: center;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent);
+  visibility: hidden; scale: 0.7;
+  transition: scale var(--dur) var(--ease-spring), visibility var(--dur);
+}
+.theme-option-check .icon { width: 13px; height: 13px; }
+.theme-option.is-active .theme-option-check { visibility: visible; scale: 1; }
+
+.theme-sheet-foot {
+  display: flex; align-items: center; gap: 7px;
+  margin: 14px 2px 0; color: var(--text-3); font-size: 0.76rem;
+}
+.theme-sheet-foot .icon { width: 14px; height: 14px; flex: 0 0 auto; }
+
+/* Topbar / auth-screen trigger: a palette and the name of the current theme.
+   The previous control was an unlabelled gear that cycled on click, so the only
+   way to learn what it did was to do it. */
+.theme-menu-trigger { gap: 7px; }
+.theme-menu-trigger .icon { width: 16px; height: 16px; color: var(--text-2); }
+.theme-menu-trigger:hover .icon { color: var(--accent-bright); }
+.theme-menu-label { font-size: 0.82rem; font-weight: 600; color: var(--text-2); }
+@media (max-width: 420px) {
+  /* On the narrowest phones the label would push "Sign in" off the row; the
+     palette icon plus the dialog heading still says what the control is. */
+  .theme-menu-label { display: none; }
+}
 
 /* ---------------------------------------------------------------- buttons */
 .btn {

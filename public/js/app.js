@@ -15,7 +15,7 @@ import * as realtime from './realtime.js';
 import * as maps from './maps.js';
 import * as views from './views.js';
 import { installPWA } from './install.js';
-import { initTheme, setTheme, toggleTheme, currentTheme, THEME_META } from './theme.js';
+import { initTheme, setTheme, currentTheme, THEME_META } from './theme.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -35,6 +35,10 @@ async function boot() {
   // Applied first so the very first paint after boot matches what the pre-paint
   // script in index.html already chose; this also picks up cross-tab changes.
   initTheme();
+  syncThemeLabels();
+  // A theme changed in another tab arrives as a storage event; theme.js applies
+  // it, and this keeps the "current theme" labels from going stale.
+  window.addEventListener('fc:themechange', syncThemeLabels);
   bindGlobalActions();
   bindAuthTabs();
   bindAuthForms();
@@ -638,6 +642,19 @@ function bindGlobalActions() {
   });
 }
 
+/**
+ * Keep every "current theme" label on the page honest.
+ *
+ * The topbar trigger, the auth-screen trigger and the Settings > Appearance row
+ * all show the theme's name, and any of them can be on screen when it changes.
+ * There is deliberately no single id to update: the same row is rendered in
+ * more than one place, so this walks the marker attribute instead.
+ */
+function syncThemeLabels() {
+  const label = THEME_META[currentTheme()]?.label ?? '';
+  $$('[data-theme-badge]').forEach((el) => { el.textContent = label; });
+}
+
 async function handleAction(action, el, event) {
   try {
     switch (action) {
@@ -653,26 +670,16 @@ async function handleAction(action, el, event) {
         if (event) event.preventDefault();
         return showHome();
       }
-      case 'toggle-theme': {
-        const next = toggleTheme();
-        toast(`${THEME_META[next].label} theme on`, { type: 'info', duration: 1800 });
-        // The account screen shows the theme picker; keep its badge honest if
-        // the toggle was used while that screen is open.
-        // The Appearance card can be on screen twice — once on the settings page
-        // and once inside the popover — so refresh every badge rather than one id.
-        $$('[data-theme-badge]').forEach((b) => { b.textContent = THEME_META[next].label; });
-        if (currentView === 'account') {
-          views.renderAccount($('#account-content'), {
-            sessions: sessionsCache, sessionsError, health: healthCache, tab: views.currentAccountTab(),
-          });
-        }
-        return undefined;
-      }
       case 'set-theme': {
         const name = el.dataset.themeName;
-        if (!name || name === currentTheme()) { setTheme(name); return undefined; }
+        if (!name) return undefined;
+        // Choosing the theme that is already on is a no-op, not a re-toast: the
+        // sheet stays open after a pick so you can compare, and clicking the
+        // current row again should do nothing rather than nag.
+        if (name === currentTheme()) return undefined;
         const applied = setTheme(name);
         toast(`${THEME_META[applied].label} theme on`, { type: 'info', duration: 1800 });
+        syncThemeLabels();
         if (currentView === 'account') {
           views.renderAccount($('#account-content'), {
             sessions: sessionsCache, sessionsError, health: healthCache, tab: views.currentAccountTab(),
@@ -681,7 +688,7 @@ async function handleAction(action, el, event) {
         // The picker lives in a sheet, which is not part of the page render, so
         // redraw it or the tick stays on the theme chosen before this one.
         const sheet = document.querySelector('[data-sheet]');
-        if (sheet) views.renderThemePickerSheet(sheet);
+        if (sheet) views.renderThemePickerSheet(sheet, { focus: name });
         return undefined;
       }
       case 'refresh': return await doRefresh(el);

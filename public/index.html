@@ -101,6 +101,9 @@
   <symbol id="i-road" viewBox="0 0 24 24"><path d="M4 20 8 4M20 20 16 4M12 9v2M12 15v2"/></symbol>
   <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
   <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></symbol>
+  <!-- Palette: the theme/appearance control. The old button borrowed the gear,
+       which said "settings" and nothing about colour. -->
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1-.24-.27-.39-.62-.39-1 0-.83.67-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.42-4.03-8-9-8z"/><circle cx="7.5" cy="11.5" r="1.2"/><circle cx="10" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/><circle cx="17.5" cy="11.5" r="1.2"/></symbol>
   <symbol id="i-loader" viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></symbol>
 </svg>
 
@@ -141,6 +144,17 @@
       </nav>
 
       <div class="home-topbar-actions">
+        <!-- Opens the theme picker; it does not cycle anything. A button that
+             silently repaints the site on each click was the previous
+             behaviour, and you could not tell what you were choosing until
+             after you had already chosen it. This one says what the current
+             theme is and opens a list you pick from. -->
+        <button class="btn btn-ghost btn-sm theme-menu-trigger" type="button"
+                data-action="open-theme-picker" aria-haspopup="dialog"
+                data-tip="Change theme">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-palette"></use></svg>
+          <span class="theme-menu-label" data-theme-badge>Midnight</span>
+        </button>
         <button class="btn btn-ghost btn-sm" type="button" data-action="home-signin">Sign in</button>
         <button class="btn btn-primary btn-sm" type="button" data-action="home-signup">
           <svg class="icon icon-sm" aria-hidden="true"><use href="#i-user-plus"></use></svg> Create account
@@ -440,8 +454,10 @@
       <a class="auth-back" href="/" data-action="back-home">
         <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg> Back to website
       </a>
-      <button class="btn btn-sm btn-ghost btn-icon tooltip" type="button" data-action="toggle-theme" data-tip="Switch theme" aria-label="Switch theme">
-        <svg class="icon"><use href="#i-settings"></use></svg>
+      <button class="btn btn-sm btn-ghost theme-menu-trigger tooltip" type="button"
+              data-action="open-theme-picker" aria-haspopup="dialog" data-tip="Change theme">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="#i-palette"></use></svg>
+        <span class="theme-menu-label" data-theme-badge>Midnight</span>
       </button>
       <button class="btn btn-sm btn-ghost" type="button" data-action="open-install" id="auth-install-btn" hidden>
         <svg class="icon icon-sm"><use href="#i-download"></use></svg> Install

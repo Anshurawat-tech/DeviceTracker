@@ -128,16 +128,6 @@ export function setTheme(name) {
   return theme;
 }
 
-/**
- * Advance to the next theme. Used by the marketing topbar's single control and
- * the header toggle: with three themes a two-way flip silently stops reaching
- * the third, so walk the list and wrap.
- */
-export function toggleTheme() {
-  const index = THEMES.indexOf(currentTheme());
-  return setTheme(THEMES[(index + 1) % THEMES.length]);
-}
-
 /** Wire cross-tab sync and re-apply storage changes made elsewhere. */
 export function initTheme() {
   applyTheme(currentTheme(), { persist: false });

@@ -801,9 +801,11 @@ export function accountPreferencesCard() {
   <section class="settings-card">
     <h3 class="settings-label">Preferences</h3>
     ${settingRow({
-    icon: 'settings',
+    icon: 'palette',
     label: 'Appearance',
-    value: `${label} theme`,
+    // The badge marker means syncThemeLabels() keeps this row current if the
+    // theme is changed from the topbar while Settings is open.
+    value: `<span data-theme-badge>${esc(label)}</span> theme`,
     action: 'open-theme-picker',
   })}
     ${settingRow({
@@ -866,30 +868,50 @@ export function accountSignOutCard() {
    The three thin dialogs the rows above open. Each is a couple of lines, which
    is why they can stay terse: the row already told you what it does. */
 
-export function renderThemePickerSheet(root) {
+/**
+ * The one place a theme can be chosen.
+ *
+ * This is a real radio group, not a set of buttons that look selectable: the
+ * arrow keys move between options and Space/Enter picks one, which is what
+ * `role="radio"` promises. A "cycle to the next theme" button used to exist in
+ * the topbar; it made the choice blind, because you only saw a theme after
+ * committing to it and there was no way back to the one you started on without
+ * cycling through the others.
+ */
+export function renderThemePickerSheet(root, { focus = null } = {}) {
+  const active = currentTheme();
   root.innerHTML = `
     <div class="modal-head">
-      <div class="modal-icon blue">${icon('settings')}</div>
+      <div class="modal-icon blue">${icon('palette')}</div>
       <div class="grow">
-        <h2>Appearance</h2>
-        <p>Pick how FamilyCircle looks. Saved on this device.</p>
+        <h2>Theme</h2>
+        <p>Pick one. It is saved on this device and used straight away.</p>
       </div>
       <button class="modal-close" type="button" data-sheet-close aria-label="Close">${icon('x')}</button>
     </div>
-    <div class="theme-grid" role="radiogroup" aria-label="Theme">
+    <div class="theme-grid" role="radiogroup" aria-label="Theme"
+         data-theme-group tabindex="-1">
       ${THEMES.map((name) => {
     const meta = THEME_META[name];
-    const active = currentTheme() === name;
-    return `<button class="theme-option${active ? ' is-active' : ''}" type="button"
-        role="radio" aria-checked="${active}" data-action="set-theme" data-theme-name="${name}">
+    const isOn = active === name;
+    return `<button class="theme-option${isOn ? ' is-active' : ''}" type="button"
+        role="radio" aria-checked="${isOn}" tabindex="${isOn ? '0' : '-1'}"
+        data-action="set-theme" data-theme-name="${name}">
         <span class="theme-swatch" aria-hidden="true">${meta.swatch.map((c) => `<i style="background:${c}"></i>`).join('')}</span>
         <span class="theme-option-text">
-          <strong>${esc(meta.label)}${active ? ` ${icon('check')}` : ''}</strong>
+          <strong>${esc(meta.label)}</strong>
           <small>${esc(meta.hint)}</small>
         </span>
+        <span class="theme-option-check" aria-hidden="true">${icon('check')}</span>
       </button>`;
   }).join('')}
-    </div>`;
+    </div>
+    <p class="theme-sheet-foot">${icon('smartphone')} Themes follow you between tabs, but not between devices.</p>`;
+
+  // Redrawing the sheet destroys the button that was focused. Without putting
+  // focus back, choosing a theme with the keyboard drops focus to the body and
+  // the next arrow key does nothing.
+  if (focus) root.querySelector(`[data-theme-name="${focus}"]`)?.focus?.();
 }
 
 export function renderPasswordSheet(root) {
@@ -980,7 +1002,23 @@ export function openSheet(render, { onClose = null } = {}) {
     onClose?.();
   };
   const onKey = (event) => {
-    if (event.key === 'Escape') { event.preventDefault(); close(); }
+    if (event.key === 'Escape') { event.preventDefault(); close(); return; }
+    // Arrow-key movement inside a radio group. `role="radio"` promises this, and
+    // without it the group is only keyboard-reachable by tabbing through every
+    // option, which is not what a radio group behaves like anywhere else.
+    const group = panel.querySelector('[role="radiogroup"]');
+    if (!group) return;
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    const radios = [...group.querySelectorAll('[role="radio"]')];
+    if (radios.length === 0) return;
+    event.preventDefault();
+    const at = radios.indexOf(document.activeElement);
+    const next = radios[(((at < 0 ? 0 : at) + step) + radios.length) % radios.length];
+    // Move the roving tabindex, then activate: a radio group selects on arrow.
+    radios.forEach((r) => { r.tabIndex = r === next ? 0 : -1; });
+    next.focus();
+    next.click();
   };
 
   render(panel, { close });
