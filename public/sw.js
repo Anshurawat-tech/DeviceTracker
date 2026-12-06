@@ -9,7 +9,7 @@
  * in the browser long after the deploy — the page being tested was served from
  * a stale cache, not from the new deployment.
  */
-const VERSION = 'fc-v1.10.0';
+const VERSION = 'fc-v1.11.0';
 const SHELL_CACHE = `${VERSION}-shell`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const MAX_RUNTIME_ITEMS = 60;
@@ -44,6 +44,7 @@ const SHELL_ASSETS = [
   '/icons/maskable-512.png',
   '/icons/apple-touch-icon.png',
   '/favicon.png',
+  '/world-globe.svg',
   '/offline.html',
 ];
 

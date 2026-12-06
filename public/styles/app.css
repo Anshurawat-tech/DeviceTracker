@@ -84,6 +84,9 @@
   --spin-rgb: 255, 255, 255;
   --bevel: rgba(255, 255, 255, 0.16);
   --marker-ring: #ffffff;
+  /* Ocean inside the hero globe. Land is currentColor (the accent) and the
+     graticule is a tint of it, so this is the only per-theme globe colour. */
+  --globe-sea: #1b1418;
   --badge-gray-soft: rgba(140, 140, 150, 0.14);
   --badge-gray-line: rgba(140, 140, 150, 0.24);
   --map-ctrl-invert: invert(0.85);
@@ -338,6 +341,7 @@
   --hairline: rgba(109, 74, 255, 0.10);
   --bevel: rgba(255, 255, 255, 0.9);
   --marker-ring: #ffffff;
+  --globe-sea: #eef0ff;
 
   /* Shadows go soft and blue-violet instead of black. A black drop shadow on
      white paper reads as dirt; these read as air. */
@@ -512,6 +516,7 @@
   --hairline: rgba(216, 27, 108, 0.10);
   --bevel: rgba(255, 255, 255, 0.9);
   --marker-ring: #ffffff;
+  --globe-sea: #fbe7f0;
 
   /* Shadows carry the accent instead of neutral black: on warm paper a grey
      shadow looks like dust. */

@@ -192,3 +192,44 @@ test('every script and stylesheet index.html references exists on disk', () => {
   assert.ok(precached.includes('/js/theme-boot.js'),
     'theme-boot.js must be precached, or an offline load flashes the default theme');
 });
+
+test('the hero phone has a real map in it, from an asset that exists', () => {
+  // The hero is the screen that has to earn trust, and a decorative grid with
+  // three dots on it is the kind of thing that quietly survives a redesign.
+  // This pins that there is an actual coastline behind the pins, that it is
+  // decorative to assistive tech (the chips carry the real labels), and that
+  // the file it points at is really there.
+  const markup = html.replace(/<!--[\s\S]*?-->/g, '');
+
+  const phone = markup.match(/<div class="home-phone-screen">([\s\S]*?)<\/div>\s*<\/div>/);
+  assert.ok(phone, 'the hero phone screen block is gone');
+
+  const globe = phone[1].match(/<img[^>]*class="home-phone-globe"[^>]*>/);
+  assert.ok(globe, 'the phone has no globe image — it is back to a bare grid');
+
+  const src = globe[0].match(/src="([^"]+)"/)?.[1];
+  assert.equal(src, '/world-globe.svg');
+  assert.ok(fs.existsSync(path.join(ROOT, 'public', src)), `${src} is missing from public/`);
+
+  assert.match(globe[0], /alt=""/, 'the globe is decorative; it must have an empty alt');
+  assert.match(globe[0], /aria-hidden="true"/);
+
+  // The pins are the interactive part and must stay above it.
+  assert.ok(/home-phone-pin/.test(phone[1]), 'the pins are gone');
+
+  const asset = fs.readFileSync(path.join(ROOT, 'public', src), 'utf8');
+  assert.match(asset, /<path class="globe-land" d="M/, 'the globe asset has no land path');
+  assert.ok(asset.length < 40_000, `globe asset is ${asset.length} bytes; keep it under 40 KB`);
+  assert.match(asset, /var\(--globe-sea/, 'the ocean colour must come from the theme, not be baked in');
+});
+
+test('every theme defines the globe ocean colour', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
+  const blocks = [...css.matchAll(/^:root \{|^\[data-theme='([a-z-]+)'\] \{/gm)];
+  assert.ok(blocks.length >= 3, `expected three theme blocks, found ${blocks.length}`);
+
+  for (const m of css.matchAll(/^(:root|\[data-theme='([a-z-]+)'\])\s*\{([\s\S]*?)^\}/gm)) {
+    const name = m[2] || 'midnight';
+    assert.match(m[3], /--globe-sea:/, `${name} has no --globe-sea, so the globe falls back to pink inside it`);
+  }
+});

@@ -413,13 +413,25 @@ if (hasSubmit) {
     const htmlEl = doc.documentElement;
     check('the default theme is Midnight', !htmlEl.getAttribute('data-theme'),
       `unexpected data-theme="${htmlEl.getAttribute('data-theme')}"`);
-    check('a theme toggle is offered in the header',
-      Boolean(doc.querySelector('[data-action="toggle-theme"]')));
+    // The marketing topbar used to carry a gear that cycled themes. It is gone:
+    // on a public landing page a control that silently repaints the site is
+    // noise, and the real appearance control lives in Settings. The auth screen
+    // keeps its toggle, which is what drives these assertions.
+    check('the marketing topbar has no theme gear',
+      !doc.querySelector('.home-topbar [data-action="toggle-theme"]'),
+      'the topbar gear is back');
+
+    check('the auth screen still offers a theme toggle',
+      Boolean(doc.querySelector('#auth-screen [data-action="toggle-theme"]')),
+      'no toggle on the sign-in screen');
+
+    const toggle = doc.querySelector('#auth-screen [data-action="toggle-theme"]');
+    check('the toggle is announced as a control',
+      Boolean(toggle.getAttribute('aria-label')));
 
     // Toggle through the real delegated handler, then assert the attribute and
     // the persisted key — the two things that survive a reload.
-    doc.querySelector('[data-action="toggle-theme"]').dispatchEvent(
-      new window.MouseEvent('click', { bubbles: true }));
+    toggle.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     await wait(150);
     check('clicking the toggle applies the soft theme',
       htmlEl.getAttribute('data-theme') === 'soft',
@@ -430,22 +442,18 @@ if (hasSubmit) {
     check('the browser chrome colour follows the theme',
       doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')?.toLowerCase() === '#f7f7ff',
       `meta theme-color is ${doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')}`);
-    check('the toggle is announced as a two-state control',
-      Boolean(doc.querySelector('[data-action="toggle-theme"]').getAttribute('aria-label')));
 
     // With three themes the toggle walks the list and wraps. Midnight -> Soft
     // already happened above, so the next press must land on Bloom, and the one
     // after that must come back to Midnight with no attribute at all, because
     // "no attribute" is what Midnight means.
-    doc.querySelector('[data-action="toggle-theme"]').dispatchEvent(
-      new window.MouseEvent('click', { bubbles: true }));
+    toggle.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     await wait(150);
     check('the toggle reaches the third theme',
       htmlEl.getAttribute('data-theme') === 'bloom' && window.localStorage.getItem('fc_theme') === 'bloom',
       `data-theme="${htmlEl.getAttribute('data-theme')}" stored=${window.localStorage.getItem('fc_theme')}`);
 
-    doc.querySelector('[data-action="toggle-theme"]').dispatchEvent(
-      new window.MouseEvent('click', { bubbles: true }));
+    toggle.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     await wait(150);
     check('the toggle wraps back to Midnight',
       !htmlEl.getAttribute('data-theme') && window.localStorage.getItem('fc_theme') === 'midnight',

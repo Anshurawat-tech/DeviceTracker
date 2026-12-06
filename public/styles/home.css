@@ -296,25 +296,59 @@
   background: linear-gradient(170deg, var(--surface-2) 0%, var(--bg-2) 100%);
   border: 1px solid var(--tint-hover);
 }
+/* The globe sits under the rule lines. Width is 145% of the screen so the
+   sphere is wider than the phone: at 9:18.5 a globe that fits the width only
+   fills a third of the height and looks like a sticker, while one that fills
+   the height crops to a wall of land with no ocean. 145% leaves Europe, Africa,
+   Asia and Australia all legible with the Indian Ocean in the lower half, which
+   is also where the pins sit. */
+.home-phone-globe {
+  position: absolute;
+  left: 50%; top: 46%;
+  width: 145%; max-width: none;
+  transform: translate(-50%, -50%);
+  color: var(--accent);
+  pointer-events: none;
+  user-select: none;
+  /* A globe at this scale has no business being the brightest thing on the
+     card; the pins are the subject. */
+  opacity: 0.92;
+  -webkit-user-drag: none;
+}
 .home-phone-grid {
-  position: absolute; inset: 0;
+  position: absolute; inset: 0; z-index: 1;
   background-image:
-    linear-gradient(rgba(var(--accent-rgb), 0.3) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(var(--accent-rgb), 0.3) 1px, transparent 1px);
+    linear-gradient(rgba(var(--accent-rgb), 0.22) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--accent-rgb), 0.22) 1px, transparent 1px);
   background-size: 26px 26px;
-  -webkit-mask-image: radial-gradient(circle at 52% 42%, #000 30%, transparent 82%);
-  mask-image: radial-gradient(circle at 52% 42%, #000 30%, transparent 82%);
+  -webkit-mask-image: radial-gradient(circle at 52% 42%, #000 34%, transparent 84%);
+  mask-image: radial-gradient(circle at 52% 42%, #000 34%, transparent 84%);
 }
 .home-phone-pin {
-  position: absolute; width: 11px; height: 11px; border-radius: 50% 50% 50% 0;
+  position: absolute; z-index: 2;
+  width: 11px; height: 11px; border-radius: 50% 50% 50% 0;
   transform: rotate(-45deg);
   background: var(--wine-bright);
-  box-shadow: 0 0 0 4px rgba(var(--accent-bright-rgb), 0.22), 0 6px 12px -4px rgba(var(--shadow-rgb), 0.7);
+  /* The collar is a box-shadow ring rather than a border so it does not change
+     the 11px box the position percentages are measured against. */
+  box-shadow:
+    0 0 0 3px var(--bg),
+    0 0 0 4px var(--hairline),
+    0 0 0 7px rgba(var(--accent-bright-rgb), 0.16),
+    0 6px 12px -4px rgba(var(--shadow-rgb), 0.7);
+  /* Same token the map's marker ring uses: white on the dark theme, the theme's
+     own ring colour on a light one. A literal white here would vanish the moment
+     a pin landed on a pale continent. */
+  outline: 1.5px solid var(--marker-ring);
   cursor: pointer; padding: 0; border: 0;
   transition: box-shadow var(--dur) var(--ease), scale var(--dur) var(--ease);
 }
 .home-phone-pin i { position: absolute; inset: 3px; border-radius: 50%; background: var(--on-accent); opacity: 0.85; }
-/* Hover targets are bigger than the pin itself: 11px is a hard thing to hit even
+/* A white collar plus a white hairline stroke: pin-on-land was the actual
+   problem once a real coastline went behind them, and an accent pin on an
+   accent continent disappears. The collar also separates two pins that would
+   otherwise merge.
+   Hover targets are bigger than the pin itself: 11px is a hard thing to hit even
    with a mouse, and impossible with a thumb. */
 .home-phone-pin::before {
   content: ''; position: absolute; inset: -9px; border-radius: 50%;
@@ -340,6 +374,7 @@
 /* The readout is the thing that makes the phone feel alive: it names the
    selected member, where they are and how tight the fix is. */
 .home-phone-readout {
+  z-index: 3;
   position: absolute; left: 8px; right: 8px; top: 8px; z-index: 2;
   display: flex; align-items: center; gap: 6px;
   padding: 6px 7px; border-radius: 9px;
@@ -387,6 +422,7 @@
   45% { scale: 0.995; }
 }
 .home-phone-badge {
+  z-index: 3;
   position: absolute; left: 10px; bottom: 12px;
   display: inline-flex; align-items: center; gap: 5px;
   padding: 4px 9px; border-radius: var(--radius-pill);
