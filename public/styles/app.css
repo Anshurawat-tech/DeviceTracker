@@ -1798,23 +1798,34 @@ body.sidebar-open { overflow: hidden; }
   backdrop-filter: blur(1.5px) saturate(1.25);
   -webkit-backdrop-filter: blur(1.5px) saturate(1.25);
   transform-style: preserve-3d;
-  /* Motion and depth are both per-bubble; see the .b1..b8 rules. */
-  animation: fcBubbleRise var(--rise, 26s) linear infinite;
+  /* Motion and depth are both per-bubble; see the .b1..b8 rules.
+     `--drift` is how far the bubble travels, in px. It is a plain length rather
+     than a percentage on purpose: a percentage here resolves against the
+     bubble's own size, so a 2.2em bubble moving "2.8%" would travel under a
+     pixel and the whole field would look frozen. */
+  --drift: 54px;
+  animation: fcBubbleRise var(--rise, 26s) ease-in-out infinite;
   animation-delay: var(--rise-delay, 0s);
   will-change: transform;
 }
 
-/* The big specular. A separate element rather than a pseudo-element so the
-   catchlight can rotate independently of the sphere body — a highlight that
-   stays put while the sphere turns is the single clearest cue that an object is
-   a flat billboard. */
+/* The big specular, on its own rotating carrier. A highlight welded to the same
+   corner of the sphere is the clearest cue that the object is a flat billboard:
+   a real glass ball turns, and its catchlight travels around the rim with it.
+   So the pseudo-element is centred and pushed out to the rim, and the rotation
+   happens on the element itself — one animation, no extra node. */
 .fc-bubble::before {
   content: '';
   position: absolute;
-  left: 20%; top: 15%;
+  left: 50%; top: 50%;
   width: 26%; height: 20%;
+  margin: -10% 0 0 -13%;
   border-radius: 50%;
   background: radial-gradient(circle, var(--bubble-spec), transparent 70%);
+  animation: fcBubbleOrbit var(--orbit, 22s) linear infinite;
+  /* The orbit carries the highlight around the rim at a fixed radius. */
+  transform-origin: 50% 50%;
+  transform: translate(-50%, -50%) rotate(0deg) translateX(32%) rotate(0deg);
 }
 
 /* The small secondary catchlight. Two highlights is what separates glass from
@@ -1833,14 +1844,14 @@ body.sidebar-open { overflow: hidden; }
    `--blur` and the opacity are hand-tuned to match, because the browser does
    not do depth of field for us. Near bubbles get more blur on their rim, far
    ones go faint — that combination is what the eye reads as distance. */
-.fc-bubble.b1 { left: 12%; top: 16%; width: 5.5em; height: 5.5em; --z: 120px; --rise: 30s; --rise-delay: -4s;  opacity: 0.95; }
-.fc-bubble.b2 { left: 24%; top: 9%;  width: 3.2em; height: 3.2em; --z: -140px; --rise: 38s; --rise-delay: -18s; opacity: 0.55; filter: blur(1.4px); }
-.fc-bubble.b3 { left: 33%; top: 19%; width: 2.2em; height: 2.2em; --z: 40px;  --rise: 24s; --rise-delay: -9s;  opacity: 0.8; }
-.fc-bubble.b4 { right: 14%; top: 24%; width: 4.4em; height: 4.4em; --z: -60px; --rise: 34s; --rise-delay: -22s; opacity: 0.7; filter: blur(0.7px); }
-.fc-bubble.b5 { right: 26%; top: 62%; width: 7em;  height: 7em;  --z: -260px; --rise: 46s; --rise-delay: -12s; opacity: 0.4; filter: blur(2.6px); }
-.fc-bubble.b6 { left: 8%;  bottom: 18%; width: 3.6em; height: 3.6em; --z: 180px; --rise: 28s; --rise-delay: -30s; opacity: 1; }
-.fc-bubble.b7 { left: 46%; bottom: 8%;  width: 2.4em; height: 2.4em; --z: -100px; --rise: 32s; --rise-delay: -6s;  opacity: 0.6; filter: blur(1px); }
-.fc-bubble.b8 { right: 8%; bottom: 9%;  width: 2.8em; height: 2.8em; --z: 70px;  --rise: 26s; --rise-delay: -14s; opacity: 0.85; }
+.fc-bubble.b1 { left: 12%; top: 16%; width: 5.5em; height: 5.5em; --z: 120px; --drift: 64px; --rise: 30s; --orbit: 19s; --rise-delay: -4s;  opacity: 0.95; }
+.fc-bubble.b2 { left: 24%; top: 9%;  width: 3.2em; height: 3.2em; --z: -140px; --drift: 34px; --rise: 38s; --orbit: 27s; --rise-delay: -18s; opacity: 0.55; filter: blur(1.4px); }
+.fc-bubble.b3 { left: 33%; top: 19%; width: 2.2em; height: 2.2em; --z: 40px; --drift: 26px;  --rise: 24s; --orbit: 15s; --rise-delay: -9s;  opacity: 0.8; }
+.fc-bubble.b4 { right: 14%; top: 24%; width: 4.4em; height: 4.4em; --z: -60px; --drift: 52px; --rise: 34s; --orbit: 23s; --rise-delay: -22s; opacity: 0.7; filter: blur(0.7px); }
+.fc-bubble.b5 { right: 26%; top: 62%; width: 7em;  height: 7em;  --z: -260px; --drift: 78px; --rise: 46s; --orbit: 31s; --rise-delay: -12s; opacity: 0.4; filter: blur(2.6px); }
+.fc-bubble.b6 { left: 8%;  bottom: 18%; width: 3.6em; height: 3.6em; --z: 180px; --drift: 46px; --rise: 28s; --orbit: 17s; --rise-delay: -30s; opacity: 1; }
+.fc-bubble.b7 { left: 46%; bottom: 8%;  width: 2.4em; height: 2.4em; --z: -100px; --drift: 30px; --rise: 32s; --orbit: 13s; --rise-delay: -6s;  opacity: 0.6; filter: blur(1px); }
+.fc-bubble.b8 { right: 8%; bottom: 9%;  width: 2.8em; height: 2.8em; --z: 70px; --drift: 38px;  --rise: 26s; --orbit: 21s; --rise-delay: -14s; opacity: 0.85; }
 
 /* A bubble with an inner ring reads as a soap-film sphere. Used sparingly —
    one or two per screen, or the field turns into a bubble machine. */
@@ -1863,9 +1874,16 @@ body.sidebar-open { overflow: hidden; }
    nearer the camera as it climbs, so it grows — the way a real bubble rising
    past you does. Only the far bubbles reverse, which reads as depth. */
 @keyframes fcBubbleRise {
-  0%   { transform: translate3d(0, 0, var(--z)) translateZ(0) scale(1); }
-  50%  { transform: translate3d(1.2%, -2.8%, calc(var(--z) + 30px)) scale(1.05); }
-  100% { transform: translate3d(0, 0, var(--z)) translateZ(0) scale(1); }
+  0%   { transform: translate3d(0, 0, var(--z)) scale(1); }
+  50%  { transform: translate3d(calc(var(--drift) * 0.35), calc(var(--drift) * -1), calc(var(--z) + 30px)) scale(1.06); }
+  100% { transform: translate3d(0, 0, var(--z)) scale(1); }
+}
+/* The catchlight circles the sphere. The counter-rotation at the end of the
+   transform chain keeps the highlight the right way up while its position
+   travels, so it reads as a reflection moving, not as a spinning blob. */
+@keyframes fcBubbleOrbit {
+  from { transform: translate(-50%, -50%) rotate(0deg)   translateX(34%) rotate(0deg); }
+  to   { transform: translate(-50%, -50%) rotate(360deg) translateX(34%) rotate(-360deg); }
 }
 @keyframes fcBubbleSpin {
   from { transform: rotate3d(0.4, 1, 0.2, 0deg); }
@@ -1877,6 +1895,9 @@ body.sidebar-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .fc-bubbles-scene { transition: none; transform: none; }
   .fc-bubble { animation: none; }
+  /* The catchlight orbits on the pseudo-element, so it needs cancelling
+     separately — `animation: none` on the sphere does not reach it. */
+  .fc-bubble::before { animation: none; transform: translate(-50%, -50%) rotate(0deg) translateX(34%) rotate(0deg); }
   .fc-bubble.is-ringed > i { animation: none; }
 }
 

@@ -78,10 +78,64 @@ test('the rise animation moves on Z as well as Y', () => {
     'the rise does not change depth, so bubbles do not approach the camera');
 });
 
+test('the fall travels a visible distance, in px rather than percent', () => {
+  // This shipped broken once: the keyframes moved `1.2%`/`-2.8%`, and a
+  // percentage in a translate resolves against the element's OWN size. On a
+  // 2.2em bubble that is under a pixel of travel, so the field looked frozen
+  // even though the animation was running.
+  const rise = bubbleCss.match(/@keyframes fcBubbleRise\s*\{([\s\S]*?)\n\}/)[1];
+  // Only the declarations, not the `0%`/`50%` selectors, which are percentages
+  // by definition.
+  for (const decl of rise.match(/transform:[^;]+;/g) || []) {
+    assert.ok(!/\d%|\.\d+%/.test(decl), `a translate is size-relative: ${decl.trim()}`);
+  }
+
+  // Every bubble must carry a real length, and it must be big enough to see.
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const rule = bubbleCss.match(new RegExp(`\\.fc-bubble\\.b${n}\\s*\\{([^}]*)\\}`))[1];
+    const drift = rule.match(/--drift:\s*(\d+)px/);
+    assert.ok(drift, `.b${n} has no --drift, so it never moves`);
+    assert.ok(Number(drift[1]) >= 20, `.b${n} only travels ${drift[1]}px, which reads as static`);
+  }
+
+  // And the base rule must declare a fallback, or a bubble added without a
+  // --drift of its own gets an invalid transform and snaps to the origin.
+  const base = bubbleCss.match(/\n\.fc-bubble \{([^}]*)\}/)[1];
+  assert.match(base, /--drift:\s*\d+px/, 'the base .fc-bubble rule has no --drift fallback');
+});
+
+test('the catchlight orbits, so the spheres are not painted on', () => {
+  // A highlight fixed to one corner of the circle is the clearest visual tell
+  // that the bubble is a flat billboard: real glass turns and its reflection
+  // moves with it.
+  const orbit = bubbleCss.match(/@keyframes fcBubbleOrbit\s*\{([\s\S]*?)\n\}/);
+  assert.ok(orbit, 'the catchlight does not orbit');
+  assert.match(orbit[1], /rotate\(360deg\)/, 'the orbit does not complete a revolution');
+
+  const before = bubbleCss.match(/\.fc-bubble::before \{([^}]*)\}/);
+  assert.ok(before, 'the primary catchlight rule is gone');
+  assert.match(before[1], /animation:\s*fcBubbleOrbit/, 'the catchlight is not animated');
+
+  // Each bubble needs its own period, or all the catchlights march in step and
+  // the field reads as one mechanical animation instead of many objects.
+  const periods = new Set();
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const rule = bubbleCss.match(new RegExp(`\\.fc-bubble\\.b${n}\\s*\\{([^}]*)\\}`))[1];
+    const orbitVar = rule.match(/--orbit:\s*([\d.]+s)/);
+    assert.ok(orbitVar, `.b${n} has no --orbit period`);
+    periods.add(orbitVar[1]);
+  }
+  assert.ok(periods.size >= 6, `only ${periods.size} distinct orbit periods, so they sync up`);
+});
+
 test('motion is progressive: the static composition survives reduced motion', () => {
   const reduceBlock = bubbleCss.match(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(reduceBlock, 'there is no reduced-motion block');
   assert.match(reduceBlock[1], /\.fc-bubble\s*\{\s*animation:\s*none/, 'bubbles still animate');
+  // `animation: none` on the sphere does not reach its pseudo-elements, so the
+  // orbiting catchlight needs cancelling by name.
+  assert.match(reduceBlock[1], /\.fc-bubble::before\s*\{[^}]*animation:\s*none/,
+    'the catchlight still orbits under reduced motion');
   assert.match(reduceBlock[1], /\.fc-bubbles-scene[^}]*transform:\s*none/,
     'the scene still tilts under reduced motion');
 });
