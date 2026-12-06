@@ -10,6 +10,7 @@
 import { state, visibleMembers } from './store.js';
 import { esc, formatAccuracy, formatAge, formatCoord, relativeTime, initials, toastWarn } from './ui.js';
 import { icon } from './icons.js';
+import { addMapDetail, removeMapDetail, styleExtrusion } from './map-detail.js';
 
 let leafletMap = null;
 let tileLayers = {};
@@ -117,6 +118,10 @@ function buildCard() {
           <span><span class="legend-dot" style="background:#22c55e"></span>You</span>
           <span><span class="legend-dot" style="background:#3b82f6"></span>Member</span>
           <span><span class="legend-dot" style="background:#8b5cf6"></span>Host</span>
+          <span class="legend-sep" aria-hidden="true"></span>
+          <span><span class="legend-dot" style="background:#b8703a"></span>Path</span>
+          <span><span class="legend-dot" style="background:#e4dfa8"></span>Campus</span>
+          <span><span class="legend-dot" style="background:#f3dcc9"></span>Shops</span>
         </div>
       </div>
     </div>`;
@@ -313,7 +318,16 @@ async function ensureMapLibre() {
   return maplibreMap;
 }
 
-/** Creates real 3D building extrusions from the vector style's building data. */
+/**
+ * Creates real 3D building extrusions from the vector style's building data,
+ * then installs the detail layers (paths, service lanes, campus ground,
+ * categorised buildings, POIs, path names).
+ *
+ * The detail set is what makes a campus legible: at the 3D view's default zoom
+ * of 16 the stock style draws no footpaths at all, so the walkway between two
+ * buildings — the thing this view exists to show — is simply absent. See
+ * map-detail.js.
+ */
 function add3dBuildings() {
   if (!maplibreMap) return;
   const style = maplibreMap.getStyle();
@@ -321,29 +335,36 @@ function add3dBuildings() {
   const building = layers.find((l) => l.id.includes('building') && l.type === 'fill');
   if (building && !maplibreMap.getLayer('3d-buildings')) {
     try {
-      maplibreMap.addLayer({
+      maplibreMap.addLayer(styleExtrusion({
         id: '3d-buildings',
         source: building.source,
         'source-layer': building['source-layer'] || 'building',
         type: 'fill-extrusion',
-        minzoom: 13,
-        paint: {
-          'fill-extrusion-color': [
-            'interpolate', ['linear'], ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
-            0, '#1d2b48', 24, '#26395e', 60, '#314b78', 120, '#40608f', 200, '#5b7cab',
-          ],
-          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
-          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], ['get', 'min_height'], 0],
-          'fill-extrusion-opacity': 0.92,
-        },
-      }, building.id);
+        minzoom: 13.5,
+      }), building.id);
     } catch (err) {
       console.warn('[maps] 3D buildings unavailable:', err.message);
     }
-    try { maplibreMap.setLayoutProperty(building.id, 'visibility', 'none'); } catch { /* ignore */ }
+    // Hide every flat building fill, not just the one picked above: the detail
+    // layers add their own textured fills underneath and a leftover flat layer
+    // would paint over them.
+    for (const l of layers) {
+      if (l.type === 'fill' && l['source-layer'] === 'building' && !l.id.startsWith('detail-')) {
+        try { maplibreMap.setLayoutProperty(l.id, 'visibility', 'none'); } catch { /* ignore */ }
+      }
+    }
   } else if (!building) {
     toastWarn('This 3D style has no building data. Try the default OpenFreeMap style.');
   }
+
+  // Detail layers. Wrapped because a custom style can be missing the data and
+  // must not take the whole map down with it.
+  try {
+    addMapDetail(maplibreMap);
+  } catch (err) {
+    console.warn('[maps] detail layers unavailable:', err.message);
+  }
+
   try {
     maplibreMap.setSky({
       'sky-color': '#0a1428', 'sky-horizon-blend': 0.6,
