@@ -1783,29 +1783,21 @@ body.sidebar-open { overflow: hidden; }
   perspective-origin: 50% 40%;
 }
 
-/* The tilt/scroll carrier. It holds the camera transform; the bubbles sit
-   inside it so one transform moves everything with correct relative depth. */
+/* The depth carrier. It exists only to establish `preserve-3d` so the bubbles'
+   `translateZ` resolves against the camera. It does NOT move: the field is
+   stable, and a scene that tilts with the pointer moves every bubble on the
+   page at once, which is exactly what was rejected. */
 .fc-bubbles-scene {
-  /* Written by bubbles.js on pointermove and scroll. Declared here with inert
-     defaults so the field renders correctly before the script runs, with JS
-     disabled, and in a browser that drops the module. */
-  --tilt-x: 0;
-  --tilt-y: 0;
-  --scroll: 0;
   position: absolute; inset: 0;
   transform-style: preserve-3d;
-  transform:
-    translate3d(calc(var(--tilt-x, 0) * 1px), calc(var(--tilt-y, 0) * 1px), 0)
-    rotateX(calc(var(--tilt-y, 0) * -0.12deg))
-    rotateY(calc(var(--tilt-x, 0) * 0.12deg))
-    translate3d(0, calc(var(--scroll, 0) * 1px), 0);
-  transition: transform 0.18s var(--ease);
-  will-change: transform;
 }
 
 .fc-bubble {
   position: absolute;
   border-radius: 50%;
+  /* Stable by design. Nothing on the sphere or on its own node may travel: the
+     only things that change are inside the glass. This has been asked for
+     twice, so it is stated in the rule rather than only in a test. */
   /* The bright point is up and left of centre, the rim deepens down-right. */
   background: radial-gradient(circle at 32% 28%,
     var(--bubble-core) 0%,
@@ -1821,26 +1813,24 @@ body.sidebar-open { overflow: hidden; }
   backdrop-filter: blur(1.5px) saturate(1.25);
   -webkit-backdrop-filter: blur(1.5px) saturate(1.25);
   transform-style: preserve-3d;
-  /* Depth only. The sphere itself does not travel: see the banner above. */
+  /* Depth only. The sphere itself does not travel: see the banner above.
+     The two scanner tempos are declared here with inert defaults so every
+     bubble that forgets to set one still animates correctly. */
+  --scan: 14s;
+  --scan-delay: 0s;
   transform: translate3d(0, 0, var(--z, 0));
 }
 
-/* The big specular, on its own rotating carrier. A highlight welded to the same
-   corner of the sphere is the clearest cue that the object is a flat billboard:
-   a real glass ball turns, and its catchlight travels around the rim with it.
-   The pseudo-element is centred and pushed out to the rim, and the rotation
-   happens on the element itself — one animation, no extra node. */
+/* The big specular. Fixed, like paint on glass — the sphere is not turning, and
+   a travelling highlight was one of the motions that made the field feel busy.
+   The scanner inside the sphere is what moves. */
 .fc-bubble::before {
   content: '';
   position: absolute;
-  left: 50%; top: 50%;
+  left: 20%; top: 15%;
   width: 26%; height: 20%;
-  margin: -10% 0 0 -13%;
   border-radius: 50%;
   background: radial-gradient(circle, var(--bubble-spec), transparent 70%);
-  animation: fcBubbleOrbit var(--orbit, 22s) linear infinite;
-  transform-origin: 50% 50%;
-  transform: translate(-50%, -50%) rotate(0deg) translateX(32%) rotate(0deg);
 }
 
 /* The small secondary catchlight. Two highlights is what separates glass from
@@ -1868,111 +1858,61 @@ body.sidebar-open { overflow: hidden; }
 .fc-bubble.b7 { left: 46%; bottom: 8%;  width: 2.4em; height: 2.4em; --z: -100px; --scan: 16s;  --orbit: 13s; opacity: 0.6; filter: blur(1px); }
 .fc-bubble.b8 { right: 8%; bottom: 9%;  width: 2.8em; height: 2.8em; --z: 70px;   --scan: 11s;  --orbit: 21s; opacity: 0.85; }
 
-/* --- the scanner ---------------------------------------------------------
-   Markup is one element: `<i>` inside the bubble. Everything the scanner needs
-   is drawn from that node's own background and box-shadow, plus its two
-   pseudo-elements, so the page does not gain a dozen extra spans per field.
+/* --- the scanning pattern ------------------------------------------------
+   Not a radar sweep, and not a rotation. The site already has a scanning
+   language: hero.js draws soft rings that expand from a point and fade, like
+   light through water. This is the same pattern in CSS, so the bubbles and the
+   hero read as one product instead of two different sci-fi references.
 
-   The shapes, outermost first:
-     box-shadow   the scope face, a ring at the node's edge
-     background   the hotspot — a soft glow where the sweep is reading
-     ::before     the graticule, one ring further in, and the pulse
-     ::after      the bright arc, masked to the outer band
+   A ring that expands outward is measuring distance from a point, which is what
+   this app does. Nothing spins, and nothing about the bubble changes size or
+   position — only the rings inside it.
 
-   Three separate periods, all derived from the per-bubble `--scan` so no two
-   scanners ever land in sync: the hotspot turns at `--scan`, the arc at 0.62x
-   in the opposite direction, the pulse at 2.1x. */
-.fc-bubble > i {
-  position: absolute;
-  inset: 16%;
-  border-radius: 50%;
-  /* The outer scope ring. It is a circle, so rotating it is invisible — which
-     is exactly why this node can carry both the ring and the rotating hotspot
-     without the two fighting. */
-  box-shadow: 0 0 0 1px var(--bubble-scan-ring);
-  /* The hotspot: a soft halo near the rim that travels with the rotation, the
-     way a radar leaves a bloom where it just looked. Sits at 50% 12% so it is
-     already on the rim at rest. */
-  background: radial-gradient(circle at 50% 12%,
-    var(--bubble-scan-glow) 0%,
-    transparent 42%);
-  animation: fcBubbleScan var(--scan, 14s) linear infinite;
-  transform-origin: 50% 50%;
-}
-/* The inner ring, one step in from the scope face. Faint and static: it is the
-   graticule, not the signal. It also carries the pulse, because box-shadow can
-   animate its spread and that keeps the scanner to a single child node. */
-.fc-bubble > i::before {
-  content: '';
-  position: absolute;
-  inset: 24%;
-  border-radius: 50%;
-  border: 1px solid var(--bubble-scan-ring);
-  animation: fcBubblePulse calc(var(--scan, 14s) * 2.1) ease-out infinite;
-}
-/* The sweep. A conic gradient narrowed to one lit wedge, then masked to the
-   outer band so only an arc survives — a filled wedge would read as a pie
-   chart, and a full conic gradient would read as a loading spinner. Runs at a
-   different rate and direction from its parent, so the hotspot and the arc
-   never travel together like one rigid object. */
+   One child node carries all three rings: its own border, ::before and ::after,
+   each on a staggered delay so the centre is always feeding one outward.
+
+   The expansion is `scale`, not `box-shadow` spread, and that is deliberate:
+   box-shadow spread does not accept percentages, so a percent spread is an
+   invalid declaration the browser drops silently — the rings would simply
+   never expand. `scale` is proportional to the bubble at every size, which is
+   what the eight different bubbles need. */
+.fc-bubble > i,
+.fc-bubble > i::before,
 .fc-bubble > i::after {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: 16%;
   border-radius: 50%;
-  background: conic-gradient(from 0deg,
-    transparent 0deg,
-    var(--bubble-scan-arc) 26deg,
-    var(--bubble-scan-arc) 62deg,
-    transparent 96deg,
-    transparent 360deg);
-  -webkit-mask-image: radial-gradient(circle, transparent 62%, #000 64%);
-  mask-image: radial-gradient(circle, transparent 62%, #000 64%);
-  animation: fcBubbleSweep calc(var(--scan, 14s) * 0.62) linear infinite reverse;
+  border: 1px solid var(--bubble-scan-glow);
+  animation: fcBubbleScan var(--scan, 14s) ease-out infinite;
+  transform-origin: 50% 50%;
 }
+.fc-bubble > i { animation-delay: var(--scan-delay, 0s); }
+/* Two more rings, started part-way through the cycle so the bubble is never
+   empty and never flashes all at once. */
+.fc-bubble > i::before { animation-delay: calc(var(--scan, 14s) / -3); }
+.fc-bubble > i::after  { animation-delay: calc(var(--scan, 14s) / -1.5); }
 
-/* --- the cluster scanner is the same component at a smaller scale -------- */
-.fc-bubble-cluster .fc-bubble > i { inset: 14%; }
-.fc-bubble-cluster .fc-bubble > i::after {
-  animation-duration: calc(var(--scan, 14s) * 0.55);
-}
-
-/* Rotation and sweep. A full revolution is what makes the ring read as a
-   scanner; anything less looks like a wobble. */
+/* One ring's life: it opens from inside the sphere out past the rim and fades
+   to nothing, so no hard circle ever survives to the end. */
 @keyframes fcBubbleScan {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
-}
-@keyframes fcBubbleSweep {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
-}
-/* The pulse leaves the ring outward and fades. It is slow — roughly two
-   sweeps — so it reads as an occasional reading rather than a heartbeat. */
-@keyframes fcBubblePulse {
-  0%   { box-shadow: 0 0 0 0 var(--bubble-scan-ripple); opacity: 1; }
-  70%  { box-shadow: 0 0 0 9px transparent; opacity: 0.75; }
-  100% { box-shadow: 0 0 0 0 transparent; opacity: 1; }
-}
-/* The catchlight circles the sphere. The counter-rotation at the end of the
-   transform chain keeps the highlight the right way up while its position
-   travels, so it reads as a reflection moving, not as a spinning blob. */
-@keyframes fcBubbleOrbit {
-  from { transform: translate(-50%, -50%) rotate(0deg)   translateX(34%) rotate(0deg); }
-  to   { transform: translate(-50%, -50%) rotate(360deg) translateX(34%) rotate(-360deg); }
+  0%   { transform: scale(0.62); opacity: 0; }
+  18%  { opacity: 0.85; }
+  70%  { opacity: 0.35; }
+  100% { transform: scale(1.34); opacity: 0; }
 }
 
-/* Reduced motion: the scanners stop dead and the composition stays. Nothing
-   here is decorative enough to justify motion for someone who asked for none —
-   the rings are still visible as rings, they simply do not turn. */
+/* --- the cluster uses the same pattern at a smaller scale ---------------- */
+.fc-bubble-cluster .fc-bubble > i,
+.fc-bubble-cluster .fc-bubble > i::before,
+.fc-bubble-cluster .fc-bubble > i::after { inset: 14%; }
+
+/* Reduced motion: the rings stop where they are and the composition stays. A
+   bubble with no rings still looks like a bubble, so nothing is lost. */
 @media (prefers-reduced-motion: reduce) {
-  .fc-bubbles-scene { transition: none; transform: none; }
   .fc-bubble > i,
   .fc-bubble > i::before,
-  .fc-bubble > i::after { animation: none; }
-  /* The catchlight orbits on the pseudo-element, so it needs cancelling
-     separately — `animation: none` on the sphere does not reach it. */
-  .fc-bubble::before { animation: none; transform: translate(-50%, -50%) rotate(0deg) translateX(34%) rotate(0deg); }
+  .fc-bubble > i::after { animation: none; opacity: 0.5; }
 }
 
 /* A tight bubble cluster, used once per page above the sign-in heading. It is
@@ -1988,21 +1928,16 @@ body.sidebar-open { overflow: hidden; }
   pointer-events: none;
 }
 .fc-bubble-cluster { perspective: 420px; perspective-origin: 50% 40%; }
-.fc-bubble-cluster .fc-bubble {
-  animation: fcClusterBob var(--bob, 9s) var(--ease) infinite alternate;
-  animation-delay: var(--bob-delay, 0s);
-}
+/* The cluster bubbles are stationary too. Their depth (`--z`) still does the
+   work; the scanning rings inside them are the only motion. */
 /* Real depth across five spheres: the big one sits nearest the camera, the
    small ones fall behind it. The bob is a few millimetres of travel. */
-.fc-bubble-cluster .c1 { left: 50%; top: 8%;  width: 5.4em; height: 5.4em; translate: -50% 0; --z: 60px;  --bob: 9s;  --bob-delay: -2s; }
-.fc-bubble-cluster .c2 { left: calc(50% - 4.6em); top: 2%;  width: 2.6em; height: 2.6em; --z: -70px; --bob: 11s; --bob-delay: -5s; opacity: 0.8; }
-.fc-bubble-cluster .c3 { left: calc(50% + 3.2em); top: 20%; width: 2.2em; height: 2.2em; --z: 10px;  --bob: 8s;  --bob-delay: -3.5s; }
-.fc-bubble-cluster .c4 { left: calc(50% - 3.0em); top: 44%; width: 3.4em; height: 3.4em; --z: -30px; --bob: 10s; --bob-delay: -1s; opacity: 0.85; }
-.fc-bubble-cluster .c5 { left: calc(50% + 2.0em); top: 52%; width: 1.7em; height: 1.7em; --z: 30px;  --bob: 7s;  --bob-delay: -6s; opacity: 0.75; }
-@keyframes fcClusterBob {
-  from { transform: translate3d(0, 0, var(--z)); }
-  to   { transform: translate3d(0.6%, -6%, calc(var(--z) + 14px)); }
-}
+.fc-bubble-cluster .c1 { left: 50%; top: 8%;  width: 5.4em; height: 5.4em; translate: -50% 0; --z: 60px; }
+.fc-bubble-cluster .c2 { left: calc(50% - 4.6em); top: 2%;  width: 2.6em; height: 2.6em; --z: -70px; opacity: 0.8; }
+.fc-bubble-cluster .c3 { left: calc(50% + 3.2em); top: 20%; width: 2.2em; height: 2.2em; --z: 10px; }
+.fc-bubble-cluster .c4 { left: calc(50% - 3.0em); top: 44%; width: 3.4em; height: 3.4em; --z: -30px; opacity: 0.85; }
+.fc-bubble-cluster .c5 { left: calc(50% + 2.0em); top: 52%; width: 1.7em; height: 1.7em; --z: 30px; opacity: 0.75; }
+
 
 /* The entry page sits on a tinted ground: the bubbles need something to be
    seen against, and a flat --bg made them read as grey smudges. Two soft

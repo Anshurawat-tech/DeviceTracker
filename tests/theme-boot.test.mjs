@@ -392,12 +392,10 @@ test('the bubble rules do not hard-code a colour', () => {
     `the bubble block hard-codes ${bad.length} colour(s): ${bad.map((b) => b[0]).join(', ')}`);
 });
 
-test('the scanner respects reduced motion', () => {
+test('the scan rings respect reduced motion', () => {
   const css = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
-  // The bubbles themselves no longer animate — the motion is the scanner inside
-  // them — so the guard has to name the scanner nodes, not the sphere.
-  const guard = css.match(/@media \(prefers-reduced-motion: reduce\) \{\n  \.fc-bubbles-scene[^}]*\}[\s\S]*?\n\}/);
-  assert.ok(guard, 'there is no reduced-motion guard around the bubble field');
-  assert.match(guard[0], /\.fc-bubble > i,/, 'the scanner is not cancelled under reduced motion');
-  assert.match(guard[0], /\.fc-bubble > i::before,/, 'the pulse is not cancelled under reduced motion');
+  // The bubbles never move, so the guard only has to stop the rings inside them.
+  const guard = css.match(/@media \(prefers-reduced-motion: reduce\) \{\n  \.fc-bubble > i,[\s\S]*?\n\}/);
+  assert.ok(guard, 'there is no reduced-motion guard around the scan rings');
+  assert.match(guard[0], /animation: none/, 'the rings still expand under reduced motion');
 });

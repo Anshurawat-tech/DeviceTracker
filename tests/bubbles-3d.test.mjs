@@ -1,7 +1,11 @@
 /**
  * The bubble field is a CSS 3D scene, and "3D" here means four separate things
  * that can each be removed without anything throwing: a perspective camera, real
- * per-bubble Z depths, a depth-of-field treatment, and a parallax driver.
+ * per-bubble Z depths, a depth-of-field treatment, and expanding scan rings.
+ *
+ * The bubbles themselves must not move. That is not a stylistic preference: an
+ * earlier revision drifted, then bobbed, then tilted with the pointer, and all
+ * three were rejected. The only motion allowed is inside the glass.
  *
  * A flat field of translucent circles looks fine in a screenshot, so none of
  * these failures would be caught by looking at it. They are asserted instead.
@@ -12,7 +16,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
-import { initBubbleField } from '../public/js/bubbles.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
@@ -68,32 +71,63 @@ test('distance is expressed as haze, not just size', () => {
   assert.ok(!/filter:\s*blur\(/.test(near), 'the nearest bubble is blurred, which inverts depth');
 });
 
-test('the field itself is still: no bubble travels the page', () => {
-  // The bubbles used to fall on long loops. That was rejected: drifting spheres
-  // read as decoration. The motion now lives *inside* the glass, so the sphere
-  // must carry nothing but its depth translate.
-  assert.ok(!/fcBubbleRise/.test(bubbleCss), 'the rise animation is back');
-  assert.ok(!/--drift:/.test(bubbleCss), 'a per-bubble drift is back');
+test('the bubbles are completely stable: nothing on them travels', () => {
+  // This is the third revision of this layer and the rule is now absolute:
+  // the spheres do not drift, bob, tilt or turn. Only rings inside them move.
+  // Each of these shipped at some point, so each gets its own assertion.
+  for (const dead of ['fcBubbleRise', 'fcClusterBob', 'fcBubbleOrbit', '--drift:']) {
+    assert.ok(!new RegExp(dead).test(bubbleCss), `${dead} is back, so bubbles move again`);
+  }
 
+  // The sphere carries depth and nothing else — no animation at all.
   const base = bubbleCss.match(/\n\.fc-bubble \{([^}]*)\}/)[1];
   assert.match(base, /transform:\s*translate3d\(0, 0, var\(--z, 0\)\)/,
     'the sphere does not sit still at its own depth');
   assert.ok(!/animation:/.test(base), 'the sphere itself is animated');
+
+  // The scene carrier must not transform either: a tilt moves every bubble at
+  // once, which reads exactly like the bubbles moving.
+  const scene = bubbleCss.match(/\.fc-bubbles-scene \{([^}]*)\}/)[1];
+  assert.ok(!/transform:/.test(scene), 'the scene still tilts or parallaxes');
+
+  // The catchlight is fixed paint on the glass, not a travelling highlight.
+  const spec = bubbleCss.match(/\.fc-bubble::before \{([^}]*)\}/)[1];
+  assert.ok(!/animation:/.test(spec), 'the catchlight still orbits');
 });
 
-test('every bubble carries a scanner, and it turns', () => {
-  // The scanner is the component: a ring turning inside the glass is what makes
-  // the field read as an instrument rather than a decoration.
+test('each bubble scans with expanding rings, not a rotation', () => {
+  // The pattern is the site's own: hero.js draws rings that expand and fade.
+  // A rotating sweep was tried and rejected — it read as a radar, not as this
+  // product.
   const scan = bubbleCss.match(/@keyframes fcBubbleScan\s*\{([\s\S]*?)\n\}/);
-  assert.ok(scan, 'the scanner keyframes are gone');
-  assert.match(scan[1], /rotate\(360deg\)/, 'the scanner does not complete a revolution');
+  assert.ok(scan, 'the scan keyframes are gone');
+  assert.match(scan[1], /transform:\s*scale\(0?\.\d+\)/, 'the ring does not start small');
+  assert.match(scan[1], /transform:\s*scale\([\d.]+\)/, 'the ring does not expand');
+  assert.ok(!/rotate\(/.test(scan[1]),
+    'the scan rotates — this was rejected, the pattern must expand outward');
+  assert.match(scan[1], /opacity:\s*0;/, 'the ring never fades out, so it reads as a hard circle');
 
-  const node = bubbleCss.match(/\.fc-bubble > i \{([^}]*)\}/);
-  assert.ok(node, 'the scanner node has no rule');
-  assert.match(node[1], /animation:\s*fcBubbleScan/, 'the scanner node is not turning');
+  // Three rings on one node, on staggered starts.
+  const node = bubbleCss.match(/\.fc-bubble > i,\n\.fc-bubble > i::before,\n\.fc-bubble > i::after \{([^}]*)\}/);
+  assert.ok(node, 'the ring rules are not shared across the node and its pseudos');
+  assert.match(node[1], /animation:\s*fcBubbleScan/, 'the rings are not animated');
 
-  // Every one of the eight bubbles needs its own tempo. Synced scanners read as
-  // one mechanical animation instead of eight separate instruments.
+  const before = bubbleCss.match(/\.fc-bubble > i::before \{ animation-delay:[^}]*\}/);
+  const after = bubbleCss.match(/\.fc-bubble > i::after\s*\{ animation-delay:[^}]*\}/);
+  assert.ok(before && after, 'the stagger delays are gone, so all three rings fire together');
+});
+
+test('the ring expansion is proportional, not a percent spread', () => {
+  // box-shadow spread does not accept percentages. A `0 0 0 14%` spread is an
+  // invalid declaration the browser drops silently, so the rings never moved
+  // and nothing threw. `scale` is the fix and this is the guard.
+  const scan = bubbleCss.match(/@keyframes fcBubbleScan\s*\{([\s\S]*?)\n\}/)[1];
+  assert.ok(!/box-shadow/.test(scan), 'the scan is back to animating box-shadow spread');
+  for (const m of scan.matchAll(/box-shadow:[^;]+;/g)) {
+    assert.ok(!/%/.test(m[0]), `a box-shadow uses a percentage: ${m[0]}`);
+  }
+
+  // Every bubble needs its own period, or the field pulses as one object.
   const periods = new Set();
   for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
     const rule = bubbleCss.match(new RegExp(`\\.fc-bubble\\.b${n}\\s*\\{([^}]*)\\}`))[1];
@@ -104,106 +138,25 @@ test('every bubble carries a scanner, and it turns', () => {
   assert.ok(periods.size >= 6, `only ${periods.size} distinct scan periods, so they sync up`);
 });
 
-test('the sweep is an arc, not a spinner or a pie chart', () => {
-  const after = bubbleCss.match(/\.fc-bubble > i::after \{([^}]*)\}/);
-  assert.ok(after, 'the sweep arc rule is gone');
-
-  // A conic gradient is the only way to draw a sweep without SVG.
-  assert.match(after[1], /conic-gradient\(/, 'the sweep is not drawn as a conic wedge');
-  // ...but a full conic gradient reads as a loading spinner, so it must be
-  // narrowed to a lit slice with transparent stops on both sides.
-  assert.match(after[1], /transparent 0deg/, 'the sweep has no transparent lead-in');
-  assert.match(after[1], /transparent 360deg/, 'the sweep has no transparent tail');
-
-  // Masked to the outer band: an unmasked wedge is a pie chart, because it runs
-  // to the centre of the sphere. This is the assertion that keeps it an arc.
-  assert.match(after[1], /mask-image:\s*radial-gradient\(circle, transparent \d+%/, 
-    'the sweep is not masked away from the centre, so it renders as a filled wedge');
-
-  // It must run at a different rate from the node that carries the hotspot, or
-  // the two travel together and read as one rigid object.
-  assert.match(after[1], /animation:\s*fcBubbleSweep calc\(var\(--scan, \d+s\) \* 0?\.\d+\)/,
-    'the sweep shares the parent scan period instead of running at its own rate');
-  assert.match(after[1], /reverse/, 'the sweep turns with its parent instead of against it');
-});
-
-test('the scanner pulses, so it reads as taking a reading', () => {
-  // A geometry-only scanner looks printed on. The pulse is the part that says
-  // it is measuring something.
-  const pulse = bubbleCss.match(/@keyframes fcBubblePulse\s*\{([\s\S]*?)\n\}/);
-  assert.ok(pulse, 'the pulse keyframes are gone');
-  assert.match(pulse[1], /box-shadow:\s*0 0 0 0/, 'the pulse does not start at the ring');
-  assert.match(pulse[1], /box-shadow:\s*0 0 0 \d+px transparent/, 'the pulse does not expand and fade');
-
-  const before = bubbleCss.match(/\.fc-bubble > i::before \{([^}]*)\}/);
-  assert.ok(before, 'the inner ring rule is gone');
-  assert.match(before[1], /animation:\s*fcBubblePulse/, 'the inner ring does not pulse');
-});
-
-test('the catchlight orbits, so the spheres are not painted on', () => {
-  // A highlight fixed to one corner of the circle is the clearest visual tell
-  // that the bubble is a flat billboard: real glass turns and its reflection
-  // moves with it.
-  const orbit = bubbleCss.match(/@keyframes fcBubbleOrbit\s*\{([\s\S]*?)\n\}/);
-  assert.ok(orbit, 'the catchlight does not orbit');
-  assert.match(orbit[1], /rotate\(360deg\)/, 'the orbit does not complete a revolution');
-
-  const before = bubbleCss.match(/\.fc-bubble::before \{([^}]*)\}/);
-  assert.ok(before, 'the primary catchlight rule is gone');
-  assert.match(before[1], /animation:\s*fcBubbleOrbit/, 'the catchlight is not animated');
-
-  // Each bubble needs its own period, or all the catchlights march in step and
-  // the field reads as one mechanical animation instead of many objects.
-  const periods = new Set();
-  for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
-    const rule = bubbleCss.match(new RegExp(`\\.fc-bubble\\.b${n}\\s*\\{([^}]*)\\}`))[1];
-    const orbitVar = rule.match(/--orbit:\s*([\d.]+s)/);
-    assert.ok(orbitVar, `.b${n} has no --orbit period`);
-    periods.add(orbitVar[1]);
-  }
-  assert.ok(periods.size >= 6, `only ${periods.size} distinct orbit periods, so they sync up`);
-});
-
 test('motion is progressive: the static composition survives reduced motion', () => {
   const reduceBlock = bubbleCss.match(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(reduceBlock, 'there is no reduced-motion block');
-  assert.match(reduceBlock[1], /\.fc-bubble > i,/, 'the scanner still turns under reduced motion');
+  assert.match(reduceBlock[1], /\.fc-bubble > i,/, 'the rings still expand under reduced motion');
   // `animation: none` on the sphere does not reach its pseudo-elements, so the
   // orbiting catchlight needs cancelling by name.
-  assert.match(reduceBlock[1], /\.fc-bubble > i::after \{ animation: none; \}/,
-    'the sweep still turns under reduced motion');
-  assert.match(reduceBlock[1], /\.fc-bubble::before\s*\{[^}]*animation:\s*none/,
-    'the catchlight still orbits under reduced motion');
-  assert.match(reduceBlock[1], /\.fc-bubbles-scene[^}]*transform:\s*none/,
-    'the scene still tilts under reduced motion');
+  // All three rings share one selector list, so cancelling them is one rule.
+  assert.match(reduceBlock[1], /\.fc-bubble > i::after \{[^}]*animation: none/,
+    'a ring still expands under reduced motion');
 });
 
-test('the parallax driver writes the three custom properties the CSS reads', () => {
-  // If the names drift apart, the CSS falls back to its inert defaults and the
-  // field simply never moves — no error, no visible break.
-  for (const v of ['--tilt-x', '--tilt-y', '--scroll']) {
-    assert.ok(bubbleCss.includes(`var(${v},`), `the CSS does not read ${v}`);
-  }
-
-  const d = dom();
-  const field = d.window.document.querySelector('[data-bubbles]');
-  const api = initBubbleField(field, d.window);
-  assert.equal(api.animated, true);
-
-  api.setTilt(10, -6);
-  const scene = field.querySelector('.fc-bubbles-scene');
-  assert.equal(scene.style.getPropertyValue('--tilt-x'), '10.00');
-  assert.equal(scene.style.getPropertyValue('--tilt-y'), '-6.00');
-  api.destroy();
-});
-
-test('reduced motion turns the parallax driver off entirely', () => {
-  const d = dom(true);
-  const field = d.window.document.querySelector('[data-bubbles]');
-  const api = initBubbleField(field, d.window);
-  assert.equal(api.animated, false, 'the driver still runs under reduced motion');
-  assert.equal(field.querySelector('.fc-bubbles-scene').style.getPropertyValue('--tilt-x'), '',
-    'a custom property was written despite reduced motion');
+test('no script drives the bubble layer any more', () => {
+  // Adding a JS driver to a layer that is supposed to sit still is the easiest
+  // way to reintroduce movement without touching a single CSS rule.
+  assert.ok(!/bubbles\.js/.test(html), 'index.html still loads a bubble script');
+  const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+  assert.ok(!/'\/js\/bubbles\.js'/.test(sw), 'bubbles.js is still in the SW shell');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'public/js/bubbles.js')),
+    'bubbles.js still exists');
 });
 
 test('both bubble fields on the page are wired to a scene', () => {
@@ -217,10 +170,3 @@ test('both bubble fields on the page are wired to a scene', () => {
   }
 });
 
-test('bubbles.js loads as a module, not inline (CSP forbids inline script)', () => {
-  assert.match(html, /<script type="module" src="\/js\/bubbles\.js">/);
-  // And it must be in the service worker's shell, or an offline load loses the
-  // parallax while every other asset survives.
-  const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-  assert.match(sw, /'\/js\/bubbles\.js'/, 'bubbles.js is missing from the SW shell');
-});
