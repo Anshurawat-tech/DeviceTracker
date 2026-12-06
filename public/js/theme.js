@@ -34,7 +34,7 @@ export const THEME_META = {
   bloom: {
     label: 'Bloom',
     hint: 'Pink, magenta and white. Warm, and bright without shouting.',
-    swatch: ['#fff7fa', '#f2dbe6', '#e91e63'],
+    swatch: ['#fff7fa', '#f2dbe6', '#d81b6c'],
   },
 };
 

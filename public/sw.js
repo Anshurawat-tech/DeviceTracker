@@ -31,6 +31,7 @@ const SHELL_ASSETS = [
   '/js/realtime.js',
   '/js/store.js',
   '/js/theme.js',
+  '/js/theme-boot.js',
   '/js/ui.js',
   '/js/views.js',
   '/vendor/leaflet/leaflet.js',

@@ -418,11 +418,11 @@
    other two so every component keeps its hover/active relationship.
 
    Contrast was the whole constraint. The pink that reads as "hot pink" on white
-   (#ff3d8b) is only 3.1:1, so it is used for *fills under white text only*, never
-   for text on paper. Text gets --accent-bright = #b8135c (5.9:1 on white), and
-   the gradient's light end stops at #d81b6c so white labels on the primary
-   button clear AA. Same rule the other themes follow: hues lift, contrast does
-   not move.
+   (#ff3d8b) is only 3.34:1, so it is used for *fills under white text only*,
+   never for text on paper. Text gets --accent-bright = #b8135c (6.39:1 on
+   white), and the gradient's light end stops at #d81b6c so white labels on the
+   primary button clear AA. Same rule the other themes follow: hues lift,
+   contrast does not move.
    ========================================================================== */
 [data-theme='bloom'] {
   color-scheme: light;
@@ -440,7 +440,7 @@
   --border-soft: #f8eaf1;
   --border-strong: #e3bfd0;
 
-  /* Ink: near-black with a plum cast. Body copy is #5a3a4a at 8.1:1 on white. */
+  /* Ink: near-black with a plum cast. Body copy is #5a3a4a at 9.8:1 on white. */
   --text: #241018;
   --text-2: #5a3a4a;
   --text-3: #7d5a6b;

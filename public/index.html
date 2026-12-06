@@ -7,27 +7,18 @@
   <meta name="description" content="FamilyCircle keeps trusted family members connected in private family servers with live location, approvals and end-to-end account security." />
   <meta name="theme-color" content="#0a0a0b" />
   <meta name="color-scheme" content="dark light" />
-  <!-- Theme before first paint. This duplicates js/theme.js on purpose: it has to
-       run before the module graph and the stylesheets resolve, or a soft-theme
-       user sees a flash of dark on every load. Keep the key in sync with
+  <!-- Theme before first paint. This duplicates js/theme.js on purpose: it has
+       to run before the module graph and the stylesheets resolve, or a light-theme
+       user sees a flash of dark on every load.
+
+       It is a separate file rather than an inline script because the production
+       CSP is script-src 'self' — the inline version never ran, so every light
+       theme flashed dark on every cold load. A plain <script src> in the head
+       blocks the parser until it has executed, which is exactly the ordering
+       this needs, and it needs no 'unsafe-inline' or a hash that silently breaks
+       the next time the markup is reformatted. Keep the key in sync with
        THEME_KEY in js/theme.js. -->
-  <script>
-    (function () {
-      try {
-        // Must list every non-default theme, and its chrome colour, or that
-        // theme flashes the default on every cold load. Midnight is the base
-        // token block in :root, so it deliberately needs no attribute.
-        var chrome = { soft: '#f7f7ff', bloom: '#fff7fa' };
-        var t = localStorage.getItem('fc_theme');
-        if (t && chrome[t]) {
-          document.documentElement.setAttribute('data-theme', t);
-          document.documentElement.dataset.themeName = t;
-          var m = document.querySelector('meta[name="theme-color"]');
-          if (m) m.setAttribute('content', chrome[t]);
-        }
-      } catch (e) { /* storage blocked: stay on the default */ }
-    })();
-  </script>
+  <script src="/js/theme-boot.js"></script>
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <!-- black-translucent draws light status icons; on the Soft theme that is
        white-on-white. theme.js rewrites this when the theme changes. -->
