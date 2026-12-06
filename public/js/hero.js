@@ -123,7 +123,11 @@ function initHeroSelection(root) {
   const caption = card.querySelector('[data-hero-caption]');
   const chips = [...card.querySelectorAll('[data-hero-member]')];
   const pins = [...card.querySelectorAll('[data-hero-jump]')];
-  if (!chips.length && !pins.length) return null;
+  /* Radar blips in the card's empty middle are a third way in to the same
+     selection. They are their own attribute (not data-hero-jump) because
+     "jump" means "marker on the phone screen". */
+  const blips = [...card.querySelectorAll('[data-hero-blip]')];
+  if (!chips.length && !pins.length && !blips.length) return null;
 
   let active = readout?.dataset.heroReadout || 'priya';
 
@@ -138,6 +142,11 @@ function initHeroSelection(root) {
     });
     pins.forEach((pin) => {
       pin.classList.toggle('is-active', pin.dataset.heroJump === active);
+    });
+    blips.forEach((blip) => {
+      const on = blip.dataset.heroBlip === active;
+      blip.classList.toggle('is-active', on);
+      blip.setAttribute('aria-pressed', String(on));
     });
     if (readout) {
       readout.dataset.heroReadout = active;
@@ -198,6 +207,12 @@ function initHeroSelection(root) {
     active = id;
     paint();
   };
+  const onBlipEnter = (event) => preview(event.currentTarget.dataset.heroBlip);
+  const onBlipClick = (event) => {
+    committed = event.currentTarget.dataset.heroBlip;
+    active = committed;
+    paint();
+  };
 
   chips.forEach((chip) => {
     chip.addEventListener('pointerenter', onChipEnter);
@@ -207,12 +222,20 @@ function initHeroSelection(root) {
     chip.addEventListener('click', onChipClick);
   });
   pins.forEach((pin) => pin.addEventListener('click', onPinClick));
+  blips.forEach((blip) => {
+    blip.addEventListener('pointerenter', onBlipEnter);
+    blip.addEventListener('focus', onBlipEnter);
+    blip.addEventListener('pointerleave', restore);
+    blip.addEventListener('blur', restore);
+    blip.addEventListener('click', onBlipClick);
+  });
 
   paint();
 
   return {
     paint,
     select,
+    blips,
     get active() { return active; },
     destroy() {
       chips.forEach((chip) => {
@@ -223,6 +246,13 @@ function initHeroSelection(root) {
         chip.removeEventListener('click', onChipClick);
       });
       pins.forEach((pin) => pin.removeEventListener('click', onPinClick));
+      blips.forEach((blip) => {
+        blip.removeEventListener('pointerenter', onBlipEnter);
+        blip.removeEventListener('focus', onBlipEnter);
+        blip.removeEventListener('pointerleave', restore);
+        blip.removeEventListener('blur', restore);
+        blip.removeEventListener('click', onBlipClick);
+      });
     },
   };
 }

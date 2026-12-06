@@ -193,34 +193,40 @@ test('every script and stylesheet index.html references exists on disk', () => {
     'theme-boot.js must be precached, or an offline load flashes the default theme');
 });
 
-test('the hero phone has a real map in it, from an asset that exists', () => {
-  // The hero is the screen that has to earn trust, and a decorative grid with
-  // three dots on it is the kind of thing that quietly survives a redesign.
-  // This pins that there is an actual coastline behind the pins, that it is
-  // decorative to assistive tech (the chips carry the real labels), and that
-  // the file it points at is really there.
+test('the hero globe is inlined, because an <img> cannot see theme tokens', () => {
+  // An <img src="...svg"> renders in a separate document: this page's custom
+  // properties do not exist there, so `var(--globe-land)` and
+  // `var(--globe-sea)` fall back to their literal defaults and the globe paints
+  // black land on pink sea in every theme. That shipped once and read as a
+  // design decision. The globe must therefore be inline SVG.
   const markup = html.replace(/<!--[\s\S]*?-->/g, '');
+
+  assert.ok(
+    !/<img[^>]*home-phone-globe/.test(markup),
+    'the globe is an <img> again; its theme tokens will not resolve',
+  );
 
   const phone = markup.match(/<div class="home-phone-screen">([\s\S]*?)<\/div>\s*<\/div>/);
   assert.ok(phone, 'the hero phone screen block is gone');
+  const body = phone[1];
 
-  const globe = phone[1].match(/<img[^>]*class="home-phone-globe"[^>]*>/);
-  assert.ok(globe, 'the phone has no globe image — it is back to a bare grid');
+  const svg = body.match(/<svg class="home-phone-globe"[\s\S]*?<\/svg>/);
+  assert.ok(svg, 'the phone has no inline globe');
+  assert.match(svg[0], /class="globe-land"/, 'the inlined globe lost its land path');
+  assert.match(svg[0], /var\(--globe-sea/, 'the ocean colour is not a theme token');
+  assert.match(svg[0], /aria-hidden="true"/, 'the globe is decorative and must be hidden from AT');
 
-  const src = globe[0].match(/src="([^"]+)"/)?.[1];
-  assert.equal(src, '/world-globe.svg');
-  assert.ok(fs.existsSync(path.join(ROOT, 'public', src)), `${src} is missing from public/`);
+  // Portrait, not square: a square globe scaled into a 9:18.5 phone leaves a
+  // dead band of ocean at the bottom.
+  const vb = svg[0].match(/viewBox="0 0 (\d+) (\d+)"/);
+  assert.ok(vb, 'the globe has no viewBox');
+  const [, w, h] = vb.map(Number);
+  assert.ok(h > w * 1.2, `globe viewBox is ${w}x${h}; it should be portrait`);
 
-  assert.match(globe[0], /alt=""/, 'the globe is decorative; it must have an empty alt');
-  assert.match(globe[0], /aria-hidden="true"/);
-
-  // The pins are the interactive part and must stay above it.
-  assert.ok(/home-phone-pin/.test(phone[1]), 'the pins are gone');
-
-  const asset = fs.readFileSync(path.join(ROOT, 'public', src), 'utf8');
-  assert.match(asset, /<path class="globe-land" d="M/, 'the globe asset has no land path');
-  assert.ok(asset.length < 40_000, `globe asset is ${asset.length} bytes; keep it under 40 KB`);
-  assert.match(asset, /var\(--globe-sea/, 'the ocean colour must come from the theme, not be baked in');
+  // Inlining means the pins must still be above it and the file must not be
+  // duplicated as a separate asset reference.
+  assert.ok(/home-phone-pin/.test(body), 'the pins are gone');
+  assert.ok(!/src="\/world-globe\.svg"/.test(markup), 'a stale <img> reference remains');
 });
 
 test('every theme defines the globe ocean colour', () => {
@@ -278,4 +284,40 @@ test('the roads stay visible in every theme', () => {
     assert.ok(road, `${name} has no --globe-road`);
     assert.ok(!/--surface\b/.test(road), `${name} points --globe-road at --surface`);
   }
+});
+
+test('the globe carries country borders, not just one flat landmass', () => {
+  // The first version inlined only a land silhouette, and at 200 CSS px it
+  // read as a magenta blob — the user's complaint. Borders are what make it a
+  // map, so they are asserted rather than left to the generator's goodwill.
+  const markup = html.replace(/<!--[\s\S]*?-->/g, '');
+  assert.match(markup, /class="globe-border"/, 'the country borders are gone');
+  assert.match(markup, /class="globe-land"/, 'the land layer is gone');
+
+  const borders = markup.match(/class="globe-border"[^>]*\sd="([^"]+)"/);
+  assert.ok(borders, 'the border path has no geometry');
+  const subpaths = (borders[1].match(/M/g) || []).length;
+  assert.ok(subpaths >= 50,
+    `only ${subpaths} border paths — that is a handful of outlines, not a political map`);
+  assert.ok(borders[1].length > 4000, 'the border geometry is too coarse to read as countries');
+});
+
+test('the globe viewBox matches the phone screen, so slice crops nothing', () => {
+  // .home-phone is width 27% / aspect 9:18.5 with 7px padding, so its screen is
+  // about 1:2.13. The globe is drawn portrait and painted with
+  // preserveAspectRatio="slice": if the asset's aspect disagrees with the
+  // screen's, slice silently crops the sides and whatever was composed in the
+  // margins falls off. Matching the aspect is what keeps the framing that was
+  // designed. This caught a 1:1.33 asset losing 37% of its width.
+  const m = html.match(/<svg class="home-phone-globe" viewBox="0 0 (\d+) (\d+)"/);
+  assert.ok(m, 'the globe viewBox is missing or has been renamed');
+  const [, w, h] = m.map(Number);
+  const screenAspect = (18.5 - 14 / 210) / (9 - 14 / 210); // phone minus padding
+  const assetAspect = h / w;
+  assert.ok(Math.abs(assetAspect - 2.13) < 0.25,
+    `globe aspect ${assetAspect.toFixed(2)} does not match the phone screen (~2.13); slice will crop it`);
+  assert.ok(assetAspect < screenAspect + 0.35,
+    `globe aspect ${assetAspect.toFixed(2)} is far taller than the screen's ${screenAspect.toFixed(2)}`);
+  assert.ok(!/role="img"/.test(html.match(/<svg class="home-phone-globe"[\s\S]*?>/)[0]),
+    'the inlined globe must stay aria-hidden, not a second image role');
 });

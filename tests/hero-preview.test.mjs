@@ -338,3 +338,62 @@ test('reduced motion keeps the picking, drops the motion', () => {
   assert.equal(card.dataset.heroFocus, 'dev',
     'reduced-motion users lost the member picking');
 });
+
+/* The card's middle used to be empty. The radar blips are what fills it, and
+   they are a second selector — not decoration. These fail if the blips go back
+   to being spans, or if the middle is emptied out again. */
+
+test('the card has selectable radar blips in its empty middle', () => {
+  const d = new JSDOM(html).window.document;
+  const blips = [...d.querySelectorAll('[data-hero-blip]')];
+  assert.equal(blips.length, 3, `expected 3 blips, found ${blips.length}`);
+  for (const blip of blips) {
+    assert.equal(blip.tagName, 'BUTTON', `${blip.className} is not a button`);
+    assert.ok(blip.getAttribute('aria-label'), 'a blip has no accessible name');
+  }
+  // The radar layer must not be aria-hidden: it holds the buttons.
+  assert.equal(d.querySelector('.home-layer-radar').getAttribute('aria-hidden'), null,
+    'the radar is aria-hidden, so its blips are unreachable');
+  // Each blip needs a visible tag to answer "who is that".
+  for (const tag of d.querySelectorAll('.home-blip-tag')) {
+    assert.ok(tag.textContent.trim(), 'a blip tag is empty');
+  }
+});
+
+test('clicking a radar blip selects that member everywhere', () => {
+  const h = harness();
+  const card = h.doc.getElementById('hero-3d-card');
+  card.querySelector('[data-hero-blip="dev"]')
+    .dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'dev');
+  assert.equal(card.querySelector('[data-hero-readout] b').textContent, 'Dev');
+  assert.equal(card.querySelector('[data-hero-acc]').textContent, '±12 m');
+  assert.ok(card.querySelector('.home-phone-pin.p3').classList.contains('is-active'),
+    'the phone pin did not follow the blip');
+  assert.ok(card.querySelector('[data-hero-member="dev"]').classList.contains('is-active'),
+    'the chip did not follow the blip');
+  assert.equal(card.querySelector('[data-hero-blip="dev"]').getAttribute('aria-pressed'), 'true');
+});
+
+test('hovering a blip previews, leaving restores, clicking commits', () => {
+  const h = harness();
+  const card = h.doc.getElementById('hero-3d-card');
+  const blip = card.querySelector('[data-hero-blip="aarav"]');
+  blip.dispatchEvent(new h.window.MouseEvent('pointerenter', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'aarav');
+  blip.dispatchEvent(new h.window.MouseEvent('pointerleave', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'priya', 'hover leaked into the committed state');
+  blip.dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
+  blip.dispatchEvent(new h.window.MouseEvent('pointerleave', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'aarav', 'the committed blip was lost on leave');
+});
+
+test('the radar and route layers are present and decorative only', () => {
+  const d = new JSDOM(html).window.document;
+  for (const sel of ['.home-layer-radar', '.home-radar-sweep', '.home-radar-ring-1',
+    '.home-radar-ring-3', '.home-layer-route', '.home-route-line']) {
+    assert.ok(d.querySelector(sel), `${sel} is missing`);
+  }
+  assert.equal(d.querySelector('.home-radar-sweep').getAttribute('aria-hidden'), 'true');
+  assert.equal(d.querySelector('.home-layer-route').getAttribute('aria-hidden'), 'true');
+});

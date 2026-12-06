@@ -223,7 +223,126 @@
   mask-image: radial-gradient(circle at 50% 46%, #000 22%, transparent 78%);
 }
 
-/* HUD chips float above the card. Different Z values = different parallax.
+/* Radar in the empty middle-left. This is the second selector: three blips,
+   each one a member, sitting at the sort of distance a "who is nearby" view
+   implies. The rings and sweep are decoration; the blips are buttons. */
+.home-layer-radar {
+  z-index: 2;
+  /* own stacking context so the sweep's rotation cannot escape the card */
+  isolation: isolate;
+}
+.home-radar-ring {
+  position: absolute; left: 27%; top: 48%;
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: 1px solid rgba(var(--accent-rgb), 0.20);
+  height: 36%; aspect-ratio: 1;
+}
+.home-radar-ring-1 { height: 36%; }
+.home-radar-ring-2 { height: 58%; border-color: rgba(var(--accent-rgb), 0.13); }
+.home-radar-ring-3 { height: 80%; border-color: rgba(var(--accent-rgb), 0.08); }
+.home-radar-sweep {
+  position: absolute; left: 27%; top: 48%;
+  translate: -50% -50%;
+  height: 58%; aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg,
+    rgba(var(--accent-bright-rgb), 0.11),
+    rgba(var(--accent-bright-rgb), 0.03) 40deg,
+    transparent 80deg);
+  -webkit-mask-image: radial-gradient(circle, #000 8%, #000 96%, transparent 100%);
+  mask-image: radial-gradient(circle, #000 8%, #000 96%, transparent 100%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-radar-sweep { animation: homeSweep 7s linear infinite; }
+}
+@keyframes homeSweep { to { rotate: 360deg; } }
+
+/* The blips themselves. Position + size only; hover/focus/active styling is
+   shared with the chips so the two selectors feel like one control. */
+.home-blip {
+  position: absolute;
+  display: grid; place-items: center;
+  width: 26px; height: 26px;
+  padding: 0; margin: 0;
+  border: 0; background: none;
+  cursor: pointer;
+  z-index: 3;
+}
+.home-blip.b1 { left: 15%; top: 30%; }
+.home-blip.b2 { left: 33%; top: 52%; }
+.home-blip.b3 { left: 22%; top: 64%; }
+.home-blip-dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: rgba(var(--accent-rgb), 0.55);
+  box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.12);
+  transition: background var(--dur) var(--ease), box-shadow var(--dur) var(--ease),
+              scale var(--dur) var(--ease);
+}
+.home-blip.is-active .home-blip-dot,
+.home-blip:hover .home-blip-dot { background: var(--accent-bright); scale: 1.25; box-shadow: 0 0 0 6px rgba(var(--accent-rgb), 0.20); }
+.home-blip:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; border-radius: 50%; }
+
+/* A pulse per blip. Its own element so the dot can still transition scale. */
+.home-blip::before {
+  content: ''; position: absolute; inset: -3px;
+  border-radius: 50%;
+  border: 1px solid rgba(var(--accent-bright-rgb), 0.40);
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-blip::before { animation: homeBlip 3.6s var(--ease) infinite; }
+  .home-blip.b2::before { animation-delay: 1.2s; }
+  .home-blip.b3::before { animation-delay: 2.4s; }
+}
+@keyframes homeBlip {
+  0% { transform: scale(0.7); opacity: 0.9; }
+  70%, 100% { transform: scale(2.6); opacity: 0; }
+}
+
+/* The name tag. Hidden until the blip is hovered or selected — that is what
+   makes the empty middle worth pointing at: it answers with who and where. */
+.home-blip-tag {
+  position: absolute;
+  left: 50%; bottom: calc(100% + 6px);
+  translate: -50% 4px;
+  display: grid; gap: 1px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  background: var(--scrim-3);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 22px -14px rgba(var(--shadow-rgb), 0.9);
+  backdrop-filter: blur(6px);
+  white-space: nowrap;
+  font-size: 11px; font-weight: 700; color: var(--ink);
+  opacity: 0; pointer-events: none;
+  transition: opacity var(--dur) var(--ease), translate var(--dur) var(--ease);
+}
+.home-blip-tag i { font-style: normal; font-weight: 500; font-size: 10px; color: var(--text-3); }
+.home-blip:hover .home-blip-tag,
+.home-blip:focus-visible .home-blip-tag,
+.home-blip.is-active .home-blip-tag { opacity: 1; translate: -50% 0; }
+
+/* Route: threads the three blips to the phone, so the eye has a path across the
+   empty diagonal. viewBox is 0 0 100 100 with preserveAspectRatio=none, i.e. a
+   percentage coordinate system that stays attached as the card resizes. */
+.home-layer-route { z-index: 1; overflow: visible; }
+.home-route-line {
+  fill: none;
+  stroke: rgba(var(--accent-rgb), 0.28);
+  stroke-width: 1.4px;
+  stroke-linecap: round;
+  stroke-dasharray: 1.6 2.4;
+  vector-effect: non-scaling-stroke;
+}
+.home-route-line-2 { stroke: rgba(var(--accent-rgb), 0.15); stroke-dasharray: 1 3.2; }
+@media (prefers-reduced-motion: no-preference) {
+  .home-route-line { animation: homeRoute 22s linear infinite; }
+  .home-route-line-2 { animation: homeRoute 22s linear infinite reverse; }
+}
+@keyframes homeRoute { to { stroke-dashoffset: -40; } }
+
+/* HUD chips float above the card./* HUD chips float above the card. Different Z values = different parallax.
    They are buttons: hovering one previews its member on the mini map, and
    clicking pins that choice. So they need real hover / focus / active states
    rather than the flat decoration look they had before. */
@@ -296,29 +415,59 @@
   background: linear-gradient(170deg, var(--surface-2) 0%, var(--bg-2) 100%);
   border: 1px solid var(--tint-hover);
 }
-/* The globe sits under the rule lines. Width is 145% of the screen so the
-   sphere is wider than the phone: at 9:18.5 a globe that fits the width only
-   fills a third of the height and looks like a sticker, while one that fills
-   the height crops to a wall of land with no ocean. 145% leaves Europe, Africa,
-   Asia and Australia all legible with the Indian Ocean in the lower half, which
-   is also where the pins sit. */
+/* The globe now covers the screen instead of sitting in the middle of it.
+   It is portrait (1000x1350) and `preserveAspectRatio="slice"`, so it crops to
+   fill whatever box this gives it: no dead band of ocean, no letterboxing. */
 .home-phone-globe {
   position: absolute;
-  left: 50%; top: 46%;
-  width: 145%; max-width: none;
-  transform: translate(-50%, -50%);
-  color: var(--accent);
+  inset: 0; z-index: 0;
+  width: 100%; height: 100%;
+  display: block;
+  /* The screen clips its own corners; without this the globe paints over the
+     rounded edge and out onto the phone bezel. */
+  border-radius: inherit;
+  overflow: hidden;
   pointer-events: none;
   user-select: none;
-  /* A globe at this scale has no business being the brightest thing on the
-     card; the pins are the subject. */
-  opacity: 0.92;
-  -webkit-user-drag: none;
 }
 /* Streets: a couple of wide roads and three blocks, at the same angle as the
    grid so they read as the main roads through it rather than stickers. Wider
    than the grid line, lighter than the pin — a map has four or five levels of
    importance and this is the third. */
+/* The inlined globe's land. The fill comes from the inline SVG's own
+   var(--globe-land) so the asset keeps working if it is ever regenerated; this
+   rule exists so the land is addressable and so a theme that wants a quieter
+   landmass can override it here without touching the generated file. */
+/* The fill comes from the asset's own var(--globe-land); this rule exists so
+   the land is overridable per theme without regenerating the file. */
+.globe-land { fill: var(--globe-land); }
+
+/* Parks and water inside the landmass. Two soft patches are enough to stop the
+   continent reading as a flat cut-out; more would look like noise at this size. */
+/* Country borders, drawn by build-globe.mjs from Natural Earth. They are what
+   turn a magenta landmass into a map at 200 CSS px. The stroke is the sea
+   colour so it reads as a gap between countries rather than an outline. */
+.globe-border { stroke: var(--globe-sea); }
+
+/* Lakes and open ground. Kept as flat washes rather than green: the land is
+   accent-coloured, and green over magenta muddies to grey at this size. */
+.home-phone-parks { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.home-phone-park {
+  position: absolute;
+  border-radius: 40% 60% 45% 55%;
+  background: var(--tint-hover-strong);
+  border: 0.5px solid var(--tint-hover-strong);
+}
+.home-phone-park.k1 { left: 44%; top: 22%; width: 13%; height: 7%; }
+.home-phone-park.k2 { left: 58%; top: 40%; width: 9%; height: 5%; }
+.home-phone-lake {
+  position: absolute;
+  border-radius: 50% 60% 55% 45%;
+  background: var(--globe-sea);
+  border: 0.5px solid rgba(var(--accent-rgb), 0.22);
+}
+.home-phone-lake { left: 33%; top: 34%; width: 12%; height: 6%; }
+
 .home-phone-streets { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 /* Roads are hairlines here, not ribbons. The phone is ~200 CSS px wide, so a
    7px road is 3.5% of the width and reads as a painted stripe across a
