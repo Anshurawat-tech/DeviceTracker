@@ -87,6 +87,18 @@
   /* Ocean inside the hero globe. Land is currentColor (the accent) and the
      graticule is a tint of it, so this is the only per-theme globe colour. */
   --globe-sea: #1b1418;
+  /* Crystal bubbles. The highlight is not pure white in any theme: on a dark
+     ground a true-white specular reads as a hole punched in the glass. These
+     are the four stops of the sphere plus its two catchlights, so the layer
+     follows the theme instead of being locked to one palette. */
+  --bubble-core: rgba(255, 255, 255, 0.55);
+  --bubble-mid: rgba(255, 255, 255, 0.16);
+  --bubble-fill: rgba(var(--accent-bright-rgb), 0.14);
+  --bubble-edge: rgba(var(--accent-rgb), 0.26);
+  --bubble-spec: rgba(255, 255, 255, 0.85);
+  --bubble-spec-2: rgba(255, 255, 255, 0.45);
+  --bubble-rim: rgba(255, 255, 255, 0.20);
+  --bubble-ring: rgba(var(--accent-bright-rgb), 0.40);
   --globe-land: #b0425e;
   /* Maps put roads light-on-dark; --surface at #151517 would be invisible
      over the globe. */
@@ -346,6 +358,14 @@
   --bevel: rgba(255, 255, 255, 0.9);
   --marker-ring: #ffffff;
   --globe-sea: #eef0ff;
+  --bubble-core: rgba(255, 255, 255, 0.96);
+  --bubble-mid: rgba(255, 255, 255, 0.62);
+  --bubble-fill: rgba(var(--accent-bright-rgb), 0.18);
+  --bubble-edge: rgba(var(--accent-rgb), 0.26);
+  --bubble-spec: rgba(255, 255, 255, 0.98);
+  --bubble-spec-2: rgba(255, 255, 255, 0.6);
+  --bubble-rim: rgba(255, 255, 255, 0.55);
+  --bubble-ring: rgba(var(--accent-bright-rgb), 0.34);
   --globe-land: #7b6bff;
   --globe-road: rgba(255, 255, 255, 0.92);
 
@@ -523,6 +543,14 @@
   --bevel: rgba(255, 255, 255, 0.9);
   --marker-ring: #ffffff;
   --globe-sea: #fbe7f0;
+  --bubble-core: rgba(255, 255, 255, 0.96);
+  --bubble-mid: rgba(255, 255, 255, 0.60);
+  --bubble-fill: rgba(var(--accent-bright-rgb), 0.20);
+  --bubble-edge: rgba(var(--accent-rgb), 0.24);
+  --bubble-spec: rgba(255, 255, 255, 0.98);
+  --bubble-spec-2: rgba(255, 255, 255, 0.58);
+  --bubble-rim: rgba(255, 255, 255, 0.52);
+  --bubble-ring: rgba(var(--accent-bright-rgb), 0.36);
   --globe-land: #e0417f;
   --globe-road: rgba(255, 255, 255, 0.92);
 
@@ -1693,3 +1721,159 @@ body.sidebar-open { overflow: hidden; }
   .pending-row .row-actions .btn,
   .pending-row .pending-actions .btn { flex: 1; }
 }
+
+/* ------------------------------ crystal bubbles */
+/* A soft layer of translucent spheres, used behind the entry page and the
+   signed-out app. Three things make it read as glass rather than as circles:
+
+     1. the body is a radial gradient whose light spot sits up and left of
+        centre, not a flat fill, so the sphere looks lit from one side;
+     2. a hairline rim that is brighter on the top-left than the bottom-right,
+        which is the Fresnel edge you see on a real bubble;
+     3. a small specular highlight offset from the gradient's light spot — the
+        reflection is what the eye actually reads as "shiny".
+
+   Everything is sized in `em` and positioned in `%`, so the layer scales with
+   the container instead of needing a clone per breakpoint. Decorative only:
+   `aria-hidden`, `pointer-events: none`, and it never sits above content. */
+.fc-bubbles {
+  position: absolute; inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  /* The layer must not create a scroll container of its own. */
+  contain: paint;
+}
+
+.fc-bubble {
+  position: absolute;
+  border-radius: 50%;
+  /* Lit from the top-left: a bright core, an accent-tinted middle, and a rim
+     that deepens toward the bottom-right. */
+  background: radial-gradient(circle at 32% 28%,
+    var(--bubble-core) 0%,
+    var(--bubble-mid) 18%,
+    var(--bubble-fill) 46%,
+    var(--bubble-edge) 100%);
+  box-shadow:
+    inset 0 1px 1px var(--bubble-rim),
+    inset 0 -10px 18px -12px var(--bubble-edge),
+    0 18px 34px -20px rgba(var(--shadow-rgb), 0.85);
+  outline: 1px solid var(--bubble-rim);
+  outline-offset: -1px;
+  backdrop-filter: blur(1.5px) saturate(1.25);
+  -webkit-backdrop-filter: blur(1.5px) saturate(1.25);
+  opacity: 0.9;
+  will-change: transform;
+}
+
+/* The specular highlight. A separate element rather than a ::after so a bubble
+   can also carry a ring without fighting over one pseudo-element. */
+.fc-bubble::before {
+  content: '';
+  position: absolute;
+  left: 20%; top: 15%;
+  width: 26%; height: 20%;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--bubble-spec), transparent 70%);
+}
+
+/* A second, smaller catchlight at the bottom-right. Two highlights is what
+   separates glass from a glossy plastic ball. */
+.fc-bubble::after {
+  content: '';
+  position: absolute;
+  right: 16%; bottom: 18%;
+  width: 14%; height: 11%;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--bubble-spec-2), transparent 72%);
+}
+
+/* Size + position are set per bubble. Percentages place it, `em` sizes it, so
+   the composition survives any container width. */
+.fc-bubble.b1 { left: 12%; top: 16%; width: 5.5em; height: 5.5em; }
+.fc-bubble.b2 { left: 24%; top: 9%;  width: 3.2em; height: 3.2em; opacity: 0.75; }
+.fc-bubble.b3 { left: 33%; top: 19%; width: 2.2em; height: 2.2em; opacity: 0.7; }
+.fc-bubble.b4 { right: 14%; top: 24%; width: 4.4em; height: 4.4em; opacity: 0.8; }
+.fc-bubble.b5 { right: 26%; top: 62%; width: 7em;  height: 7em; opacity: 0.45; }
+.fc-bubble.b6 { left: 8%;  bottom: 18%; width: 3.6em; height: 3.6em; opacity: 0.6; }
+.fc-bubble.b7 { left: 46%; bottom: 8%;  width: 2.4em; height: 2.4em; opacity: 0.5; }
+.fc-bubble.b8 { right: 8%; bottom: 9%;  width: 2.8em; height: 2.8em; opacity: 0.55; }
+
+/* A bubble with a ring inside reads as a soap-film sphere. Used sparingly —
+   one or two per screen. */
+.fc-bubble.is-ringed { outline-color: var(--bubble-ring); }
+.fc-bubble.is-ringed > i {
+  position: absolute;
+  inset: 18%;
+  border-radius: 50%;
+  border: 1px solid var(--bubble-rim);
+  border-bottom-color: var(--bubble-fill);
+}
+
+/* Slow drift, so the layer feels alive without pulling the eye. Amplitudes are
+   deliberately small: a few percent of travel, not a float across the screen. */
+@media (prefers-reduced-motion: no-preference) {
+  .fc-bubble { animation: fcBubbleDrift 13s var(--ease) infinite alternate; }
+  .fc-bubble.b2 { animation-duration: 17s; animation-delay: -3s; }
+  .fc-bubble.b3 { animation-duration: 11s; animation-delay: -6s; }
+  .fc-bubble.b4 { animation-duration: 15s; animation-delay: -1.5s; }
+  .fc-bubble.b5 { animation-duration: 21s; animation-delay: -8s; }
+  .fc-bubble.b6 { animation-duration: 14s; animation-delay: -4.5s; }
+  .fc-bubble.b7 { animation-duration: 19s; animation-delay: -2s; }
+  .fc-bubble.b8 { animation-duration: 16s; animation-delay: -7s; }
+}
+@keyframes fcBubbleDrift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(1.6%, -2.4%, 0) scale(1.04); }
+}
+
+
+/* Midnight carries a cooler, dimmer recipe via its tokens; Soft and Bloom get a
+   brighter one. Nothing else is theme-specific, so there is one rule above and
+   three token sets, not three copies of the layer. */
+
+/* A tight bubble cluster, used once per page above the sign-in heading. It is
+   the reference's composition: one large sphere, a few smaller ones orbiting
+   it. The card clips it, so nothing has to be positioned in page coordinates. */
+.fc-bubble-cluster {
+  position: relative;
+  height: 118px;
+  margin: -6px 0 2px;
+  /* The cluster is inside the card, which already has a backdrop blur. Give it
+     its own layer so the bubbles do not fight the card's stacking context. */
+  isolation: isolate;
+  pointer-events: none;
+}
+.fc-bubble-cluster .fc-bubble { opacity: 0.95; }
+.fc-bubble-cluster .c1 { left: 50%; top: 8%;  width: 5.4em; height: 5.4em; translate: -50% 0; }
+.fc-bubble-cluster .c2 { left: calc(50% - 4.6em); top: 2%;  width: 2.6em; height: 2.6em; }
+.fc-bubble-cluster .c3 { left: calc(50% + 3.2em); top: 20%; width: 2.2em; height: 2.2em; }
+.fc-bubble-cluster .c4 { left: calc(50% - 3.0em); top: 44%; width: 3.4em; height: 3.4em; opacity: 0.8; }
+.fc-bubble-cluster .c5 { left: calc(50% + 2.0em); top: 52%; width: 1.7em; height: 1.7em; opacity: 0.7; }
+
+/* The entry page sits on a tinted ground: the bubbles need something to be
+   seen against, and a flat --bg made them read as grey smudges. Two soft
+   accent washes, behind everything, that follow whatever accent the theme has. */
+.auth-layout::before {
+  content: '';
+  position: fixed; inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 42% at 18% 6%, rgba(var(--accent-bright-rgb), 0.20), transparent 70%),
+    radial-gradient(52% 38% at 88% 88%, rgba(var(--accent-rgb), 0.22), transparent 72%);
+}
+
+/* A card that hosts the bubble layer. The card must be a positioning context,
+   and the layer must sit behind the card's own content but above the card's
+   background — hence z-index 0 on the layer and 1 on the children. */
+.card-with-bubbles { position: relative; overflow: hidden; }
+.card-with-bubbles > :not(.fc-bubbles) { position: relative; z-index: 1; }
+
+/* Fewer, larger bubbles for an in-app panel: the full eight are a marketing
+   field, and at panel size they read as clutter. */
+.fc-bubbles.is-soft { opacity: 0.7; }
+.fc-bubbles.is-soft .fc-bubble.b2 { left: auto; right: 6%; top: 12%; }
+.fc-bubbles.is-soft .fc-bubble.b4 { right: 10%; bottom: 12%; top: auto; }
+.fc-bubbles.is-soft .fc-bubble.b7 { left: 4%; bottom: 8%; }

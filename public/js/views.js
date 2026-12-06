@@ -12,8 +12,17 @@ import { attachMap, updateMapData } from './maps.js';
 
 /* ------------------------------------------------------------- fragments */
 function noFamilyCard() {
+  // The one screen where a new account has nothing to look at. The bubble
+  // material gives it somewhere for the eye to rest that is not a blank panel,
+  // and it is the same component used on the entry page, so the two read as one
+  // product rather than a marketing page and an app.
   return `
-    <div class="card">
+    <div class="card card-with-bubbles">
+      <div class="fc-bubbles is-soft" aria-hidden="true">
+        <span class="fc-bubble b2"></span>
+        <span class="fc-bubble b4 is-ringed"><i></i></span>
+        <span class="fc-bubble b7"></span>
+      </div>
       <div class="card-header">
         <h2>${icon('users')} Start your family circle</h2>
         <span class="badge badge-blue">Setup</span>

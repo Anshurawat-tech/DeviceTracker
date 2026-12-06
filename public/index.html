@@ -521,6 +521,21 @@
 
 <!-- ───────────────────────────── auth screen ───────────────────────────── -->
 <section id="auth-screen" class="auth-layout" hidden>
+  <!-- Crystal bubble field. Decorative: it is aria-hidden and never receives
+       pointer events, so it changes nothing for keyboard or screen-reader users.
+       Sizes are in em and positions in %, so the same eight bubbles compose
+       themselves at every width without a separate layout per breakpoint. -->
+  <div class="fc-bubbles" aria-hidden="true">
+    <span class="fc-bubble b1 is-ringed"><i></i></span>
+    <span class="fc-bubble b2"></span>
+    <span class="fc-bubble b3"></span>
+    <span class="fc-bubble b4"></span>
+    <span class="fc-bubble b5 is-ringed"><i></i></span>
+    <span class="fc-bubble b6"></span>
+    <span class="fc-bubble b7"></span>
+    <span class="fc-bubble b8"></span>
+  </div>
+
   <!-- Simple entry page: one hero line, one phone field, one primary action.
        Deliberately no marketing column — a family member landing here should be
        able to sign in or create an account without reading anything else. -->
@@ -552,6 +567,13 @@
     </div>
 
     <div class="auth-card">
+      <div class="fc-bubble-cluster" aria-hidden="true">
+        <span class="fc-bubble c1 is-ringed"><i></i></span>
+        <span class="fc-bubble c2"></span>
+        <span class="fc-bubble c3"></span>
+        <span class="fc-bubble c4"></span>
+        <span class="fc-bubble c5"></span>
+      </div>
       <header class="auth-head">
         <h2 id="auth-heading">Welcome back</h2>
         <p id="auth-subheading">Sign in to see your family circle.</p>
