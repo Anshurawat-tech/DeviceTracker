@@ -6,8 +6,27 @@
   <title>FamilyCircle — Private family location safety</title>
   <meta name="description" content="FamilyCircle keeps trusted family members connected in private family servers with live location, approvals and end-to-end account security." />
   <meta name="theme-color" content="#0a0a0b" />
-  <meta name="color-scheme" content="dark" />
+  <meta name="color-scheme" content="dark light" />
+  <!-- Theme before first paint. This duplicates js/theme.js on purpose: it has to
+       run before the module graph and the stylesheets resolve, or a soft-theme
+       user sees a flash of dark on every load. Keep the key in sync with
+       THEME_KEY in js/theme.js. -->
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('fc_theme');
+        if (t === 'soft') {
+          document.documentElement.setAttribute('data-theme', 'soft');
+          document.documentElement.dataset.themeName = 'soft';
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute('content', '#f7f7ff');
+        }
+      } catch (e) { /* storage blocked: stay on the default */ }
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <!-- black-translucent draws light status icons; on the Soft theme that is
+       white-on-white. theme.js rewrites this when the theme changes. -->
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="FamilyCircle" />
   <link rel="manifest" href="/manifest.webmanifest" />
@@ -127,6 +146,9 @@
       </nav>
 
       <div class="home-topbar-actions">
+        <button class="btn btn-ghost btn-icon btn-sm tooltip" type="button" data-action="toggle-theme" data-tip="Switch theme" aria-label="Switch between the dark and soft themes">
+          <svg class="icon"><use href="#i-settings"></use></svg>
+        </button>
         <button class="btn btn-ghost btn-sm" type="button" data-action="home-signin">Sign in</button>
         <button class="btn btn-primary btn-sm" type="button" data-action="home-signup">
           <svg class="icon icon-sm" aria-hidden="true"><use href="#i-user-plus"></use></svg> Create account
@@ -392,6 +414,9 @@
       <a class="auth-back" href="/" data-action="back-home">
         <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg> Back to website
       </a>
+      <button class="btn btn-sm btn-ghost btn-icon tooltip" type="button" data-action="toggle-theme" data-tip="Switch theme" aria-label="Switch between the dark and soft themes">
+        <svg class="icon"><use href="#i-settings"></use></svg>
+      </button>
       <button class="btn btn-sm btn-ghost" type="button" data-action="open-install" id="auth-install-btn" hidden>
         <svg class="icon icon-sm"><use href="#i-download"></use></svg> Install
       </button>
@@ -563,6 +588,9 @@
       <button class="btn btn-icon btn-ghost tooltip" type="button" data-action="open-alerts" data-tip="Safety alerts" aria-label="Safety alerts">
         <svg class="icon"><use href="#i-bell"></use></svg>
         <span class="count-pill" id="alert-count" hidden>0</span>
+      </button>
+      <button class="btn btn-icon btn-ghost tooltip" type="button" data-action="toggle-theme" data-tip="Switch theme" aria-label="Switch between the dark and soft themes">
+        <svg class="icon"><use href="#i-settings"></use></svg>
       </button>
       <button class="btn btn-icon btn-ghost tooltip" type="button" data-action="refresh" data-tip="Refresh" aria-label="Refresh data">
         <svg class="icon"><use href="#i-refresh"></use></svg>

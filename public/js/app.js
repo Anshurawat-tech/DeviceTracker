@@ -15,6 +15,7 @@ import * as realtime from './realtime.js';
 import * as maps from './maps.js';
 import * as views from './views.js';
 import { installPWA } from './install.js';
+import { initTheme, setTheme, toggleTheme, currentTheme, THEME_META } from './theme.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -31,6 +32,9 @@ let installedBindings = false;
 
 /* ==================================================================== boot */
 async function boot() {
+  // Applied first so the very first paint after boot matches what the pre-paint
+  // script in index.html already chose; this also picks up cross-tab changes.
+  initTheme();
   bindGlobalActions();
   bindAuthTabs();
   bindAuthForms();
@@ -641,6 +645,24 @@ async function handleAction(action, el, event) {
       case 'back-home': {
         if (event) event.preventDefault();
         return showHome();
+      }
+      case 'toggle-theme': {
+        const next = toggleTheme();
+        toast(`${THEME_META[next].label} theme on`, { type: 'info', duration: 1800 });
+        // The account screen shows the theme picker; keep its badge honest if
+        // the toggle was used while that screen is open.
+        const badge = $('#theme-current');
+        if (badge) badge.textContent = THEME_META[next].label;
+        if (currentView === 'account') renderCurrentView();
+        return undefined;
+      }
+      case 'set-theme': {
+        const name = el.dataset.themeName;
+        if (!name || name === currentTheme()) { setTheme(name); return undefined; }
+        const applied = setTheme(name);
+        toast(`${THEME_META[applied].label} theme on`, { type: 'info', duration: 1800 });
+        if (currentView === 'account') renderCurrentView();
+        return undefined;
       }
       case 'refresh': return await doRefresh(el);
       case 'start-sharing': return await startSharing();

@@ -406,6 +406,75 @@ if (hasSubmit) {
     check('the dashboard no longer shows the invite code',
       !dash?.querySelector('#invite-code-value'), 'the invite code is still on the dashboard');
 
+    // ---------------------------------------------------------------- theming
+    // The default is Midnight with no attribute, so a user who never picked a
+    // theme gets the base token block and no chance of a half-applied one.
+    const htmlEl = doc.documentElement;
+    check('the default theme is Midnight', !htmlEl.getAttribute('data-theme'),
+      `unexpected data-theme="${htmlEl.getAttribute('data-theme')}"`);
+    check('a theme toggle is offered in the header',
+      Boolean(doc.querySelector('[data-action="toggle-theme"]')));
+
+    // Toggle through the real delegated handler, then assert the attribute and
+    // the persisted key — the two things that survive a reload.
+    doc.querySelector('[data-action="toggle-theme"]').dispatchEvent(
+      new window.MouseEvent('click', { bubbles: true }));
+    await wait(150);
+    check('clicking the toggle applies the soft theme',
+      htmlEl.getAttribute('data-theme') === 'soft',
+      `got data-theme="${htmlEl.getAttribute('data-theme')}"`);
+    check('the soft theme is saved for the next load',
+      window.localStorage.getItem('fc_theme') === 'soft',
+      `stored ${window.localStorage.getItem('fc_theme')}`);
+    check('the browser chrome colour follows the theme',
+      doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')?.toLowerCase() === '#f7f7ff',
+      `meta theme-color is ${doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')}`);
+    check('the toggle is announced as a two-state control',
+      Boolean(doc.querySelector('[data-action="toggle-theme"]').getAttribute('aria-label')));
+
+    // Switch back and confirm the base theme is restored (no attribute at all),
+    // because "no attribute" is what Midnight means.
+    doc.querySelector('[data-action="toggle-theme"]').dispatchEvent(
+      new window.MouseEvent('click', { bubbles: true }));
+    await wait(150);
+    check('toggling back returns to Midnight',
+      !htmlEl.getAttribute('data-theme') && window.localStorage.getItem('fc_theme') === 'midnight',
+      `data-theme="${htmlEl.getAttribute('data-theme')}" stored=${window.localStorage.getItem('fc_theme')}`);
+
+    // The Appearance card is the discoverable home of the feature; the header
+    // toggle is the shortcut. Assert the card exists and that picking a theme
+    // from it works, so the settings path is not just decorative.
+    doc.querySelector('[data-nav="account"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(400);
+    const acct = doc.querySelector('#account-content');
+    const options = [...(acct?.querySelectorAll('[data-action="set-theme"]') || [])];
+    check('Account settings offers an Appearance card',
+      options.length === 2, `found ${options.length} theme options`);
+    const softOpt = options.find((o) => o.dataset.themeName === 'soft');
+    check('the Soft option is described, not just coloured',
+      Boolean(softOpt?.querySelector('small')?.textContent?.trim()), 'no description text');
+
+    softOpt?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(400);
+    check('picking Soft from settings applies it',
+      doc.documentElement.getAttribute('data-theme') === 'soft',
+      `data-theme="${doc.documentElement.getAttribute('data-theme')}"`);
+    const activeAfter = doc.querySelector('#account-content [data-action="set-theme"][data-theme-name="soft"]');
+    check('the chosen option is marked as selected',
+      activeAfter?.getAttribute('aria-checked') === 'true',
+      `aria-checked=${activeAfter?.getAttribute('aria-checked')}`);
+    check('the card badge follows the theme too',
+      doc.querySelector('#theme-current')?.textContent?.trim() === 'Soft',
+      `badge reads ${doc.querySelector('#theme-current')?.textContent?.trim()}`);
+
+    // Leave the harness back on the default so later checks are unaffected.
+    doc.querySelector('[data-action="set-theme"][data-theme-name="midnight"]')
+      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(200);
+    check('switching back from settings restores Midnight',
+      !doc.documentElement.getAttribute('data-theme'),
+      `data-theme="${doc.documentElement.getAttribute('data-theme')}"`);
+
     check('no console errors while navigating', errors.length === 0, errors.slice(0, 2).join(' | '));
   }
 }

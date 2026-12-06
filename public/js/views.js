@@ -2,6 +2,7 @@
 import {
   state, activeFamily, myMember, visibleMembers,
 } from './store.js';
+import { THEMES, THEME_META, currentTheme } from './theme.js';
 import {
   avatar, esc, firstName, greetingFor, relativeTime, clockTime, fullDate, formatCoord,
   formatAccuracy, formatAge, statusBadge, emptyState, describeHiddenReason, toneFor, initials,
@@ -809,6 +810,31 @@ export function renderAccount(root, { sessions = null, sessionsError = null, hea
         </div>
       </div>
     </div>
+
+
+      <div class="card">
+        <div class="card-header">
+          <h2>${icon('settings')} Appearance</h2>
+          <span class="badge badge-gray" id="theme-current">${esc(THEME_META[currentTheme()].label)}</span>
+        </div>
+        <div class="card-body">
+          <p class="small muted" style="margin-bottom:12px">Pick how FamilyCircle looks. The choice is saved on this device and applied before the page paints, so it never flashes the other theme.</p>
+          <div class="theme-grid" role="radiogroup" aria-label="Theme">
+            ${THEMES.map((name) => {
+    const meta = THEME_META[name];
+    const active = currentTheme() === name;
+    return `<button class="theme-option${active ? ' is-active' : ''}" type="button"
+              role="radio" aria-checked="${active}" data-action="set-theme" data-theme-name="${name}">
+              <span class="theme-swatch" aria-hidden="true">${meta.swatch.map((c) => `<i style="background:${c}"></i>`).join('')}</span>
+              <span class="theme-option-text">
+                <strong>${esc(meta.label)}${active ? ` ${icon('check')}` : ''}</strong>
+                <small>${esc(meta.hint)}</small>
+              </span>
+            </button>`;
+  }).join('')}
+          </div>
+        </div>
+      </div>
 
     <div class="grid grid-2">
       <div class="card">
