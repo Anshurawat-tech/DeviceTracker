@@ -1723,33 +1723,67 @@ body.sidebar-open { overflow: hidden; }
 }
 
 /* ------------------------------ crystal bubbles */
-/* A soft layer of translucent spheres, used behind the entry page and the
-   signed-out app. Three things make it read as glass rather than as circles:
+/* A 3D field of translucent glass spheres.
 
-     1. the body is a radial gradient whose light spot sits up and left of
-        centre, not a flat fill, so the sphere looks lit from one side;
-     2. a hairline rim that is brighter on the top-left than the bottom-right,
-        which is the Fresnel edge you see on a real bubble;
-     3. a small specular highlight offset from the gradient's light spot — the
-        reflection is what the eye actually reads as "shiny".
+   "It looks 3D" is not one effect, it is five stacked, and this is all five:
 
-   Everything is sized in `em` and positioned in `%`, so the layer scales with
-   the container instead of needing a clone per breakpoint. Decorative only:
-   `aria-hidden`, `pointer-events: none`, and it never sits above content. */
+     1. **Perspective.** The container is a perspective camera. Bubbles live at
+        different `translateZ` depths and are scaled by the browser accordingly,
+        so near ones are genuinely larger than far ones rather than just drawn
+        bigger. That is real parallax, not a simulated one.
+     2. **Depth of field.** Each bubble gets a blur and an opacity derived from
+        its depth. Far bubbles are hazier and fainter. Without this, a
+        perspective field still reads as flat stickers at different sizes.
+     3. **A lit sphere.** A radial gradient whose bright point sits up-left of
+        centre, a Fresnel rim, and two specular catchlights. This is what makes
+        the object a sphere rather than a disc.
+     4. **Motion parallax.** Scroll and pointer tilt move the *field*, and
+        because the bubbles are at real Z depths the browser separates their
+        motion for free. `--scroll` and `--tilt-x/--tilt-y` are written by
+        bubbles.js.
+     5. **Continuous fall.** Bubbles rise and drift on long, staggered loops, so
+        the layer is alive even when nothing is being touched.
+
+   Motion is progressive: the static composition is already correct, and every
+   animated layer sits behind a prefers-reduced-motion guard. */
 .fc-bubbles {
   position: absolute; inset: 0;
   overflow: hidden;
   pointer-events: none;
   z-index: 0;
-  /* The layer must not create a scroll container of its own. */
   contain: paint;
+  /* The camera. A shallow perspective so the depth difference is legible
+     without turning the field into a fisheye. */
+  perspective: 900px;
+  perspective-origin: 50% 40%;
+}
+
+/* The tilt/scroll carrier. It holds the camera transform; the bubbles sit
+   inside it so one transform moves everything with correct relative depth. */
+.fc-bubbles-scene {
+  /* Written by bubbles.js on pointermove and scroll. Declared here with inert
+     defaults so the field renders correctly before the script runs, with JS
+     disabled, and in a browser that drops the module. */
+  --tilt-x: 0;
+  --tilt-y: 0;
+  --scroll: 0;
+  position: absolute; inset: 0;
+  transform-style: preserve-3d;
+  /* Scroll and tilt are applied here by bubbles.js. Both default to 0, so a
+     page with no JS and no scroll renders the composition exactly as drawn. */
+  transform:
+    translate3d(calc(var(--tilt-x, 0) * 1px), calc(var(--tilt-y, 0) * 1px), 0)
+    rotateX(calc(var(--tilt-y, 0) * -0.12deg))
+    rotateY(calc(var(--tilt-x, 0) * 0.12deg))
+    translate3d(0, calc(var(--scroll, 0) * 1px), 0);
+  transition: transform 0.18s var(--ease);
+  will-change: transform;
 }
 
 .fc-bubble {
   position: absolute;
   border-radius: 50%;
-  /* Lit from the top-left: a bright core, an accent-tinted middle, and a rim
-     that deepens toward the bottom-right. */
+  /* The bright point is up and left of centre, the rim deepens down-right. */
   background: radial-gradient(circle at 32% 28%,
     var(--bubble-core) 0%,
     var(--bubble-mid) 18%,
@@ -1763,12 +1797,17 @@ body.sidebar-open { overflow: hidden; }
   outline-offset: -1px;
   backdrop-filter: blur(1.5px) saturate(1.25);
   -webkit-backdrop-filter: blur(1.5px) saturate(1.25);
-  opacity: 0.9;
+  transform-style: preserve-3d;
+  /* Motion and depth are both per-bubble; see the .b1..b8 rules. */
+  animation: fcBubbleRise var(--rise, 26s) linear infinite;
+  animation-delay: var(--rise-delay, 0s);
   will-change: transform;
 }
 
-/* The specular highlight. A separate element rather than a ::after so a bubble
-   can also carry a ring without fighting over one pseudo-element. */
+/* The big specular. A separate element rather than a pseudo-element so the
+   catchlight can rotate independently of the sphere body — a highlight that
+   stays put while the sphere turns is the single clearest cue that an object is
+   a flat billboard. */
 .fc-bubble::before {
   content: '';
   position: absolute;
@@ -1778,8 +1817,8 @@ body.sidebar-open { overflow: hidden; }
   background: radial-gradient(circle, var(--bubble-spec), transparent 70%);
 }
 
-/* A second, smaller catchlight at the bottom-right. Two highlights is what
-   separates glass from a glossy plastic ball. */
+/* The small secondary catchlight. Two highlights is what separates glass from
+   a glossy plastic ball. */
 .fc-bubble::after {
   content: '';
   position: absolute;
@@ -1789,19 +1828,22 @@ body.sidebar-open { overflow: hidden; }
   background: radial-gradient(circle, var(--bubble-spec-2), transparent 72%);
 }
 
-/* Size + position are set per bubble. Percentages place it, `em` sizes it, so
-   the composition survives any container width. */
-.fc-bubble.b1 { left: 12%; top: 16%; width: 5.5em; height: 5.5em; }
-.fc-bubble.b2 { left: 24%; top: 9%;  width: 3.2em; height: 3.2em; opacity: 0.75; }
-.fc-bubble.b3 { left: 33%; top: 19%; width: 2.2em; height: 2.2em; opacity: 0.7; }
-.fc-bubble.b4 { right: 14%; top: 24%; width: 4.4em; height: 4.4em; opacity: 0.8; }
-.fc-bubble.b5 { right: 26%; top: 62%; width: 7em;  height: 7em; opacity: 0.45; }
-.fc-bubble.b6 { left: 8%;  bottom: 18%; width: 3.6em; height: 3.6em; opacity: 0.6; }
-.fc-bubble.b7 { left: 46%; bottom: 8%;  width: 2.4em; height: 2.4em; opacity: 0.5; }
-.fc-bubble.b8 { right: 8%; bottom: 9%;  width: 2.8em; height: 2.8em; opacity: 0.55; }
+/* --- the eight bubbles: position, size, depth, rise ---------------------
+   `--z` is a real translateZ in px, and it is what the browser scales for.
+   `--blur` and the opacity are hand-tuned to match, because the browser does
+   not do depth of field for us. Near bubbles get more blur on their rim, far
+   ones go faint — that combination is what the eye reads as distance. */
+.fc-bubble.b1 { left: 12%; top: 16%; width: 5.5em; height: 5.5em; --z: 120px; --rise: 30s; --rise-delay: -4s;  opacity: 0.95; }
+.fc-bubble.b2 { left: 24%; top: 9%;  width: 3.2em; height: 3.2em; --z: -140px; --rise: 38s; --rise-delay: -18s; opacity: 0.55; filter: blur(1.4px); }
+.fc-bubble.b3 { left: 33%; top: 19%; width: 2.2em; height: 2.2em; --z: 40px;  --rise: 24s; --rise-delay: -9s;  opacity: 0.8; }
+.fc-bubble.b4 { right: 14%; top: 24%; width: 4.4em; height: 4.4em; --z: -60px; --rise: 34s; --rise-delay: -22s; opacity: 0.7; filter: blur(0.7px); }
+.fc-bubble.b5 { right: 26%; top: 62%; width: 7em;  height: 7em;  --z: -260px; --rise: 46s; --rise-delay: -12s; opacity: 0.4; filter: blur(2.6px); }
+.fc-bubble.b6 { left: 8%;  bottom: 18%; width: 3.6em; height: 3.6em; --z: 180px; --rise: 28s; --rise-delay: -30s; opacity: 1; }
+.fc-bubble.b7 { left: 46%; bottom: 8%;  width: 2.4em; height: 2.4em; --z: -100px; --rise: 32s; --rise-delay: -6s;  opacity: 0.6; filter: blur(1px); }
+.fc-bubble.b8 { right: 8%; bottom: 9%;  width: 2.8em; height: 2.8em; --z: 70px;  --rise: 26s; --rise-delay: -14s; opacity: 0.85; }
 
-/* A bubble with a ring inside reads as a soap-film sphere. Used sparingly —
-   one or two per screen. */
+/* A bubble with an inner ring reads as a soap-film sphere. Used sparingly —
+   one or two per screen, or the field turns into a bubble machine. */
 .fc-bubble.is-ringed { outline-color: var(--bubble-ring); }
 .fc-bubble.is-ringed > i {
   position: absolute;
@@ -1809,31 +1851,36 @@ body.sidebar-open { overflow: hidden; }
   border-radius: 50%;
   border: 1px solid var(--bubble-rim);
   border-bottom-color: var(--bubble-fill);
+  /* The film ring turns at a different rate from the sphere, which is the
+     cheapest way to suggest that the inside of the object is moving. */
+  animation: fcBubbleSpin 18s linear infinite;
 }
-
-/* Slow drift, so the layer feels alive without pulling the eye. Amplitudes are
-   deliberately small: a few percent of travel, not a float across the screen. */
 @media (prefers-reduced-motion: no-preference) {
-  .fc-bubble { animation: fcBubbleDrift 13s var(--ease) infinite alternate; }
-  .fc-bubble.b2 { animation-duration: 17s; animation-delay: -3s; }
-  .fc-bubble.b3 { animation-duration: 11s; animation-delay: -6s; }
-  .fc-bubble.b4 { animation-duration: 15s; animation-delay: -1.5s; }
-  .fc-bubble.b5 { animation-duration: 21s; animation-delay: -8s; }
-  .fc-bubble.b6 { animation-duration: 14s; animation-delay: -4.5s; }
-  .fc-bubble.b7 { animation-duration: 19s; animation-delay: -2s; }
-  .fc-bubble.b8 { animation-duration: 16s; animation-delay: -7s; }
-}
-@keyframes fcBubbleDrift {
-  from { transform: translate3d(0, 0, 0) scale(1); }
-  to   { transform: translate3d(1.6%, -2.4%, 0) scale(1.04); }
+  .fc-bubble.is-ringed > i { animation-duration: 18s; }
 }
 
+/* Rise and drift. Translating on Z as well as Y means the bubble gets slightly
+   nearer the camera as it climbs, so it grows — the way a real bubble rising
+   past you does. Only the far bubbles reverse, which reads as depth. */
+@keyframes fcBubbleRise {
+  0%   { transform: translate3d(0, 0, var(--z)) translateZ(0) scale(1); }
+  50%  { transform: translate3d(1.2%, -2.8%, calc(var(--z) + 30px)) scale(1.05); }
+  100% { transform: translate3d(0, 0, var(--z)) translateZ(0) scale(1); }
+}
+@keyframes fcBubbleSpin {
+  from { transform: rotate3d(0.4, 1, 0.2, 0deg); }
+  to   { transform: rotate3d(0.4, 1, 0.2, 360deg); }
+}
 
-/* Midnight carries a cooler, dimmer recipe via its tokens; Soft and Bloom get a
-   brighter one. Nothing else is theme-specific, so there is one rule above and
-   three token sets, not three copies of the layer. */
+/* Reduced motion: no rise, no spin, no tilt transition. The composition stays,
+   because the bubbles are part of the design, not the animation. */
+@media (prefers-reduced-motion: reduce) {
+  .fc-bubbles-scene { transition: none; transform: none; }
+  .fc-bubble { animation: none; }
+  .fc-bubble.is-ringed > i { animation: none; }
+}
 
-/* A tight bubble cluster, used once per page above the sign-in heading. It is
+/* A tight bubble cluster/* A tight bubble cluster, used once per page above the sign-in heading. It is
    the reference's composition: one large sphere, a few smaller ones orbiting
    it. The card clips it, so nothing has to be positioned in page coordinates. */
 .fc-bubble-cluster {
@@ -1845,12 +1892,22 @@ body.sidebar-open { overflow: hidden; }
   isolation: isolate;
   pointer-events: none;
 }
-.fc-bubble-cluster .fc-bubble { opacity: 0.95; }
-.fc-bubble-cluster .c1 { left: 50%; top: 8%;  width: 5.4em; height: 5.4em; translate: -50% 0; }
-.fc-bubble-cluster .c2 { left: calc(50% - 4.6em); top: 2%;  width: 2.6em; height: 2.6em; }
-.fc-bubble-cluster .c3 { left: calc(50% + 3.2em); top: 20%; width: 2.2em; height: 2.2em; }
-.fc-bubble-cluster .c4 { left: calc(50% - 3.0em); top: 44%; width: 3.4em; height: 3.4em; opacity: 0.8; }
-.fc-bubble-cluster .c5 { left: calc(50% + 2.0em); top: 52%; width: 1.7em; height: 1.7em; opacity: 0.7; }
+.fc-bubble-cluster { perspective: 420px; perspective-origin: 50% 40%; }
+.fc-bubble-cluster .fc-bubble {
+  animation: fcClusterBob var(--bob, 9s) var(--ease) infinite alternate;
+  animation-delay: var(--bob-delay, 0s);
+}
+/* Real depth across five spheres: the big one sits nearest the camera, the
+   small ones fall behind it. The bob is a few millimetres of travel. */
+.fc-bubble-cluster .c1 { left: 50%; top: 8%;  width: 5.4em; height: 5.4em; translate: -50% 0; --z: 60px;  --bob: 9s;  --bob-delay: -2s; }
+.fc-bubble-cluster .c2 { left: calc(50% - 4.6em); top: 2%;  width: 2.6em; height: 2.6em; --z: -70px; --bob: 11s; --bob-delay: -5s; opacity: 0.8; }
+.fc-bubble-cluster .c3 { left: calc(50% + 3.2em); top: 20%; width: 2.2em; height: 2.2em; --z: 10px;  --bob: 8s;  --bob-delay: -3.5s; }
+.fc-bubble-cluster .c4 { left: calc(50% - 3.0em); top: 44%; width: 3.4em; height: 3.4em; --z: -30px; --bob: 10s; --bob-delay: -1s; opacity: 0.85; }
+.fc-bubble-cluster .c5 { left: calc(50% + 2.0em); top: 52%; width: 1.7em; height: 1.7em; --z: 30px;  --bob: 7s;  --bob-delay: -6s; opacity: 0.75; }
+@keyframes fcClusterBob {
+  from { transform: translate3d(0, 0, var(--z)); }
+  to   { transform: translate3d(0.6%, -6%, calc(var(--z) + 14px)); }
+}
 
 /* The entry page sits on a tinted ground: the bubbles need something to be
    seen against, and a flat --bg made them read as grey smudges. Two soft

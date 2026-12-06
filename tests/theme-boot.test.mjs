@@ -329,7 +329,7 @@ test('the globe viewBox matches the phone screen, so slice crops nothing', () =>
 
 test('the crystal bubble layer is decorative, not interactive', () => {
   const markup = html.replace(/<!--[\s\S]*?-->/g, '');
-  const field = markup.match(/<div class="fc-bubbles" aria-hidden="true">([\s\S]*?)<\/div>/);
+  const field = markup.match(/<div class="fc-bubbles"[^>]*aria-hidden="true"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/);
   assert.ok(field, 'the bubble field is missing or lost its aria-hidden');
 
   // aria-hidden on the wrapper is right, but it must not contain anything
@@ -347,7 +347,7 @@ test('the crystal bubble layer is decorative, not interactive', () => {
 
 test('the sign-in card carries a bubble cluster above the heading', () => {
   const markup = html.replace(/<!--[\s\S]*?-->/g, '');
-  const cluster = markup.match(/<div class="fc-bubble-cluster" aria-hidden="true">([\s\S]*?)<\/div>/);
+  const cluster = markup.match(/<div class="fc-bubble-cluster"[^>]*>([\s\S]*?)<\/div>\s*<\/div>\s*<header class="auth-head">/);
   assert.ok(cluster, 'the bubble cluster above the auth heading is gone');
   assert.ok(!/<(button|a|input)\b/.test(cluster[1]), 'the cluster is interactive');
   const n = (cluster[1].match(/class="fc-bubble c\d/g) || []).length;

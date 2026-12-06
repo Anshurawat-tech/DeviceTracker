@@ -525,15 +525,17 @@
        pointer events, so it changes nothing for keyboard or screen-reader users.
        Sizes are in em and positions in %, so the same eight bubbles compose
        themselves at every width without a separate layout per breakpoint. -->
-  <div class="fc-bubbles" aria-hidden="true">
-    <span class="fc-bubble b1 is-ringed"><i></i></span>
-    <span class="fc-bubble b2"></span>
-    <span class="fc-bubble b3"></span>
-    <span class="fc-bubble b4"></span>
-    <span class="fc-bubble b5 is-ringed"><i></i></span>
-    <span class="fc-bubble b6"></span>
-    <span class="fc-bubble b7"></span>
-    <span class="fc-bubble b8"></span>
+  <div class="fc-bubbles" aria-hidden="true" data-bubbles>
+    <div class="fc-bubbles-scene">
+      <span class="fc-bubble b1 is-ringed"><i></i></span>
+      <span class="fc-bubble b2"></span>
+      <span class="fc-bubble b3"></span>
+      <span class="fc-bubble b4"></span>
+      <span class="fc-bubble b5 is-ringed"><i></i></span>
+      <span class="fc-bubble b6"></span>
+      <span class="fc-bubble b7"></span>
+      <span class="fc-bubble b8"></span>
+    </div>
   </div>
 
   <!-- Simple entry page: one hero line, one phone field, one primary action.
@@ -567,12 +569,14 @@
     </div>
 
     <div class="auth-card">
-      <div class="fc-bubble-cluster" aria-hidden="true">
-        <span class="fc-bubble c1 is-ringed"><i></i></span>
-        <span class="fc-bubble c2"></span>
-        <span class="fc-bubble c3"></span>
-        <span class="fc-bubble c4"></span>
-        <span class="fc-bubble c5"></span>
+      <div class="fc-bubble-cluster" aria-hidden="true" data-bubbles>
+        <div class="fc-bubbles-scene">
+          <span class="fc-bubble c1 is-ringed"><i></i></span>
+          <span class="fc-bubble c2"></span>
+          <span class="fc-bubble c3"></span>
+          <span class="fc-bubble c4"></span>
+          <span class="fc-bubble c5"></span>
+        </div>
       </div>
       <header class="auth-head">
         <h2 id="auth-heading">Welcome back</h2>
@@ -897,6 +901,11 @@
 <script src="/vendor/leaflet/leaflet.js" defer></script>
 <script src="/vendor/maplibre/maplibre-gl.js" defer></script>
 <script type="module" src="/js/hero.js"></script>
+<!-- Pointer tilt and scroll parallax for the crystal-bubble fields. Separate
+     from app.js so the landing page does not pull in the dashboard's module
+     graph just to move some bubbles, and separate from hero.js so either can be
+     removed without taking the other down. -->
+<script type="module" src="/js/bubbles.js"></script>
 <script type="module" src="/js/app.js"></script>
 </body>
 </html>
