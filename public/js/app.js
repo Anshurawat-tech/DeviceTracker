@@ -36,6 +36,7 @@ async function boot() {
   // script in index.html already chose; this also picks up cross-tab changes.
   initTheme();
   bindGlobalActions();
+  bindSettingsMenuDismiss();
   bindAuthTabs();
   bindAuthForms();
   registerServiceWorker();
@@ -391,9 +392,13 @@ function renderChrome() {
   const sideAvatar = $('#side-avatar');
   sideAvatar.textContent = initials(name);
   sideAvatar.dataset.tone = String(toneFor(me?.id || name));
+  // The header avatar doubles as the settings trigger, so it carries the user's
+  // initials and tone. Guarded: chrome should degrade, never abort the render.
   const headerAvatar = $('#header-avatar');
-  headerAvatar.textContent = initials(name);
-  headerAvatar.dataset.tone = String(toneFor(me?.id || name));
+  if (headerAvatar) {
+    headerAvatar.textContent = initials(name);
+    headerAvatar.dataset.tone = String(toneFor(me?.id || name));
+  }
 
   const family = activeFamily();
   $('#header-family').textContent = family?.name || 'FamilyCircle';
@@ -651,9 +656,15 @@ async function handleAction(action, el, event) {
         toast(`${THEME_META[next].label} theme on`, { type: 'info', duration: 1800 });
         // The account screen shows the theme picker; keep its badge honest if
         // the toggle was used while that screen is open.
-        const badge = $('#theme-current');
-        if (badge) badge.textContent = THEME_META[next].label;
-        if (currentView === 'account') renderCurrentView();
+        // The Appearance card can be on screen twice — once on the settings page
+        // and once inside the popover — so refresh every badge rather than one id.
+        $$('[data-theme-badge]').forEach((b) => { b.textContent = THEME_META[next].label; });
+        if (currentView === 'account') {
+          views.renderAccount($('#account-content'), {
+            sessions: sessionsCache, sessionsError, health: healthCache, tab: views.currentAccountTab(),
+          });
+        }
+        if (settingsMenuOpen) renderSettingsMenu();
         return undefined;
       }
       case 'set-theme': {
@@ -661,7 +672,12 @@ async function handleAction(action, el, event) {
         if (!name || name === currentTheme()) { setTheme(name); return undefined; }
         const applied = setTheme(name);
         toast(`${THEME_META[applied].label} theme on`, { type: 'info', duration: 1800 });
-        if (currentView === 'account') renderCurrentView();
+        if (currentView === 'account') {
+          views.renderAccount($('#account-content'), {
+            sessions: sessionsCache, sessionsError, health: healthCache, tab: views.currentAccountTab(),
+          });
+        }
+        if (settingsMenuOpen) renderSettingsMenu();
         return undefined;
       }
       case 'refresh': return await doRefresh(el);
@@ -696,8 +712,8 @@ async function handleAction(action, el, event) {
         setTimeout(() => card.classList.remove('flash-highlight'), 1200);
         return;
       }
-      case 'open-create': return openCreateFamilyModal();
-      case 'open-join': return openJoinFamilyModal();
+      case 'open-create': closeSettingsMenu(); return openCreateFamilyModal();
+      case 'open-join': closeSettingsMenu(); return openJoinFamilyModal();
       case 'open-install': return openInstallModal();
       case 'open-security': return openSecurityModal();
       case 'open-alerts': return openAlertsModal();
@@ -713,6 +729,36 @@ async function handleAction(action, el, event) {
       case 'delete-contact': return await removeContact(el.dataset.contact);
       case 'edit-profile': return openEditProfileModal();
       case 'refresh-sessions': return loadSessions(true);
+      case 'open-settings-menu': {
+        // "Change theme" in the sidebar opens the same popover pre-pointed at
+        // Preferences, so the list entry lands people on the theme control.
+        const tab = el.dataset.tabTarget;
+        return tab ? openSettingsMenu(tab) : toggleSettingsMenu();
+      }
+      case 'settings-tab': {
+        const tab = el.dataset.tab;
+        if (!tab) return undefined;
+        renderSettingsMenu({ tab });
+        const pop = $('#settings-pop');
+        if (pop) pop.dataset.tab = tab;
+        if (tab === 'security' && sessionsCache === null && !sessionsError) loadSessions();
+        return undefined;
+      }
+      case 'account-tab': {
+        const tab = el.dataset.tab;
+        if (!tab) return undefined;
+        views.renderAccount($('#account-content'), {
+          sessions: sessionsCache, sessionsError, health: healthCache, tab,
+        });
+        bindViewSpecificHandlers();
+        if (tab === 'security' && sessionsCache === null && !sessionsError) loadSessions();
+        return undefined;
+      }
+      case 'open-settings': {
+        closeSettingsMenu();
+        switchView('account');
+        return undefined;
+      }
       case 'revoke-session': return await revokeSession(el.dataset.session);
       case 'revoke-other-sessions': return await revokeOtherSessions();
       case 'clear-local': return await clearLocal();
@@ -1397,6 +1443,76 @@ async function removeContact(id) {
 }
 
 /* ================================================================= account */
+/* ---------------------------------------------------------- settings popover */
+/* The header's settings button opens a popover carrying the account sections, so
+   profile, security and the theme are reachable without leaving the page you are
+   on. It renders from the same section functions as the settings page, and every
+   control inside it is a normal data-action, so delegation handles them. */
+let settingsMenuOpen = false;
+
+function renderSettingsMenu({ tab = null } = {}) {
+  const pop = $('#settings-pop');
+  if (!pop) return;
+  const next = tab || pop.dataset.tab || 'profile';
+  views.renderSettingsPanel(pop, { sessions: sessionsCache, sessionsError, tab: next });
+  pop.dataset.tab = next;
+}
+
+function openSettingsMenu(tab = null) {
+  const pop = $('#settings-pop');
+  const trigger = $('#btn-settings-menu');
+  if (!pop || !trigger) return;
+  renderSettingsMenu({ tab });
+  pop.hidden = false;
+  settingsMenuOpen = true;
+  trigger.setAttribute('aria-expanded', 'true');
+  // On phones the page list is a drawer; opening the panel from "Change theme"
+  // should dismiss it, or the panel would sit on top of the scrim.
+  $('#sidebar')?.classList.remove('open');
+  $('#btn-sidebar')?.setAttribute('aria-expanded', 'false');
+  // Sessions power the Security tab. Fetch them only when that tab is opened and
+  // only once, so opening the menu stays instant.
+  if ((tab || pop.dataset.tab) === 'security' && sessionsCache === null && !sessionsError) loadSessions();
+  document.addEventListener('keydown', onSettingsMenuKeydown);
+}
+
+function closeSettingsMenu() {
+  const pop = $('#settings-pop');
+  if (!pop || pop.hidden) return;
+  pop.hidden = true;
+  settingsMenuOpen = false;
+  $('#btn-settings-menu')?.setAttribute('aria-expanded', 'false');
+  document.removeEventListener('keydown', onSettingsMenuKeydown);
+}
+
+function toggleSettingsMenu() {
+  if (settingsMenuOpen) closeSettingsMenu();
+  else openSettingsMenu();
+}
+
+function onSettingsMenuKeydown(event) {
+  if (event.key !== 'Escape') return;
+  closeSettingsMenu();
+  $('#btn-settings-menu')?.focus?.();
+}
+
+/* Close on a click anywhere outside the panel or its trigger. Bound once at boot
+   rather than per-open, so repeated opening cannot stack listeners. */
+function bindSettingsMenuDismiss() {
+  // Capture phase, and only when the menu is open. The main delegated handler runs
+  // in the bubble phase and re-renders the panel; by the time a bubble-phase
+  // listener looked at event.target, that node had already been detached by the
+  // re-render, so contains() said "outside" and the menu slammed shut on the very
+  // click that opened it.
+  document.addEventListener('click', (event) => {
+    if (!settingsMenuOpen) return;
+    const pop = $('#settings-pop');
+    const trigger = $('#btn-settings-menu');
+    if (pop?.contains(event.target) || trigger?.contains(event.target)) return;
+    closeSettingsMenu();
+  }, true);
+}
+
 async function loadSessions(showToast = false) {
   try {
     const result = await data.loadSessions();
@@ -1413,6 +1529,8 @@ async function loadSessions(showToast = false) {
     views.renderAccount($('#account-content'), { sessions: sessionsCache, sessionsError, health: healthCache });
     bindViewSpecificHandlers();
   }
+  // The popover shows the same session list; keep it honest while it is open.
+  if (settingsMenuOpen) renderSettingsMenu();
 }
 
 async function revokeSession(sessionId) {

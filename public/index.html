@@ -589,15 +589,21 @@
         <svg class="icon"><use href="#i-bell"></use></svg>
         <span class="count-pill" id="alert-count" hidden>0</span>
       </button>
-      <button class="btn btn-icon btn-ghost tooltip" type="button" data-action="toggle-theme" data-tip="Switch theme" aria-label="Switch between the dark and soft themes">
-        <svg class="icon"><use href="#i-settings"></use></svg>
-      </button>
       <button class="btn btn-icon btn-ghost tooltip" type="button" data-action="refresh" data-tip="Refresh" aria-label="Refresh data">
         <svg class="icon"><use href="#i-refresh"></use></svg>
       </button>
-      <button class="btn btn-icon btn-ghost tooltip" type="button" data-nav="account" data-tip="Account" aria-label="Account settings">
-        <span class="avatar avatar-sm" id="header-avatar">A</span>
-      </button>
+      <div class="settings-menu-wrap">
+        <button class="btn settings-trigger" type="button"
+                data-action="open-settings-menu" data-tip="Account settings"
+                aria-label="Account settings, profile and theme"
+                aria-haspopup="dialog" aria-expanded="false" id="btn-settings-menu">
+          <span class="avatar avatar-sm" id="header-avatar" data-tone="1">FC</span>
+          <svg class="icon icon-sm settings-trigger-caret"><use href="#i-chevron-down"></use></svg>
+        </button>
+        <!-- Populated by views.renderSettingsPanel(). Hidden until opened; the
+             button above owns aria-expanded so it announces correctly. -->
+        <div class="settings-pop" id="settings-pop" role="dialog" aria-label="Account settings" hidden></div>
+      </div>
     </div>
   </header>
 
@@ -616,8 +622,10 @@
         <span class="side-label">Safety</span>
         <button class="nav-item" data-nav="safety"><svg class="icon"><use href="#i-shield"></use></svg> Safety</button>
         <button class="nav-item" data-nav="permissions"><svg class="icon"><use href="#i-key"></use></svg> Permissions</button>
-        <span class="side-label">Account</span>
-        <button class="nav-item" data-nav="account"><svg class="icon"><use href="#i-settings"></use></svg> Account settings</button>
+        <span class="side-label">Appearance</span>
+        <button class="nav-item" data-action="open-settings-menu" data-tab-target="preferences">
+          <svg class="icon"><use href="#i-settings"></use></svg> Change theme
+        </button>
       </nav>
       <div class="side-profile">
         <div class="security-item" style="margin-bottom:10px">
@@ -741,7 +749,7 @@
     <button type="button" data-nav="map"><svg class="icon"><use href="#i-map"></use></svg>Map</button>
     <button type="button" data-nav="members"><svg class="icon"><use href="#i-users"></use></svg>Members<span class="nav-dot" id="mobile-pending" hidden></span></button>
     <button type="button" data-nav="safety"><svg class="icon"><use href="#i-shield"></use></svg>Safety</button>
-    <button type="button" data-nav="account"><svg class="icon"><use href="#i-settings"></use></svg>More</button>
+    <button type="button" data-action="open-settings-menu" aria-label="Account settings, profile and theme">Account</button>
   </nav>
 </div>
 
