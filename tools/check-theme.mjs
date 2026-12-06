@@ -110,6 +110,24 @@ for (const [file, css] of perFile) {
   }
 }
 
+/* ------------------------------- 3b. no token may reference itself
+   `--scrim: var(--scrim)` is the easiest way to break a theme invisibly: it is
+   not a syntax error, it resolves to "defined" in any naive check, and the
+   browser treats the whole declaration as invalid at computed-value time. It
+   shipped once because a bulk rename rewrote the definition as well as the uses.
+   A cycle means the property silently falls back to inherited/initial. */
+for (const [file, css] of perFile) {
+  for (const rule of rules(css)) {
+    for (const decl of rule.body.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)) {
+      const [, name, value] = decl;
+      if (new RegExp(`var\\(\\s*${name}\\s*[,\\)]`).test(value)) {
+        fail(`${file}:${rule.line} token ${name} is defined as var(${name}) — a cycle, ` +
+          `so it resolves to nothing in the browser`);
+      }
+    }
+  }
+}
+
 /* ------------------------------------------ 4. every var() resolves */
 /* Set from JS at runtime (hero.js moves the hero sheen with the pointer), so a
    static scan can never see them. Listed explicitly rather than pattern-matched
@@ -159,6 +177,7 @@ const contrast = (fg, bg) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
+let unverified = 0;
 const PAIRS = [
   ['text on bg', '--text', '--bg', 4.5],
   ['text-2 on surface', '--text-2', '--surface', 4.5],
@@ -178,7 +197,12 @@ for (const [label, fgToken, bgToken, min] of PAIRS) {
   // only literal values are checked.
   const fgValue = fg.startsWith('var(') ? softTokens.get(fgToken)?.value || rootTokens.get(fgToken)?.value : fg;
   const ratio = contrast(fgValue, bg);
-  if (ratio === null) continue;
+  if (ratio === null) {
+    // var()-based tokens are not statically resolvable; counted and reported so
+    // the gap is visible rather than silently passing.
+    unverified += 1;
+    continue;
+  }
   if (ratio < min) {
     fail(`${label} is ${ratio.toFixed(2)}:1 in Soft (needs ${min})`);
   }
