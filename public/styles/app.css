@@ -245,6 +245,10 @@
   --sidebar-w: 248px;
   --page-pad: 16px;
   --safe-b: env(safe-area-inset-bottom, 0px);
+  /* Top inset for the notch / Dynamic Island / Android status bar. index.html
+     sets viewport-fit=cover, so without this the sticky header draws under the
+     cutout on every modern phone. */
+  --safe-t: env(safe-area-inset-top, 0px);
 }
 
 @media (min-width: 768px) {
@@ -669,6 +673,12 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: hidden;
+  /* A phone is ~360px wide. One long invite code, email address or unbroken
+     place name in a narrow column is enough to force the whole page wider and
+     produce the sideways scroll that makes a site feel broken on mobile.
+     `anywhere` rather than `break-word` because these are single tokens with
+     no break opportunity at all. */
+  overflow-wrap: anywhere;
 }
 img, svg, video, canvas { display: block; max-width: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -902,6 +912,13 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .btn-block { width: 100%; }
 .btn-icon { width: 40px; min-width: 40px; padding: 0; }
 .btn-icon.btn-sm { width: 32px; min-width: 32px; }
+/* On a touch screen every control under ~44px is a miss waiting to happen.
+   The pointer query keeps the compact sizes on desktop, where they are
+   deliberate, and grows them only where a thumb is doing the aiming. */
+@media (pointer: coarse) {
+  .btn-icon { width: 44px; min-width: 44px; min-height: 44px; }
+  .btn-icon.btn-sm { width: 40px; min-width: 40px; min-height: 40px; }
+}
 
 .btn.loading { color: transparent !important; pointer-events: none; }
 .btn.loading::after {
@@ -928,7 +945,8 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .segmented button .icon { width: 15px; height: 15px; }
 
 /* ---------------------------------------------------------------- layout */
-.app-shell { display: flex; min-height: 100dvh; background: var(--bg); }
+.app-shell { display: flex; min-height: 100vh;
+ min-height: 100dvh; background: var(--bg); }
 /* Two layers: the lavender wash, then a very fine grain. The grain is what
    stops a large light background reading as a flat block of colour — it is
    almost invisible per pixel and does most of the work up close. Inlined as an
@@ -948,12 +966,18 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
    field, not a pitch. */
 .auth-layout {
   position: relative; display: flex; flex-direction: column;
+  min-height: 100vh;
   min-height: 100dvh; z-index: 1;
 }
 .auth-main {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  flex: 1; padding: 76px var(--page-pad) calc(32px + var(--safe-b));
-  gap: 18px; text-align: center;
+  flex: 1;
+  /* 76px cleared a topbar that is no longer there. What this actually needs is:
+     room for the notch, then a little breathing space. It also has to survive a
+     568px-tall screen, so the top padding shrinks with the viewport instead of
+     pushing the card off the bottom. */
+  padding: calc(var(--safe-t) + clamp(20px, 6vh, 44px)) var(--page-pad) calc(28px + var(--safe-b));
+  gap: 16px; text-align: center;
 }
 .auth-topbar { position: absolute; top: 0; right: 0; left: 0; display: flex; align-items: center; justify-content: space-between; padding: 16px var(--page-pad); z-index: 3; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
@@ -1044,10 +1068,17 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 }
 
 /* ------------------------------ app frame */
-.shell { display: grid; grid-template-columns: 1fr; grid-template-rows: auto 1fr; min-height: 100dvh; position: relative; z-index: 1; }
+.shell { display: grid; grid-template-columns: 1fr; grid-template-rows: auto 1fr; min-height: 100vh;
+ min-height: 100dvh; position: relative; z-index: 1; }
 .app-header {
   position: sticky; top: 0; z-index: 40; height: var(--header-h);
-  display: flex; align-items: center; gap: 10px; padding: 0 var(--page-pad);
+  display: flex; align-items: center; gap: 10px;
+  /* viewport-fit=cover means the page runs under the notch on iOS and under
+     the status bar on Android. The header is the topmost strip, so it is the
+     one element that must pay the safe-area inset back. */
+  padding: 0 var(--page-pad);
+  margin-top: calc(-1 * var(--safe-t));
+  padding-top: var(--safe-t);
   background: var(--scrim); backdrop-filter: blur(16px) saturate(1.3);
   border-bottom: 1px solid var(--border-soft);
 }
@@ -1077,6 +1108,7 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
   .body-wrap { display: contents; }
   .sidebar {
     display: flex; flex-direction: column; gap: 4px; position: sticky; top: var(--header-h);
+    height: calc(100vh - var(--header-h));
     height: calc(100dvh - var(--header-h)); padding: 18px 14px;
     border-right: 1px solid var(--border-soft); background: var(--scrim-3);
     overflow-y: auto;
@@ -1110,11 +1142,28 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
   background: var(--scrim-2); backdrop-filter: blur(18px);
   border-top: 1px solid var(--border-soft);
 }
-.bottom-nav button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border-radius: 12px; color: var(--text-3); font-size: 0.63rem; font-weight: 600; letter-spacing: 0.01em; }
-.bottom-nav button .icon { width: 21px; height: 21px; }
+/* Five targets across a phone leaves ~62px each at 320px wide, so the label
+   has to be short, legible and clipped rather than wrapping. 0.63rem was too
+   small to read on a phone at arm's length; 0.68rem with a 1px clamp is the
+   smallest that still reads. `min-width: 0` is what lets the text shrink
+   instead of forcing the grid wider than the viewport. */
+.bottom-nav button {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; padding: 7px 2px; border-radius: 12px; min-width: 0;
+  color: var(--text-3); font-size: 0.68rem; font-weight: 600;
+  letter-spacing: 0.005em; line-height: 1.1;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bottom-nav button .icon { width: 21px; height: 21px; flex: 0 0 auto; }
 .bottom-nav button.active { color: var(--wine-bright); background: var(--wine-soft); }
-.bottom-nav button .nav-dot { position: absolute; top: 4px; right: calc(50% - 16px); width: 7px; height: 7px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px var(--bg); }
-.bottom-nav button { position: relative; }
+/* The pending dot sits on the icon, not floating beside it: `right` used to be
+   a magic 16px that overlapped the icon at some widths and clipped at others. */
+.bottom-nav button .nav-dot {
+  position: absolute; top: 5px; left: calc(50% + 7px);
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--red); box-shadow: 0 0 0 2px var(--bg);
+}
 @media (min-width: 1024px) { .bottom-nav { display: none; } .app-main { padding-bottom: 40px; } }
 
 /* ---------------------------------------------------------------- cards */
@@ -1584,7 +1633,32 @@ body.is-offline .offline-bar { display: flex; }
 .tooltip:hover::after { opacity: 1; transform: translateX(-50%) translateY(0); }
 
 /* scroll helper */
-.scroll-x { overflow-x: auto; }
+/* Horizontal scroller for the access matrix. A sideways scroll with no cue
+   reads as a cut-off table, so the edges get a soft fade that only appears
+   while there is more content in that direction. `overscroll-behavior-x`
+   stops the swipe from turning into a browser back-gesture. */
+.scroll-x {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  background:
+    linear-gradient(90deg, var(--surface) 30%, transparent) left / 24px 100% no-repeat,
+    linear-gradient(270deg, var(--surface) 30%, transparent) right / 24px 100% no-repeat,
+    radial-gradient(farthest-side at 0 50%, rgba(var(--shadow-rgb), 0.4), transparent) left / 12px 100% no-repeat,
+    radial-gradient(farthest-side at 100% 50%, rgba(var(--shadow-rgb), 0.4), transparent) right / 12px 100% no-repeat;
+  background-attachment: local, local, scroll, scroll;
+}
+/* The matrix is always wider than a phone. At that size the switches were
+   38x22 targets, which is fine to see and hard to hit; give them a bigger
+   track and more column breathing room below 560px. */
+@media (max-width: 560px) {
+  .matrix th, .matrix td { padding: 10px 4px; }
+  .matrix thead th { font-size: 0.66rem; letter-spacing: 0.03em; }
+  .matrix .switch-track { width: 44px; height: 26px; }
+  .matrix .switch-track::after { width: 20px; height: 20px; }
+  .matrix input:checked + .switch-track::after { transform: translateX(18px); }
+}
 
 /* print */
 @media print { .sidebar, .app-header, .bottom-nav, .map-toolbar { display: none !important; } }
@@ -1678,6 +1752,23 @@ body.is-offline .offline-bar { display: flex; }
   .stat-meta strong { font-size: 1.05rem; }
   .map-toolbar { padding: 8px; gap: 6px; }
   .segmented button { padding: 0 9px; font-size: .75rem; }
+
+  /* Street / Satellite / 3D plus Refresh is more control than fits one row at
+     360px, and wrapping a pill-shaped segmented control breaks its border.
+     Let it fill the row and scroll inside itself instead of overflowing. */
+  .map-toolbar .segmented {
+    margin-right: 0; flex: 1 1 100%;
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .map-toolbar .segmented::-webkit-scrollbar { display: none; }
+  .map-toolbar .segmented button { flex: 1 0 auto; }
+
+  /* Zoom buttons are 34px, which is a hard target for a thumb over a live map. */
+  .map-zoom-controls button { width: 40px; height: 40px; }
+
+  /* The legend is the densest text on the map; two rows of pills over a small
+     map obscures the thing the user came to look at. */
+  .map-legend { font-size: 0.68rem; gap: 6px; padding: 6px 9px; max-width: calc(100vw - 24px); }
 }
 
 /* alert element (auth) */
