@@ -107,13 +107,20 @@ describe('signup validation', () => {
   });
 
   test('normalizes equivalent phone formats to one account', async () => {
-    const plain = '9876123456';
+    // Was a hard-coded 9876123456. Fixed numbers are fine in a serial suite and
+    // a landmine in a parallel one: any file that happens to draw the same digits
+    // makes this 201 come back 409. The point of the test is the *format*, not
+    // the number, so the digits are taken from the collision-proof generator and
+    // the two spellings are built from them.
+    const digits = uniquePhone(7).replace('+91', '');
+    const plain = digits;
+    const spaced = `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
     const client = newClient();
     const res = await client.post('/api/auth/signup', { name: 'Format Test', phone: plain, password: VALID_PASSWORD, confirmPassword: VALID_PASSWORD });
     assert.equal(res.status, 201);
-    assert.equal(res.body.user.phone, '+919876123456');
+    assert.equal(res.body.user.phone, `+91${digits}`);
     const dup = newClient();
-    const again = await dup.post('/api/auth/signup', { name: 'Format Two', phone: '+91 98761 23456', password: VALID_PASSWORD, confirmPassword: VALID_PASSWORD });
+    const again = await dup.post('/api/auth/signup', { name: 'Format Two', phone: spaced, password: VALID_PASSWORD, confirmPassword: VALID_PASSWORD });
     assert.equal(again.status, 409);
   });
 });

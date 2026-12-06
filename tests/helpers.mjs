@@ -111,9 +111,32 @@ export function newClient() {
   return new Client(baseUrl);
 }
 
+// Test files run in PARALLEL processes against one database, so a random phone
+// can collide with another file's — which surfaces as an occasional 400 from a
+// test that expected 201 ("signup validation", roughly one run in three).
+//
+// A per-process block derived from the pid is not enough on its own: pids that
+// differ by the modulo (e.g. 101 and 1101 with % 1000) land in the same block
+// and collide again. So the block is seeded from pid AND a random offset, and a
+// global registry is consulted so a number is never handed out twice even if
+// two blocks do overlap. The counter keeps calls within a file unique.
+const usedPhones = new Set();
+const blockBase = 7000000000
+  + (process.pid % 10000) * 100000
+  + Math.floor(Math.random() * 100000);
+let phoneCounter = 0;
+
 export function uniquePhone(seed = 0) {
-  const base = 9000000000 + Math.floor(Math.random() * 899999999) + seed;
-  return `+91${base}`;
+  for (let attempt = 0; attempt < 10000; attempt += 1) {
+    phoneCounter += 1;
+    const base = blockBase + (phoneCounter % 100000) * 7 + seed;
+    const phone = `+91${base}`;
+    if (!usedPhones.has(phone)) {
+      usedPhones.add(phone);
+      return phone;
+    }
+  }
+  throw new Error('uniquePhone exhausted its range');
 }
 
 export const VALID_PASSWORD = 'FamilyCircle99';

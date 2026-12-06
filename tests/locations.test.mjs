@@ -373,6 +373,25 @@ describe('static assets & PWA', () => {
     assert.match(js.text, /import/);
   });
 
+  test('the offline shell lists every JS module the app imports', async () => {
+    // A module missing from the service-worker precache boots fine online and
+    // fails only for a user who is offline — the worst place to find out. The
+    // shell list is derived from disk here, so adding a module without adding it
+    // to sw.js fails the suite instead of a user's flight.
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const dir = join(process.cwd(), 'public', 'js');
+    const modules = readdirSync(dir).filter((f) => f.endsWith('.js'));
+    const sw = readFileSync(join(process.cwd(), 'public', 'sw.js'), 'utf8');
+    const missing = modules.filter((m) => !sw.includes(`'/js/${m}'`));
+    assert.deepEqual(missing, [], `sw.js SHELL_ASSETS is missing: ${missing.join(', ')}`);
+
+    // And the reverse: the shell must not name a module that no longer exists.
+    const listed = [...sw.matchAll(/'\/js\/([a-z-]+\.js)'/g)].map((m) => m[1]);
+    const ghosts = listed.filter((f) => !modules.includes(f));
+    assert.deepEqual(ghosts, [], `sw.js precaches files that do not exist: ${ghosts.join(', ')}`);
+  });
+
   test('missing static file is a real 404, not the SPA shell', async () => {
     const res = await newClient().get('/icons/nope-404.png');
     assert.equal(res.status, 404);

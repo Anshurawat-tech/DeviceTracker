@@ -26,6 +26,11 @@ function harness({ reducedMotion = false } = {}) {
   const { window } = dom;
   const fills = [];
 
+  // getContext() returns a new object per call, so the hero card and the page
+  // surface get independent contexts. Sharing one would let the hero's
+  // clearRect() wipe the page's rings every frame — a bug real canvases cannot
+  // have, so the harness must not invent it. `fills` is captured in closure,
+  // which is what lets the assertions see paint activity from either surface.
   window.HTMLCanvasElement.prototype.getContext = () => ({
     setTransform() {}, clearRect() {}, beginPath() {}, arc() {}, fill() {},
     createRadialGradient: () => ({ addColorStop() {} }),
@@ -163,6 +168,71 @@ test('the ripple canvas is inside the card, not painted out behind it', () => {
   assert.match(rule[1], /pointer-events:\s*none/, 'the canvas must not eat pointer events meant for the scene');
 });
 
+test('a page-wide canvas spans the site, not just the hero box', () => {
+  const canvas = page.getElementById('page-ripple');
+  assert.ok(canvas, 'the page-wide ripple canvas is missing');
+  assert.equal(canvas.parentElement.id, 'home-screen',
+    'the page ripple must cover the whole marketing page, so it belongs to #home-screen');
+  assert.ok(!page.getElementById('hero-3d').contains(canvas),
+    'the page ripple must not be nested inside the hero card');
+  assert.equal(canvas.getAttribute('aria-hidden'), 'true', 'decoration must not reach a screen reader');
+
+  const css = fs.readFileSync(path.join(ROOT, 'public/styles/home.css'), 'utf8');
+  const rule = css.match(/\.home-page-ripple\s*\{([^}]*)\}/);
+  assert.ok(rule, '.home-page-ripple rule is missing');
+  assert.match(rule[1], /position:\s*fixed/, 'the ripple must follow the cursor while the page scrolls');
+  assert.match(rule[1], /pointer-events:\s*none/, 'a full-page overlay must never eat clicks');
+  assert.match(rule[1], /z-index:\s*-1/, 'it must sit behind the copy it is drawn under');
+});
+
+test('page ripple spawns rings from raw viewport coordinates and settles', () => {
+  const h = harness();
+  assert.ok(h.window.__fcPageRippleApi, 'page ripple did not initialise');
+  const before = h.fills.length;
+
+  // Two moves in the same millisecond: the first is inside the throttle window
+  // opened by whatever ran before it, the second is not. The page surface reads
+  // raw viewport coords, so no getBoundingClientRect is involved.
+  const section = h.doc.getElementById('home-screen');
+  section.dispatchEvent(new h.window.MouseEvent('pointermove', { clientX: 300, clientY: 850, bubbles: true }));
+  section.dispatchEvent(new h.window.MouseEvent('pointermove', { clientX: 320, clientY: 900, bubbles: true }));
+
+  assert.ok(h.frames.length > 0, 'no frame was scheduled for the page surface');
+  h.pump();
+  assert.ok(h.fills.length > before, 'no ring was painted for the page surface');
+});
+
+// The ripple is painted on a fixed, full-viewport canvas at z-index -1. If any
+// section painted an opaque background above it, the effect would be invisible
+// below the hero — exactly the bug the user reported. Pin the layering.
+test('the page ripple layer stays behind copy but above the page fill', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public/styles/home.css'), 'utf8');
+  const homeRule = css.match(/\.home\s*\{([^}]*)\}/);
+  assert.ok(homeRule, '.home rule is missing');
+  // Without a stacking context on .home, z-index:-1 would escape behind the
+  // page background and vanish entirely.
+  assert.match(homeRule[1], /position:\s*relative/, '.home must establish position');
+  assert.match(homeRule[1], /z-index:\s*1/, '.home must establish a stacking context');
+
+  const rule = css.match(/\.home-page-ripple\s*\{([^}]*)\}/)[1];
+  assert.match(rule, /position:\s*fixed/);
+  assert.match(rule, /z-index:\s*-1/);
+
+  // The hero canvas must remain scoped to its card, not become a second overlay.
+  const heroRule = css.match(/\.home-ripple\s*\{([^}]*)\}/)[1];
+  assert.match(heroRule, /position:\s*absolute/, 'the hero ripple must not cover the page');
+});
+
+test('page ripple ignores touch pointers so a tap does not leave a ring behind', () => {
+  const h = harness();
+  const before = h.fills.length;
+  const ev = new h.window.MouseEvent('pointermove', { clientX: 100, clientY: 100, bubbles: true });
+  Object.defineProperty(ev, 'pointerType', { value: 'touch' });
+  h.doc.getElementById('home-screen').dispatchEvent(ev);
+  h.pump();
+  assert.equal(h.fills.length, before, 'a touch pointer spawned a page ripple');
+});
+
 test('hero.js is cached by the service worker for offline use', () => {
   const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
   assert.match(sw, /'\/js\/hero\.js'/, 'hero.js is missing from the SW shell assets');
@@ -171,4 +241,159 @@ test('hero.js is cached by the service worker for offline use', () => {
 test('hero.js is loaded as a module, not inline (CSP forbids inline script)', () => {
   assert.match(html, /<script type="module" src="\/js\/hero\.js">/);
   assert.ok(!/<script>(?![^]*?<\/script>\s*<\/body>)/.test(html), 'index.html gained an inline script');
+});
+
+/* ------------------------------------------------- interactive member picking
+   The chips and pins are the only place the preview does something back. The
+   failure mode is the same as the tilt's — nothing throws, it just stops
+   responding — so drive the real handlers and read the rendered state. */
+
+test('the chips and pins are focusable buttons, not decoration', () => {
+  const d = new JSDOM(html).window.document;
+  const chips = [...d.querySelectorAll('[data-hero-member]')];
+  const pins = [...d.querySelectorAll('[data-hero-jump]')];
+  assert.equal(chips.length, 3, `expected 3 chips, found ${chips.length}`);
+  assert.equal(pins.length, 3, `expected 3 pins, found ${pins.length}`);
+  // aria-hidden on the wrapper would hide these from assistive tech while
+  // leaving them tabbable, which is the worst of both.
+  for (const el of [...chips, ...pins]) {
+    assert.equal(el.tagName, 'BUTTON', `${el.className} is not a button`);
+  }
+  const wrapper = d.querySelector('.home-preview');
+  assert.equal(wrapper.getAttribute('aria-hidden'), null,
+    'the preview is aria-hidden, so its buttons are unreachable');
+  for (const chip of chips) {
+    assert.ok(chip.getAttribute('aria-pressed') !== null,
+      'a chip is missing aria-pressed');
+  }
+});
+
+test('hovering a chip previews that member on the mini map', () => {
+  const h = harness();
+  const card = h.doc.getElementById('hero-3d-card');
+  const chip = card.querySelector('[data-hero-member="aarav"]');
+  assert.equal(card.dataset.heroFocus, 'priya', 'unexpected initial selection');
+
+  chip.dispatchEvent(new h.window.MouseEvent('pointerenter', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'aarav', 'hover did not move the selection');
+  assert.equal(card.querySelector('[data-hero-readout] b').textContent, 'Aarav');
+  assert.match(card.querySelector('[data-hero-caption]').textContent, /Aarav is sharing from School/);
+  assert.ok(card.querySelector('.home-phone-pin.p1').classList.contains('is-active'),
+    'the Aarav pin is not marked active');
+});
+
+test('leaving a chip restores the committed choice', () => {
+  const h = harness();
+  const card = h.doc.getElementById('hero-3d-card');
+  const chip = card.querySelector('[data-hero-member="dev"]');
+
+  chip.dispatchEvent(new h.window.MouseEvent('pointerenter', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'dev');
+  chip.dispatchEvent(new h.window.MouseEvent('pointerleave', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'priya', 'hover leaked into the committed state');
+});
+
+test('clicking a chip commits it, and the styles follow', () => {
+  const h = harness();
+  const card = h.doc.getElementById('hero-3d-card');
+  const chip = card.querySelector('[data-hero-member="dev"]');
+
+  chip.dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'dev');
+  assert.equal(chip.getAttribute('aria-pressed'), 'true');
+  assert.equal(card.querySelector('[data-hero-member="priya"]').getAttribute('aria-pressed'), 'false');
+  assert.ok(chip.classList.contains('is-active'));
+  assert.ok(card.classList.contains('is-poked'), 'the card did not acknowledge the click');
+
+  // Mousing away must not undo a click.
+  chip.dispatchEvent(new h.window.MouseEvent('pointerleave', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'dev', 'the committed choice was lost on leave');
+});
+
+test('clicking a pin on the phone screen selects that member', () => {
+  const h = harness();
+  const card = h.doc.getElementById('hero-3d-card');
+  card.querySelector('[data-hero-jump="aarav"]')
+    .dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'aarav');
+  assert.equal(card.querySelector('[data-hero-readout] b').textContent, 'Aarav');
+  assert.equal(card.querySelector('[data-hero-acc]').textContent, '±18 m',
+    'the accuracy chip did not follow the selection');
+});
+
+test('the readout and caption are seeded, not blank, before any interaction', () => {
+  const d = new JSDOM(html).window.document;
+  const readout = d.querySelector('[data-hero-readout]');
+  assert.ok(readout.querySelector('b').textContent.trim(), 'the readout has no name');
+  assert.ok(readout.querySelector('small').textContent.trim(), 'the readout has no place');
+  assert.match(d.querySelector('[data-hero-caption]').textContent, /is sharing from/);
+});
+
+test('reduced motion keeps the picking, drops the motion', () => {
+  const h = harness({ reducedMotion: true });
+  assert.equal(h.api.tilt, false);
+  const card = h.doc.getElementById('hero-3d-card');
+  card.querySelector('[data-hero-member="dev"]')
+    .dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'dev',
+    'reduced-motion users lost the member picking');
+});
+
+/* The card's middle used to be empty. The radar blips are what fills it, and
+   they are a second selector — not decoration. These fail if the blips go back
+   to being spans, or if the middle is emptied out again. */
+
+test('the card has selectable radar blips in its empty middle', () => {
+  const d = new JSDOM(html).window.document;
+  const blips = [...d.querySelectorAll('[data-hero-blip]')];
+  assert.equal(blips.length, 3, `expected 3 blips, found ${blips.length}`);
+  for (const blip of blips) {
+    assert.equal(blip.tagName, 'BUTTON', `${blip.className} is not a button`);
+    assert.ok(blip.getAttribute('aria-label'), 'a blip has no accessible name');
+  }
+  // The radar layer must not be aria-hidden: it holds the buttons.
+  assert.equal(d.querySelector('.home-layer-radar').getAttribute('aria-hidden'), null,
+    'the radar is aria-hidden, so its blips are unreachable');
+  // Each blip needs a visible tag to answer "who is that".
+  for (const tag of d.querySelectorAll('.home-blip-tag')) {
+    assert.ok(tag.textContent.trim(), 'a blip tag is empty');
+  }
+});
+
+test('clicking a radar blip selects that member everywhere', () => {
+  const h = harness();
+  const card = h.doc.getElementById('hero-3d-card');
+  card.querySelector('[data-hero-blip="dev"]')
+    .dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'dev');
+  assert.equal(card.querySelector('[data-hero-readout] b').textContent, 'Dev');
+  assert.equal(card.querySelector('[data-hero-acc]').textContent, '±12 m');
+  assert.ok(card.querySelector('.home-phone-pin.p3').classList.contains('is-active'),
+    'the phone pin did not follow the blip');
+  assert.ok(card.querySelector('[data-hero-member="dev"]').classList.contains('is-active'),
+    'the chip did not follow the blip');
+  assert.equal(card.querySelector('[data-hero-blip="dev"]').getAttribute('aria-pressed'), 'true');
+});
+
+test('hovering a blip previews, leaving restores, clicking commits', () => {
+  const h = harness();
+  const card = h.doc.getElementById('hero-3d-card');
+  const blip = card.querySelector('[data-hero-blip="aarav"]');
+  blip.dispatchEvent(new h.window.MouseEvent('pointerenter', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'aarav');
+  blip.dispatchEvent(new h.window.MouseEvent('pointerleave', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'priya', 'hover leaked into the committed state');
+  blip.dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
+  blip.dispatchEvent(new h.window.MouseEvent('pointerleave', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'aarav', 'the committed blip was lost on leave');
+});
+
+test('the radar and route layers are present and decorative only', () => {
+  const d = new JSDOM(html).window.document;
+  for (const sel of ['.home-layer-radar', '.home-radar-sweep', '.home-radar-ring-1',
+    '.home-radar-ring-3', '.home-layer-route', '.home-route-line']) {
+    assert.ok(d.querySelector(sel), `${sel} is missing`);
+  }
+  assert.equal(d.querySelector('.home-radar-sweep').getAttribute('aria-hidden'), 'true');
+  assert.equal(d.querySelector('.home-layer-route').getAttribute('aria-hidden'), 'true');
 });

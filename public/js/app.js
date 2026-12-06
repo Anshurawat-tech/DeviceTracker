@@ -15,6 +15,7 @@ import * as realtime from './realtime.js';
 import * as maps from './maps.js';
 import * as views from './views.js';
 import { installPWA } from './install.js';
+import { initTheme, setTheme, currentTheme, THEME_META } from './theme.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -31,6 +32,13 @@ let installedBindings = false;
 
 /* ==================================================================== boot */
 async function boot() {
+  // Applied first so the very first paint after boot matches what the pre-paint
+  // script in index.html already chose; this also picks up cross-tab changes.
+  initTheme();
+  syncThemeLabels();
+  // A theme changed in another tab arrives as a storage event; theme.js applies
+  // it, and this keeps the "current theme" labels from going stale.
+  window.addEventListener('fc:themechange', syncThemeLabels);
   bindGlobalActions();
   bindAuthTabs();
   bindAuthForms();
@@ -387,9 +395,13 @@ function renderChrome() {
   const sideAvatar = $('#side-avatar');
   sideAvatar.textContent = initials(name);
   sideAvatar.dataset.tone = String(toneFor(me?.id || name));
+  // The header avatar doubles as the settings trigger, so it carries the user's
+  // initials and tone. Guarded: chrome should degrade, never abort the render.
   const headerAvatar = $('#header-avatar');
-  headerAvatar.textContent = initials(name);
-  headerAvatar.dataset.tone = String(toneFor(me?.id || name));
+  if (headerAvatar) {
+    headerAvatar.textContent = initials(name);
+    headerAvatar.dataset.tone = String(toneFor(me?.id || name));
+  }
 
   const family = activeFamily();
   $('#header-family').textContent = family?.name || 'FamilyCircle';
@@ -433,7 +445,7 @@ function updateSharingBadge() {
 
 /* ================================================================ routing */
 const VIEW_TITLES = {
-  overview: 'Overview', map: 'Live map', members: 'Members', safety: 'Safety', permissions: 'Permissions', account: 'Account settings',
+  overview: 'Dashboard', map: 'Live map', members: 'Members', safety: 'Safety', permissions: 'Permissions', account: 'Account settings',
 };
 
 function switchView(name, { force = false } = {}) {
@@ -588,6 +600,9 @@ function bindGlobalActions() {
     const navEl = event.target.closest('[data-nav]');
     if (navEl && !navEl.disabled) {
       event.preventDefault();
+      // Opening Settings is a fresh visit, so it starts on the first tab rather
+      // than wherever the user happened to leave it last time.
+      if (navEl.dataset.nav === 'account') views.resetAccountTab();
       switchView(navEl.dataset.nav);
       return;
     }
@@ -627,6 +642,19 @@ function bindGlobalActions() {
   });
 }
 
+/**
+ * Keep every "current theme" label on the page honest.
+ *
+ * The topbar trigger, the auth-screen trigger and the Settings > Appearance row
+ * all show the theme's name, and any of them can be on screen when it changes.
+ * There is deliberately no single id to update: the same row is rendered in
+ * more than one place, so this walks the marker attribute instead.
+ */
+function syncThemeLabels() {
+  const label = THEME_META[currentTheme()]?.label ?? '';
+  $$('[data-theme-badge]').forEach((el) => { el.textContent = label; });
+}
+
 async function handleAction(action, el, event) {
   try {
     switch (action) {
@@ -641,6 +669,27 @@ async function handleAction(action, el, event) {
       case 'back-home': {
         if (event) event.preventDefault();
         return showHome();
+      }
+      case 'set-theme': {
+        const name = el.dataset.themeName;
+        if (!name) return undefined;
+        // Choosing the theme that is already on is a no-op, not a re-toast: the
+        // sheet stays open after a pick so you can compare, and clicking the
+        // current row again should do nothing rather than nag.
+        if (name === currentTheme()) return undefined;
+        const applied = setTheme(name);
+        toast(`${THEME_META[applied].label} theme on`, { type: 'info', duration: 1800 });
+        syncThemeLabels();
+        if (currentView === 'account') {
+          views.renderAccount($('#account-content'), {
+            sessions: sessionsCache, sessionsError, health: healthCache, tab: views.currentAccountTab(),
+          });
+        }
+        // The picker lives in a sheet, which is not part of the page render, so
+        // redraw it or the tick stays on the theme chosen before this one.
+        const sheet = document.querySelector('[data-sheet]');
+        if (sheet) views.renderThemePickerSheet(sheet, { focus: name });
+        return undefined;
       }
       case 'refresh': return await doRefresh(el);
       case 'start-sharing': return await startSharing();
@@ -661,6 +710,19 @@ async function handleAction(action, el, event) {
         return;
       }
       case 'rotate-invite': return await rotateInvite();
+      case 'members-add': {
+        // The add-member path IS the invite code. It lives in the Add member
+        // card; scroll it into view instead of duplicating the code up top.
+        const card = $('#members-content .invite-box')?.closest('.card');
+        if (!card) {
+          toast('Only the family host can add members.', { type: 'info' });
+          return;
+        }
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.classList.add('flash-highlight');
+        setTimeout(() => card.classList.remove('flash-highlight'), 1200);
+        return;
+      }
       case 'open-create': return openCreateFamilyModal();
       case 'open-join': return openJoinFamilyModal();
       case 'open-install': return openInstallModal();
@@ -678,6 +740,33 @@ async function handleAction(action, el, event) {
       case 'delete-contact': return await removeContact(el.dataset.contact);
       case 'edit-profile': return openEditProfileModal();
       case 'refresh-sessions': return loadSessions(true);
+      /* The settings rows open thin sheets. Each one is a single job, so the
+         settings screen itself stays a list rather than a wall of forms. */
+      case 'open-theme-picker': return views.openSheet(views.renderThemePickerSheet);
+      case 'open-password': return views.openSheet(views.renderPasswordSheet);
+      case 'open-devices': {
+        devicesSheetOpen = true;
+        const opened = views.openSheet((root) => {
+          views.renderDevicesSheet(root, { sessions: sessionsCache, sessionsError });
+        }, { onClose: () => { devicesSheetOpen = false; } });
+        if (sessionsCache === null && !sessionsError) loadSessions();
+        return opened;
+      }
+      case 'account-tab': {
+        const tab = el.dataset.tab;
+        if (!tab) return undefined;
+        views.renderAccount($('#account-content'), {
+          sessions: sessionsCache, sessionsError, health: healthCache, tab,
+        });
+        bindViewSpecificHandlers();
+        if (tab === 'security' && sessionsCache === null && !sessionsError) loadSessions();
+        return undefined;
+      }
+      case 'open-settings': {
+        // The header button and the page list both mean "go to Settings".
+        switchView('account');
+        return undefined;
+      }
       case 'revoke-session': return await revokeSession(el.dataset.session);
       case 'revoke-other-sessions': return await revokeOtherSessions();
       case 'clear-local': return await clearLocal();
@@ -1362,6 +1451,10 @@ async function removeContact(id) {
 }
 
 /* ================================================================= account */
+/* The devices row lives on the settings screen but its list lives in a sheet, so
+   this flag lets loadSessions() refresh the sheet the user is looking at. */
+let devicesSheetOpen = false;
+
 async function loadSessions(showToast = false) {
   try {
     const result = await data.loadSessions();
@@ -1377,6 +1470,12 @@ async function loadSessions(showToast = false) {
   if (currentView === 'account') {
     views.renderAccount($('#account-content'), { sessions: sessionsCache, sessionsError, health: healthCache });
     bindViewSpecificHandlers();
+  }
+  // The devices sheet shows the same list; keep it honest while it is open.
+  if (devicesSheetOpen) {
+    const panel = document.querySelector('[data-sheet]');
+    if (panel) views.renderDevicesSheet(panel, { sessions: sessionsCache, sessionsError });
+    else devicesSheetOpen = false;
   }
 }
 
@@ -1531,7 +1630,9 @@ function openInstallModal() {
     });
     return;
   }
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+  const standalone = (typeof window.matchMedia === 'function'
+    ? window.matchMedia('(display-mode: standalone)').matches
+    : false) || window.navigator.standalone;
   openModal({
     title: standalone ? 'FamilyCircle is installed' : 'Install FamilyCircle',
     iconName: 'download',
@@ -1557,18 +1658,15 @@ function openSecurityModal() {
     iconName: 'shield-check',
     iconTone: 'green',
     wide: true,
+    subtitle: 'How your account and location data are protected.',
     body: `<div class="stack-sm">
       <div class="security-list">
-        <div class="security-item">${icon('lock')}<span>Password hashing <small>scrypt N=32768, per-user 16-byte salt, 64-byte digest. Optional Argon2id verification and PBKDF2-SHA512 supported.</small></span></div>
-        <div class="security-item">${icon('key')}<span>Session tokens <small>32 random bytes, stored server-side only as HMAC-SHA256 hashes. Cookie is HttpOnly, SameSite, Secure in production.</small></span></div>
-        <div class="security-item">${icon('shield')}<span>CSRF <small>Double-submit token bound to the session, required on every state-changing request.</small></span></div>
-        <div class="security-item">${icon('database')}<span>Location encryption <small>Latitude/longitude are AES-256-GCM encrypted before storage; only decrypted for authorized viewers.</small></span></div>
-        <div class="security-item">${icon('users')}<span>Authorization <small>Every request re-checks the logged-in account and family membership. A room code alone is never enough.</small></span></div>
-        <div class="security-item">${icon('wifi')}<span>Realtime <small>WebSocket upgrades require the session cookie and a trusted origin; per-viewer filtering runs on every broadcast.</small></span></div>
-        <div class="security-item">${icon('clock')}<span>Sessions <small>Sliding 7-day expiry with a 30-day hard limit, revoked instantly on logout or password change.</small></span></div>
-        <div class="security-item">${icon('shield-check')}<span>Privacy defaults <small>Host location hidden from members by default. Pending and revoked members never receive coordinates.</small></span></div>
+        <div class="security-item">${icon('lock')}<span>Your password <small>Hashed with a memory-hard algorithm and a per-user salt — never stored in readable form.</small></span></div>
+        <div class="security-item">${icon('key')}<span>Your sign-in <small>Kept in a secure cookie that page scripts cannot read. Revoked the moment you sign out.</small></span></div>
+        <div class="security-item">${icon('database')}<span>Your location <small>Encrypted before it is saved, and only decrypted for the people your host approved.</small></span></div>
+        <div class="security-item">${icon('users')}<span>Who can see it <small>Every request re-checks your membership. An invite code alone is never enough.</small></span></div>
       </div>
-      <div class="alert alert-info">${icon('info')}<div>Browser location sharing stops when the tab is closed or the OS suspends it. Guaranteed background tracking requires the planned native app shell.</div></div>
+      <div class="alert alert-info">${icon('info')}<div>Location sharing stops when the tab is closed. Background tracking would need a native app.</div></div>
     </div>`,
     actions: [{ label: 'Close', value: 'close', variant: 'btn-primary' }],
   });

@@ -26,5 +26,8 @@ export async function installPWA() {
 }
 
 export function isStandalone() {
-  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const standalone = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(display-mode: standalone)').matches
+    : false;
+  return standalone || window.navigator.standalone === true;
 }

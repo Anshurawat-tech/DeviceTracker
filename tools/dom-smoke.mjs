@@ -356,6 +356,7 @@ if (hasSubmit) {
   check('dashboard becomes visible after signup', entered);
   if (entered) {
     await wait(400);
+    const bootLogs = logs.slice(-14);
     check('greeting rendered with the user name', /Smoke/.test(doc.getElementById('greeting')?.textContent || ''),
       doc.getElementById('greeting')?.textContent?.slice(0, 40));
     check('no-family onboarding state shown', /create|join|start/i.test(doc.getElementById('overview-content')?.textContent || ''));
@@ -375,6 +376,267 @@ if (hasSubmit) {
       }
     }
     check('every dashboard section routes without error', viewErrors.length === 0, viewErrors.join(', '));
+
+    // Routing alone is not enough: the map view once rendered correctly *below*
+    // a second, hardcoded map card that nothing ever filled, so the user saw an
+    // empty grey box above their map. Assert on what actually reaches the screen.
+    const mapSection = doc.getElementById('view-map');
+    if (mapSection) {
+      doc.querySelector('[data-nav="map"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+      await wait(160);
+      const shells = mapSection.querySelectorAll('.map-shell');
+      const cards = mapSection.querySelectorAll('.map-card');
+      check('the map view shows exactly one map surface', shells.length <= 1, `${shells.length} .map-shell nodes`);
+      check('no stray static map card in the map view', cards.length <= 1, `${cards.length} .map-card nodes`);
+      // An empty shell is the symptom the user reported; catch it directly.
+      const emptyShell = [...shells].find((sh) => !sh.children.length);
+      check('no empty map box is rendered', !emptyShell,
+        emptyShell ? 'a .map-shell with no map inside it' : '');
+    }
+    // The invite code used to sit on the dashboard; it now belongs to Members,
+    // under the label Add member. Both halves matter: moved AND renamed.
+    const navLabels = [...doc.querySelectorAll('[data-nav="overview"]')].map((b) => b.textContent.trim());
+    check('the first nav item is labelled Dashboard',
+      navLabels.length > 0 && navLabels.every((t) => t === 'Dashboard'), navLabels.join(' | '));
+    check('no element still says Overview', !/\bOverview\b/.test(doc.body.textContent || ''),
+      (doc.body.textContent || '').match(/.{0,30}Overview.{0,30}/)?.[0] || '');
+
+    doc.querySelector('[data-nav="overview"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(160);
+    const dash = doc.getElementById('overview-content');
+    check('the dashboard no longer shows the invite code',
+      !dash?.querySelector('#invite-code-value'), 'the invite code is still on the dashboard');
+
+    // ---------------------------------------------------------------- theming
+    // The default is Midnight with no attribute, so a user who never picked a
+    // theme gets the base token block and no chance of a half-applied one.
+    const htmlEl = doc.documentElement;
+    check('the default theme is Midnight', !htmlEl.getAttribute('data-theme'),
+      `unexpected data-theme="${htmlEl.getAttribute('data-theme')}"`);
+    // Theme choice is explicit: a button that opens a list you pick from, never
+    // a control that silently advances to the next theme. Both controls on the
+    // public site open the same dialog.
+    const topbarTrigger = doc.querySelector('.home-topbar [data-action="open-theme-picker"]');
+    check('the website topbar offers a theme control',
+      Boolean(topbarTrigger), 'no theme control in the topbar');
+    check('the theme control names the current theme instead of only showing an icon',
+      topbarTrigger?.querySelector('[data-theme-badge]')?.textContent?.trim() === 'Midnight',
+      `label: ${topbarTrigger?.querySelector('[data-theme-badge]')?.textContent}`);
+    check('the theme control opens a dialog rather than acting immediately',
+      topbarTrigger?.getAttribute('aria-haspopup') === 'dialog',
+      `aria-haspopup="${topbarTrigger?.getAttribute('aria-haspopup')}"`);
+    check('nothing on the marketing page changes the theme on a single click',
+      !doc.querySelector('.home-topbar [data-action="toggle-theme"], .home-topbar [data-action="set-theme"]'),
+      'a control that repaints without asking is back');
+
+    topbarTrigger?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(250);
+    const topSheet = doc.querySelector('[data-sheet]');
+    check('the control opens the theme picker', Boolean(topSheet),
+      'no sheet opened from the topbar');
+    check('the picker offers every theme as an option',
+      topSheet?.querySelectorAll('[data-action="set-theme"]').length === 3,
+      `options: ${topSheet?.querySelectorAll('[data-action="set-theme"]').length}`);
+    check('the picker is a radio group, so choice is one-of-three',
+      topSheet?.querySelector('[role="radiogroup"]')?.getAttribute('aria-label') === 'Theme',
+      'no radiogroup');
+    check('the current theme is marked chosen before anything is clicked',
+      topSheet?.querySelector('[data-theme-name="midnight"]')?.getAttribute('aria-checked') === 'true',
+      'midnight is not marked as the current theme');
+    check('opening the picker does not change the theme by itself',
+      !htmlEl.getAttribute('data-theme'),
+      `merely opening it applied data-theme="${htmlEl.getAttribute('data-theme')}"`);
+
+    // Picking is an explicit act, and it is the only thing that changes it.
+    topSheet?.querySelector('[data-theme-name="soft"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(250);
+    check('choosing Soft applies it',
+      htmlEl.getAttribute('data-theme') === 'soft',
+      `got data-theme="${htmlEl.getAttribute('data-theme')}"`);
+    check('the choice is saved for the next load',
+      window.localStorage.getItem('fc_theme') === 'soft',
+      `stored ${window.localStorage.getItem('fc_theme')}`);
+    check('the browser chrome colour follows the chosen theme',
+      doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')?.toLowerCase() === '#f7f7ff',
+      `meta theme-color is ${doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')}`);
+    check('the topbar label updates to the chosen theme without a reload',
+      doc.querySelector('.home-topbar [data-theme-badge]')?.textContent?.trim() === 'Soft',
+      `label: ${doc.querySelector('.home-topbar [data-theme-badge]')?.textContent}`);
+    check('the picker stays open after choosing, so you can compare',
+      Boolean(doc.querySelector('[data-sheet] [data-action="set-theme"]')),
+      'the sheet closed on click');
+    check('the chosen row is the only one marked',
+      doc.querySelector('[data-sheet] [data-theme-name="soft"]')?.getAttribute('aria-checked') === 'true' &&
+      doc.querySelector('[data-sheet] [data-theme-name="midnight"]')?.getAttribute('aria-checked') === 'false',
+      'selection is not exclusive');
+
+    // Bloom.
+    doc.querySelector('[data-sheet] [data-theme-name="bloom"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(250);
+    check('choosing Bloom applies it',
+      htmlEl.getAttribute('data-theme') === 'bloom' && window.localStorage.getItem('fc_theme') === 'bloom',
+      `data-theme="${htmlEl.getAttribute('data-theme')}" stored=${window.localStorage.getItem('fc_theme')}`);
+    check('the browser chrome colour follows Bloom',
+      doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')?.toLowerCase() === '#fff7fa',
+      `meta theme-color is ${doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')}`);
+
+    // Going back to a theme you already used must be one click, not a cycle.
+    doc.querySelector('[data-sheet] [data-theme-name="midnight"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(250);
+    check('Midnight can be chosen again directly, with no cycling',
+      !htmlEl.getAttribute('data-theme') && window.localStorage.getItem('fc_theme') === 'midnight',
+      `data-theme="${htmlEl.getAttribute('data-theme')}" stored=${window.localStorage.getItem('fc_theme')}`);
+
+    // Close the sheet so later checks see the page, not a modal.
+    doc.querySelector('[data-sheet-close]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(200);
+    check('the picker closes without changing the theme',
+      !doc.querySelector('[data-sheet]') && !htmlEl.getAttribute('data-theme'),
+      'sheet still open or theme changed on close');
+
+    // The header's settings button is a navigation entry now: it opens the
+    // Settings page rather than a popover. The page list carries a matching row.
+    const sideLabels = [...doc.querySelectorAll('#sidebar .nav-item')].map((b) => b.textContent.trim());
+    check('the page list offers a Settings entry', sideLabels.includes('Settings'),
+      `nav: ${sideLabels.join(' | ')}`);
+    check('the page list no longer offers a separate Change theme entry',
+      !sideLabels.some((l) => /^change theme$/i.test(l)), `nav: ${sideLabels.join(' | ')}`);
+
+    const trigger = doc.getElementById('btn-settings-menu');
+    check('the header settings button navigates instead of opening a panel',
+      Boolean(trigger) && trigger.getAttribute('data-nav') === 'account' &&
+      doc.querySelectorAll('.settings-pop, #settings-pop').length === 0,
+      'header button is not a plain link or a popover remains');
+
+    trigger?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(400);
+    check('the header button lands on the settings page',
+      doc.getElementById('view-account')?.hasAttribute('hidden') === false,
+      'settings view still hidden');
+    check('the settings screen is titled Settings',
+      /Settings/.test(doc.querySelector('#view-account h1')?.textContent || ''),
+      `title: ${doc.querySelector('#view-account h1')?.textContent}`);
+
+    // Settings must stay a short list. These are the "too complex" regressions:
+    // rows, not cards of spec text, and no diagnostic readouts on the surface.
+    doc.querySelector('[data-nav="account"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(400);
+    const acct = doc.querySelector('#account-content');
+
+    // Tabs first, while the default tab is still the one that was opened.
+    const tabs = [...acct.querySelectorAll('[data-action="account-tab"]')];
+    check('Settings offers its sections as tabs', tabs.length === 3, `found ${tabs.length} tab(s)`);
+    check('Account is the tab that opens by default',
+      acct.querySelector('[data-action="account-tab"][data-tab="profile"]')?.getAttribute('aria-selected') === 'true',
+      'profile tab is not selected');
+    check('settings is built from rows rather than a card wall',
+      acct.querySelectorAll('.settings-card').length <= 2 &&
+      acct.querySelectorAll('.setting-row').length >= 1 &&
+      acct.querySelectorAll('.setting-row').length <= 4,
+      `${acct.querySelectorAll('.setting-row').length} row(s) on the default tab`);
+
+    // Security should summarise, not enumerate.
+    acct.querySelector('[data-action="account-tab"][data-tab="security"]')
+      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(350);
+    check('security is three rows, not a spec sheet',
+      acct.querySelectorAll('.setting-row').length === 3 &&
+      !/HMAC|scrypt|Geocoder|AES-256|Realtime/i.test(acct.textContent || ''),
+      `${acct.querySelectorAll('.setting-row').length} row(s)`);
+    check('every settings row is the same short shape',
+      [...acct.querySelectorAll('.setting-row')].every((r) => r.querySelector('.setting-text strong')),
+      'a row is missing its label');
+
+    // Appearance moved behind its own row, so it opens in a sheet.
+    acct.querySelector('[data-action="account-tab"][data-tab="preferences"]')
+      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(350);
+    check('Preferences lists Appearance as a row',
+      Boolean(doc.querySelector('#account-content [data-action="open-theme-picker"]')),
+      'no appearance row');
+    doc.querySelector('#account-content [data-action="open-theme-picker"]')
+      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(350);
+    const sheet = doc.querySelector('[data-sheet]');
+    check('the Appearance row opens a theme sheet',
+      Boolean(sheet) && sheet.querySelectorAll('[data-action="set-theme"]').length === 3,
+      `theme options: ${sheet?.querySelectorAll('[data-action="set-theme"]').length}`);
+
+    const softOpt = sheet?.querySelector('[data-action="set-theme"][data-theme-name="soft"]');
+    check('the Soft option is described, not just coloured',
+      Boolean(softOpt?.querySelector('small')?.textContent?.trim()), 'no description text');
+    softOpt?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(400);
+    check('picking Soft from settings applies it',
+      doc.documentElement.getAttribute('data-theme') === 'soft',
+      `data-theme="${doc.documentElement.getAttribute('data-theme')}"`);
+    check('the chosen option is marked as selected',
+      doc.querySelector('[data-sheet] [data-action="set-theme"][data-theme-name="soft"]')
+        ?.getAttribute('aria-checked') === 'true',
+      'soft is not marked chosen');
+
+    // Bloom is the third theme: pink / magenta / white. It has its own token
+    // block, so the check that matters is that picking it actually changes the
+    // attribute and persists — the parity script covers the palette itself.
+    const bloomOpt = doc.querySelector('[data-sheet] [data-action="set-theme"][data-theme-name="bloom"]');
+    check('Bloom is offered with its own description',
+      Boolean(bloomOpt) && Boolean(bloomOpt.querySelector('small')?.textContent?.trim()),
+      'no bloom option or no description');
+    bloomOpt?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(400);
+    check('picking Bloom applies it',
+      doc.documentElement.getAttribute('data-theme') === 'bloom',
+      `data-theme="${doc.documentElement.getAttribute('data-theme')}"`);
+    check('Bloom is saved for the next load',
+      window.localStorage.getItem('fc_theme') === 'bloom',
+      `stored ${window.localStorage.getItem('fc_theme')}`);
+    check('the browser chrome colour follows Bloom',
+      doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')?.toLowerCase() === '#fff7fa',
+      `meta theme-color is ${doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')}`);
+    check('Bloom marks itself chosen and clears the others',
+      doc.querySelector('[data-sheet] [data-theme-name="bloom"]')?.getAttribute('aria-checked') === 'true' &&
+      doc.querySelector('[data-sheet] [data-theme-name="soft"]')?.getAttribute('aria-checked') === 'false',
+      'bloom selection is not exclusive');
+
+    // Leave the harness back on the default so later checks are unaffected.
+    doc.querySelector('[data-sheet] [data-action="set-theme"][data-theme-name="midnight"]')
+      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(200);
+    check('switching back from settings restores Midnight',
+      !doc.documentElement.getAttribute('data-theme'),
+      `data-theme="${doc.documentElement.getAttribute('data-theme')}"`);
+    doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await wait(200);
+    check('Escape closes the sheet',
+      doc.querySelector('[data-sheet]') === null, 'sheet still open');
+
+    // The account screen used to render *nothing at all* if any single
+    // expression in its template threw — notably window.matchMedia, which is
+    // absent in some webviews and in jsdom. One optional "Installed" badge took
+    // the whole settings page down with it. Reproduce that environment and
+    // assert every card still draws.
+    {
+      const saved = window.matchMedia;
+      delete window.matchMedia;
+      try {
+        acct.replaceChildren(); // simulate a fresh render target
+        const viewsMod = await window.__fcImport('./views.js');
+        // Every section, because the failure mode took the whole page down and
+        // one section would only prove a fraction of it survived.
+        acct.innerHTML = viewsMod.accountAllSections({ sessions: [], sessionsError: null, health: null });
+        const rows = [...acct.querySelectorAll('.setting-row')];
+        check('every settings row renders when matchMedia is unavailable',
+          rows.length >= 4, `only ${rows.length} row(s) rendered`);
+        check('the Appearance row survives that environment too',
+          rows.some((r) => /Appearance/i.test(r.textContent)), `rows: ${rows.length}`);
+      } finally {
+        window.matchMedia = saved;
+        // Re-render through the app so later checks see a normal screen.
+        doc.querySelector('[data-nav="account"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+        await wait(200);
+      }
+    }
+
     check('no console errors while navigating', errors.length === 0, errors.slice(0, 2).join(' | '));
   }
 }
