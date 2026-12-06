@@ -19,9 +19,9 @@ function noFamilyCard() {
   return `
     <div class="card card-with-bubbles">
       <div class="fc-bubbles is-soft" aria-hidden="true">
-        <span class="fc-bubble b2"></span>
-        <span class="fc-bubble b4 is-ringed"><i></i></span>
-        <span class="fc-bubble b7"></span>
+        <span class="fc-bubble b2"><i></i></span>
+        <span class="fc-bubble b4"><i></i></span>
+        <span class="fc-bubble b7"><i></i></span>
       </div>
       <div class="card-header">
         <h2>${icon('users')} Start your family circle</h2>

@@ -68,40 +68,76 @@ test('distance is expressed as haze, not just size', () => {
   assert.ok(!/filter:\s*blur\(/.test(near), 'the nearest bubble is blurred, which inverts depth');
 });
 
-test('the rise animation moves on Z as well as Y', () => {
-  // A bubble that only translates in the plane of the screen rises like a
-  // sticker. Moving Z makes it grow as it approaches.
-  const rise = bubbleCss.match(/@keyframes fcBubbleRise\s*\{([\s\S]*?)\n\}/);
-  assert.ok(rise, 'the rise keyframes are gone');
-  assert.match(rise[1], /translate3d\(/, 'the rise uses a 2D translate');
-  assert.match(rise[1], /calc\(var\(--z\)\s*\+\s*\d+px\)/,
-    'the rise does not change depth, so bubbles do not approach the camera');
+test('the field itself is still: no bubble travels the page', () => {
+  // The bubbles used to fall on long loops. That was rejected: drifting spheres
+  // read as decoration. The motion now lives *inside* the glass, so the sphere
+  // must carry nothing but its depth translate.
+  assert.ok(!/fcBubbleRise/.test(bubbleCss), 'the rise animation is back');
+  assert.ok(!/--drift:/.test(bubbleCss), 'a per-bubble drift is back');
+
+  const base = bubbleCss.match(/\n\.fc-bubble \{([^}]*)\}/)[1];
+  assert.match(base, /transform:\s*translate3d\(0, 0, var\(--z, 0\)\)/,
+    'the sphere does not sit still at its own depth');
+  assert.ok(!/animation:/.test(base), 'the sphere itself is animated');
 });
 
-test('the fall travels a visible distance, in px rather than percent', () => {
-  // This shipped broken once: the keyframes moved `1.2%`/`-2.8%`, and a
-  // percentage in a translate resolves against the element's OWN size. On a
-  // 2.2em bubble that is under a pixel of travel, so the field looked frozen
-  // even though the animation was running.
-  const rise = bubbleCss.match(/@keyframes fcBubbleRise\s*\{([\s\S]*?)\n\}/)[1];
-  // Only the declarations, not the `0%`/`50%` selectors, which are percentages
-  // by definition.
-  for (const decl of rise.match(/transform:[^;]+;/g) || []) {
-    assert.ok(!/\d%|\.\d+%/.test(decl), `a translate is size-relative: ${decl.trim()}`);
-  }
+test('every bubble carries a scanner, and it turns', () => {
+  // The scanner is the component: a ring turning inside the glass is what makes
+  // the field read as an instrument rather than a decoration.
+  const scan = bubbleCss.match(/@keyframes fcBubbleScan\s*\{([\s\S]*?)\n\}/);
+  assert.ok(scan, 'the scanner keyframes are gone');
+  assert.match(scan[1], /rotate\(360deg\)/, 'the scanner does not complete a revolution');
 
-  // Every bubble must carry a real length, and it must be big enough to see.
+  const node = bubbleCss.match(/\.fc-bubble > i \{([^}]*)\}/);
+  assert.ok(node, 'the scanner node has no rule');
+  assert.match(node[1], /animation:\s*fcBubbleScan/, 'the scanner node is not turning');
+
+  // Every one of the eight bubbles needs its own tempo. Synced scanners read as
+  // one mechanical animation instead of eight separate instruments.
+  const periods = new Set();
   for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
     const rule = bubbleCss.match(new RegExp(`\\.fc-bubble\\.b${n}\\s*\\{([^}]*)\\}`))[1];
-    const drift = rule.match(/--drift:\s*(\d+)px/);
-    assert.ok(drift, `.b${n} has no --drift, so it never moves`);
-    assert.ok(Number(drift[1]) >= 20, `.b${n} only travels ${drift[1]}px, which reads as static`);
+    const scanVar = rule.match(/--scan:\s*([\d.]+s)/);
+    assert.ok(scanVar, `.b${n} has no --scan period`);
+    periods.add(scanVar[1]);
   }
+  assert.ok(periods.size >= 6, `only ${periods.size} distinct scan periods, so they sync up`);
+});
 
-  // And the base rule must declare a fallback, or a bubble added without a
-  // --drift of its own gets an invalid transform and snaps to the origin.
-  const base = bubbleCss.match(/\n\.fc-bubble \{([^}]*)\}/)[1];
-  assert.match(base, /--drift:\s*\d+px/, 'the base .fc-bubble rule has no --drift fallback');
+test('the sweep is an arc, not a spinner or a pie chart', () => {
+  const after = bubbleCss.match(/\.fc-bubble > i::after \{([^}]*)\}/);
+  assert.ok(after, 'the sweep arc rule is gone');
+
+  // A conic gradient is the only way to draw a sweep without SVG.
+  assert.match(after[1], /conic-gradient\(/, 'the sweep is not drawn as a conic wedge');
+  // ...but a full conic gradient reads as a loading spinner, so it must be
+  // narrowed to a lit slice with transparent stops on both sides.
+  assert.match(after[1], /transparent 0deg/, 'the sweep has no transparent lead-in');
+  assert.match(after[1], /transparent 360deg/, 'the sweep has no transparent tail');
+
+  // Masked to the outer band: an unmasked wedge is a pie chart, because it runs
+  // to the centre of the sphere. This is the assertion that keeps it an arc.
+  assert.match(after[1], /mask-image:\s*radial-gradient\(circle, transparent \d+%/, 
+    'the sweep is not masked away from the centre, so it renders as a filled wedge');
+
+  // It must run at a different rate from the node that carries the hotspot, or
+  // the two travel together and read as one rigid object.
+  assert.match(after[1], /animation:\s*fcBubbleSweep calc\(var\(--scan, \d+s\) \* 0?\.\d+\)/,
+    'the sweep shares the parent scan period instead of running at its own rate');
+  assert.match(after[1], /reverse/, 'the sweep turns with its parent instead of against it');
+});
+
+test('the scanner pulses, so it reads as taking a reading', () => {
+  // A geometry-only scanner looks printed on. The pulse is the part that says
+  // it is measuring something.
+  const pulse = bubbleCss.match(/@keyframes fcBubblePulse\s*\{([\s\S]*?)\n\}/);
+  assert.ok(pulse, 'the pulse keyframes are gone');
+  assert.match(pulse[1], /box-shadow:\s*0 0 0 0/, 'the pulse does not start at the ring');
+  assert.match(pulse[1], /box-shadow:\s*0 0 0 \d+px transparent/, 'the pulse does not expand and fade');
+
+  const before = bubbleCss.match(/\.fc-bubble > i::before \{([^}]*)\}/);
+  assert.ok(before, 'the inner ring rule is gone');
+  assert.match(before[1], /animation:\s*fcBubblePulse/, 'the inner ring does not pulse');
 });
 
 test('the catchlight orbits, so the spheres are not painted on', () => {
@@ -131,9 +167,11 @@ test('the catchlight orbits, so the spheres are not painted on', () => {
 test('motion is progressive: the static composition survives reduced motion', () => {
   const reduceBlock = bubbleCss.match(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(reduceBlock, 'there is no reduced-motion block');
-  assert.match(reduceBlock[1], /\.fc-bubble\s*\{\s*animation:\s*none/, 'bubbles still animate');
+  assert.match(reduceBlock[1], /\.fc-bubble > i,/, 'the scanner still turns under reduced motion');
   // `animation: none` on the sphere does not reach its pseudo-elements, so the
   // orbiting catchlight needs cancelling by name.
+  assert.match(reduceBlock[1], /\.fc-bubble > i::after \{ animation: none; \}/,
+    'the sweep still turns under reduced motion');
   assert.match(reduceBlock[1], /\.fc-bubble::before\s*\{[^}]*animation:\s*none/,
     'the catchlight still orbits under reduced motion');
   assert.match(reduceBlock[1], /\.fc-bubbles-scene[^}]*transform:\s*none/,

@@ -383,16 +383,21 @@ test('the bubble rules do not hard-code a colour', () => {
   const css = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
   const start = css.indexOf('/* ------------------------------ crystal bubbles */');
   const block = css.slice(start);
-  const bad = [...block.matchAll(/(rgba\(255,\s*255,\s*255|#[0-9a-f]{3,8})/gi)];
+  // `mask-image` luminance is geometry, not palette: a mask has to be black to
+  // hide and white to show, and neither is a colour choice. The theme checker
+  // exempts exactly this, so this test must too.
+  const palette = block.replace(/mask-image:[^;]+;/g, '');
+  const bad = [...palette.matchAll(/(rgba\(255,\s*255,\s*255|#[0-9a-f]{3,8})/gi)];
   assert.equal(bad.length, 0,
     `the bubble block hard-codes ${bad.length} colour(s): ${bad.map((b) => b[0]).join(', ')}`);
 });
 
-test('the bubble drift respects reduced motion', () => {
+test('the scanner respects reduced motion', () => {
   const css = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
-  // The animation must live inside a no-preference guard, or users who asked
-  // for less motion get eight permanently drifting spheres.
-  const guard = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference) {\n  .fc-bubble'));
-  assert.ok(guard.startsWith('@media (prefers-reduced-motion: no-preference)'),
-    'the bubble animation is not inside a reduced-motion guard');
+  // The bubbles themselves no longer animate — the motion is the scanner inside
+  // them — so the guard has to name the scanner nodes, not the sphere.
+  const guard = css.match(/@media \(prefers-reduced-motion: reduce\) \{\n  \.fc-bubbles-scene[^}]*\}[\s\S]*?\n\}/);
+  assert.ok(guard, 'there is no reduced-motion guard around the bubble field');
+  assert.match(guard[0], /\.fc-bubble > i,/, 'the scanner is not cancelled under reduced motion');
+  assert.match(guard[0], /\.fc-bubble > i::before,/, 'the pulse is not cancelled under reduced motion');
 });
