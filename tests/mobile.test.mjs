@@ -84,12 +84,16 @@ test('full-height layout survives a browser without dvh', () => {
     const dvhLines = file.split('\n').filter((l) => /height:.*100dvh/.test(l));
     assert.ok(dvhLines.length > 0, 'expected at least one dvh height');
   }
-  // Every dvh height needs a vh one on the line before it.
+  // Every dvh length needs a vh one before it — `max-height` and `height`
+  // alike. The first version of this test only matched `height:`, so the modal's
+  // `max-height: min(86dvh, 720px)` slipped through and a browser without dvh
+  // would size that modal by content alone.
   const lines = app.split('\n');
   lines.forEach((line, i) => {
-    if (!/height:.*100dvh/.test(line)) return;
+    if (!/\d+dvh/.test(line)) return;
+    if (/^(\s*)\/\*/u.test(line)) return; // a comment, not a declaration
     const prev = lines[i - 1] || '';
-    assert.match(prev, /100vh/, `no vh fallback before: ${line.trim()}`);
+    assert.match(prev, /\d+vh\b/, `no vh fallback before: ${line.trim()}`);
   });
 });
 
