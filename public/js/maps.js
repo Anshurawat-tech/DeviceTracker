@@ -11,6 +11,9 @@ import { state, visibleMembers } from './store.js';
 import { esc, formatAccuracy, formatAge, formatCoord, relativeTime, initials, toastWarn } from './ui.js';
 import { icon } from './icons.js';
 import { addMapDetail, removeMapDetail, styleExtrusion } from './map-detail.js';
+import {
+  drawLeafletRoute, clearLeafletRoute, drawMapLibreRoute, clearMapLibreRoute,
+} from './route-ui.js';
 
 let leafletMap = null;
 let tileLayers = {};
@@ -22,6 +25,10 @@ let onMemberClick = null;
 let memberMarkers = { leaflet: new Map(), maplibre: new Map() };
 let pendingMode = null;
 let resizeObserver = null;
+/** The route currently drawn on the map, if any. */
+let drawnRoute = { leaflet: null, maplibre: false };
+/** The route to restore after a Street/3D switch. */
+let routeRedraw = null;
 
 const COLORS = { self: '#22c55e', member: '#3b82f6', host: '#8b5cf6' };
 
@@ -107,6 +114,7 @@ function buildCard() {
       <button class="btn btn-sm btn-ghost tooltip" type="button" data-action="map-fullscreen" data-tip="Fullscreen">${icon('maximize')}</button>
     </div>
     <div class="map-shell" id="map-shell">
+      <div id="route-panel-host" class="route-panel-host" hidden></div>
       <div class="map-loading" id="map-loading"><div class="spinner"></div> Loading map…</div>
       <div id="map"></div>
       <div id="map-3d" hidden></div>
@@ -438,6 +446,7 @@ function ensureMode(mode) {
       .then(() => {
         maplibreMap.resize();
         renderMapLibreMarkers();
+        if (routeRedraw) redrawRoute(routeRedraw);
         if (loadingEl) loadingEl.hidden = true;
       })
       .catch((err) => {
@@ -468,6 +477,7 @@ function ensureMode(mode) {
         showLeafletLayer(mode);
         leafletMap.invalidateSize();
         renderLeafletMarkers();
+        if (routeRedraw) redrawRoute(routeRedraw);
         if (loadingEl) loadingEl.hidden = true;
       })
       .catch((err) => {
@@ -551,6 +561,47 @@ export function focusMember(memberId) {
 export function fitToFamily() {
   if (currentMode === '3d') fitMapLibre();
   else fitLeaflet();
+}
+
+/* ------------------------------------------------------------------ routes */
+/**
+ * Draw a route on whichever engine is currently visible.
+ *
+ * Kept in maps.js rather than in route-ui.js because only this module knows
+ * which map instance is live — the route panel has no business reaching for
+ * Leaflet or MapLibre internals.
+ */
+export function drawRoute(route) {
+  clearDrawnRoute();
+  routeRedraw = route || null;
+  if (!route) return false;
+  if (currentMode === '3d') {
+    if (!maplibreMap) return false;
+    drawnRoute.maplibre = drawMapLibreRoute(maplibreMap, route);
+    return drawnRoute.maplibre;
+  }
+  if (!leafletMap || !window.L) return false;
+  drawnRoute.leaflet = drawLeafletRoute(window.L, leafletMap, route);
+  return Boolean(drawnRoute.leaflet);
+}
+
+export function clearDrawnRoute() {
+  routeRedraw = null;
+  if (leafletMap) clearLeafletRoute(leafletMap, drawnRoute.leaflet);
+  if (maplibreMap) clearMapLibreRoute(maplibreMap);
+  drawnRoute = { leaflet: null, maplibre: false };
+}
+
+/**
+ * Re-draw the active route after a mode switch.
+ *
+ * Without this, switching Street → 3D leaves the route behind on a map that is
+ * now hidden, and the user is looking at a summary panel for a line they cannot
+ * see.
+ */
+export function redrawRoute(route) {
+  if (!route) return;
+  drawRoute(route);
 }
 
 export function setOnMemberClick(fn) { onMemberClick = fn; }
