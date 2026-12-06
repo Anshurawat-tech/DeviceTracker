@@ -321,3 +321,81 @@ test('the globe viewBox matches the phone screen, so slice crops nothing', () =>
   assert.ok(!/role="img"/.test(html.match(/<svg class="home-phone-globe"[\s\S]*?>/)[0]),
     'the inlined globe must stay aria-hidden, not a second image role');
 });
+
+/* ------------------------------------------------------------ crystal bubbles
+   The bubble layer is decorative, which is exactly why it needs tests: nothing
+   throws if it is deleted, mis-nested or made clickable. These assert the parts
+   that would turn a decoration into a bug. */
+
+test('the crystal bubble layer is decorative, not interactive', () => {
+  const markup = html.replace(/<!--[\s\S]*?-->/g, '');
+  const field = markup.match(/<div class="fc-bubbles"[^>]*aria-hidden="true"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/);
+  assert.ok(field, 'the bubble field is missing or lost its aria-hidden');
+
+  // aria-hidden on the wrapper is right, but it must not contain anything
+  // focusable, or it becomes the worst case: unreachable by screen reader and
+  // still in the tab order.
+  assert.ok(!/<(button|a|input|select|textarea)\b/.test(field[1]),
+    'the bubble layer contains a focusable element');
+
+  const bubbles = [...field[1].matchAll(/class="fc-bubble ([^"]*)"/g)].map((m) => m[1]);
+  assert.ok(bubbles.length >= 6, `expected at least 6 bubbles, found ${bubbles.length}`);
+  for (const cls of bubbles) {
+    assert.match(cls, /\bb[1-8]\b/, `a bubble has no position class: "${cls}"`);
+  }
+});
+
+test('the sign-in card carries a bubble cluster above the heading', () => {
+  const markup = html.replace(/<!--[\s\S]*?-->/g, '');
+  const cluster = markup.match(/<div class="fc-bubble-cluster"[^>]*>([\s\S]*?)<\/div>\s*<\/div>\s*<header class="auth-head">/);
+  assert.ok(cluster, 'the bubble cluster above the auth heading is gone');
+  assert.ok(!/<(button|a|input)\b/.test(cluster[1]), 'the cluster is interactive');
+  const n = (cluster[1].match(/class="fc-bubble c\d/g) || []).length;
+  assert.ok(n >= 4, `expected at least 4 cluster bubbles, found ${n}`);
+
+  // The cluster must sit before the heading it decorates, not after the form.
+  const cardStart = markup.indexOf('class="auth-card"');
+  const headAt = markup.indexOf('id="auth-heading"');
+  const clusterAt = markup.indexOf('fc-bubble-cluster');
+  assert.ok(clusterAt > cardStart && clusterAt < headAt,
+    'the cluster is outside the card, or below the heading');
+});
+
+test('every theme defines the bubble material', () => {
+  // The layer is built from four gradient stops plus a specular, a rim and a
+  // ring. A theme missing any of them inherits Midnight's glass on a light
+  // ground, which reads as grey smudges rather than bubbles.
+  const css = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
+  const needed = ['--bubble-core', '--bubble-mid', '--bubble-fill', '--bubble-edge',
+    '--bubble-spec', '--bubble-rim', '--bubble-ring'];
+
+  for (const m of css.matchAll(/^(:root|\[data-theme='([a-z-]+)'\])\s*\{([\s\S]*?)^\}/gm)) {
+    const name = m[2] || 'midnight';
+    for (const token of needed) {
+      assert.ok(new RegExp(`${token}:`).test(m[3]), `${name} has no ${token}`);
+    }
+  }
+});
+
+test('the bubble rules do not hard-code a colour', () => {
+  // Same rule the theme checker enforces, asserted here so a future edit to
+  // the bubble block cannot quietly reintroduce a literal white.
+  const css = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
+  const start = css.indexOf('/* ------------------------------ crystal bubbles */');
+  const block = css.slice(start);
+  // `mask-image` luminance is geometry, not palette: a mask has to be black to
+  // hide and white to show, and neither is a colour choice. The theme checker
+  // exempts exactly this, so this test must too.
+  const palette = block.replace(/mask-image:[^;]+;/g, '');
+  const bad = [...palette.matchAll(/(rgba\(255,\s*255,\s*255|#[0-9a-f]{3,8})/gi)];
+  assert.equal(bad.length, 0,
+    `the bubble block hard-codes ${bad.length} colour(s): ${bad.map((b) => b[0]).join(', ')}`);
+});
+
+test('the scan rings respect reduced motion', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
+  // The bubbles never move, so the guard only has to stop the rings inside them.
+  const guard = css.match(/@media \(prefers-reduced-motion: reduce\) \{\n  \.fc-bubble > i,[\s\S]*?\n\}/);
+  assert.ok(guard, 'there is no reduced-motion guard around the scan rings');
+  assert.match(guard[0], /animation: none/, 'the rings still expand under reduced motion');
+});
