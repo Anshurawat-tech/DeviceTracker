@@ -11,6 +11,7 @@
 .home {
   position: relative;
   z-index: 1;
+  min-height: 100vh;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -48,6 +49,9 @@
   background: var(--scrim);
   backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border-soft);
+  /* The landing page also runs under the notch (viewport-fit=cover), and this
+     bar is sticky at top: 0 — so it, not the page, has to reserve the inset. */
+  padding-top: var(--safe-t);
 }
 .home-topbar-inner {
   display: flex;
@@ -665,13 +669,38 @@
   filter: blur(24px); pointer-events: none;
 }
 
+/* On a phone the hero scene is the single busiest thing on the page: a 3D
+   card, a floating phone, three glass chips, a glow and a ripple, all inside
+   ~350px. Shrinking the pieces was not enough — they still collided and it read
+   as clutter. So below 620px the scene simplifies instead:
+
+   · chips are gone (they are decoration, and the same facts are in the copy
+     immediately below)
+   · the 3D tilt is flattened, because a rotated card on a narrow screen clips
+     its own rounded corners and the perspective distortion is unreadable at
+     this size
+   · the phone is centred instead of pushed to one side
+
+   The card, the phone and the map remain, so it is still a preview of the
+   product rather than a blank panel. */
 @media (max-width: 620px) {
-  /* On a narrow screen the chips would collide with the phone. Keep the scene
-     but drop the two side chips and shrink the phone. */
-  .home-chip-c { display: none; }
-  .home-chip-a { left: 3%; top: 10%; }
-  .home-chip-b { right: 3%; top: 62%; }
-  .home-phone { right: 32%; width: 30%; }
+  .home-chip { display: none; }
+  .home-3d {
+    transform: none;
+    border-radius: var(--radius-lg);
+  }
+  .home-glow { width: 78%; top: 50%; opacity: 0.75; }
+  .home-phone {
+    right: auto;
+    left: 50%;
+    bottom: -4%;
+    width: 34%;
+    min-width: 118px;
+    translate: -50% 0;
+    transform: translateZ(90px);
+    border-radius: 22px;
+  }
+  .home-phone-screen { border-radius: 17px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

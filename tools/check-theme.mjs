@@ -85,7 +85,9 @@ if (rootTokens.size === 0) fail('no :root token block found');
 if (softTokens.size === 0) fail('no [data-theme=soft] token block found');
 if (themeTokens.size < 2) fail('expected at least two non-default themes');
 
-const SHARED_TOPOLOGY = new Set(['--header-h', '--sidebar-w', '--page-pad', '--safe-b', '--ease',
+/* Layout constants that cannot differ per theme: a header height is not a
+   colour. --safe-t joins --safe-b here for the same reason. */
+const SHARED_TOPOLOGY = new Set(['--header-h', '--sidebar-w', '--page-pad', '--safe-b', '--safe-t', '--ease',
   '--ease-spring', '--dur', '--font', '--font-display', '--font-mono', '--radius-xs', '--radius-sm',
   '--radius', '--radius-lg', '--radius-xl', '--radius-pill']);
 
