@@ -412,16 +412,184 @@
     radial-gradient(820px 600px at 50% 108%, rgba(109, 74, 255, 0.05), transparent 66%);
 }
 
+/* ============================================================ Bloom =========
+   A third theme: the pink / magenta / white mixture from the brief. Warm paper,
+   hot-pink accent, deep plum ink — the same three-lightness accent ramp as the
+   other two so every component keeps its hover/active relationship.
+
+   Contrast was the whole constraint. The pink that reads as "hot pink" on white
+   (#ff3d8b) is only 3.1:1, so it is used for *fills under white text only*, never
+   for text on paper. Text gets --accent-bright = #b8135c (5.9:1 on white), and
+   the gradient's light end stops at #d81b6c so white labels on the primary
+   button clear AA. Same rule the other themes follow: hues lift, contrast does
+   not move.
+   ========================================================================== */
+[data-theme='bloom'] {
+  color-scheme: light;
+
+  /* Rose-tinted paper stepping up to white surfaces. */
+  --bg: #fff7fa;
+  --bg-2: #fdeff5;
+  --surface: #ffffff;
+  --surface-2: #fffafd;
+  --surface-3: #fbeaf1;
+  --surface-hover: #f7dfe9;
+  --field: #ffffff;
+
+  --border: #f2dbe6;
+  --border-soft: #f8eaf1;
+  --border-strong: #e3bfd0;
+
+  /* Ink: near-black with a plum cast. Body copy is #5a3a4a at 8.1:1 on white. */
+  --text: #241018;
+  --text-2: #5a3a4a;
+  --text-3: #7d5a6b;
+  --text-on-accent: #ffffff;
+  --ink: #ffffff;
+
+  /* The reference's hot pink is #e91e63, which is only 4.35:1 under white
+     text — just under AA, and this token *is* used as a fill behind white
+     labels (the active settings tab). #d81b6c is the same pink one notch
+     deeper: 4.89:1 under white, still unmistakably hot pink. The brighter
+     original survives as --pink for decoration that carries no text. */
+  --accent: #d81b6c;
+  /* Text-safe pink: 6.4:1 on white, for links and accent labels. */
+  --accent-bright: #b8135c;
+  --accent-deep: #8c0f46;
+  --accent-soft: rgba(216, 27, 108, 0.10);
+  --accent-glow: rgba(216, 27, 108, 0.30);
+  --accent-rgb: 216, 27, 108;
+  --accent-bright-rgb: 184, 19, 92;
+  --accent-2: #c026a3;
+  --accent-2-rgb: 192, 38, 163;
+  --accent-tint: #8c0f46;
+  --on-accent: #ffffff;
+
+  --wine: #d81b6c;
+  --wine-bright: #b8135c;
+  --wine-deep: #8c0f46;
+  --wine-soft: var(--accent-soft);
+  --wine-glow: var(--accent-glow);
+
+  --blue: var(--accent);
+  --blue-bright: var(--accent-bright);
+  --blue-deep: var(--accent-deep);
+  --purple: var(--accent-2);
+  --purple-bright: var(--accent-bright);
+
+  /* Status keeps its meaning: green stays green rather than drifting pink, or a
+     "sharing" badge would stop reading as good news. */
+  --green: #0f8a6a;
+  --green-bright: #0b7358;
+  --green-rgb: 15, 138, 106;
+  --green-soft: rgba(15, 138, 106, 0.10);
+  --green-line: rgba(15, 138, 106, 0.28);
+  --green-ink: #0b7358;
+  --green-glow: rgba(15, 138, 106, 0.28);
+
+  --amber: #b07800;
+  --amber-rgb: 176, 120, 0;
+  --amber-soft: rgba(176, 120, 0, 0.10);
+  --amber-line: rgba(176, 120, 0, 0.28);
+  --amber-ink: #8a5d00;
+
+  --red: #d6303c;
+  --red-rgb: 214, 48, 60;
+  --red-soft: rgba(214, 48, 60, 0.08);
+  --red-line: rgba(214, 48, 60, 0.30);
+  --red-ink: #b0242f;
+
+  /* Decorative magenta, never behind text. */
+  --pink: #e91e63;
+  --cyan: #0e7490;
+
+  /* Chrome: white scrims, faintly rose, so frosted bars sit *over* the paper. */
+  --scrim: rgba(255, 255, 255, 0.84);
+  --scrim-2: rgba(255, 255, 255, 0.95);
+  --scrim-3: rgba(255, 250, 253, 0.72);
+  --tint-hover: rgba(216, 27, 108, 0.06);
+  --tint-hover-strong: rgba(216, 27, 108, 0.14);
+  --hairline: rgba(216, 27, 108, 0.10);
+  --bevel: rgba(255, 255, 255, 0.9);
+  --marker-ring: #ffffff;
+
+  /* Shadows carry the accent instead of neutral black: on warm paper a grey
+     shadow looks like dust. */
+  --shadow-rgb: 120, 20, 60;
+  --shadow-sm: 0 1px 2px rgba(var(--shadow-rgb), 0.08);
+  --shadow: 0 2px 4px rgba(var(--shadow-rgb), 0.06), 0 12px 28px -14px rgba(var(--shadow-rgb), 0.18);
+  --shadow-lg: 0 4px 10px rgba(var(--shadow-rgb), 0.08), 0 30px 64px -26px rgba(var(--shadow-rgb), 0.22);
+  --shadow-glow-blue: 0 0 0 1px rgba(var(--accent-rgb), 0.22), 0 14px 34px -14px var(--accent-glow);
+  --shadow-glow-green: 0 0 0 1px var(--green-line), 0 14px 34px -14px var(--green-glow);
+
+  --scrollbar-thumb: #e9c8d7;
+  --scrollbar-thumb-hover: #dcb0c5;
+  --selection-bg: rgba(216, 27, 108, 0.18);
+
+  --spin-rgb: 216, 27, 108;
+  --badge-gray-soft: rgba(125, 90, 107, 0.10);
+  --badge-gray-line: rgba(125, 90, 107, 0.20);
+
+  --map-frame: #f8e8ef;
+  --pin-self: #0b7358;
+  --pin-host: #d81b6c;
+  --map-ctrl-invert: invert(0.45);
+  --noise-blend: multiply;
+  --noise-opacity: 0.32;
+  --backdrop: rgba(36, 16, 24, 0.42);
+  --shimmer: rgba(216, 27, 108, 0.10);
+  /* Pink ripple, lighter than Midnight's wine ring for the same reason Soft is:
+     the same alpha that glows on near-black stains white paper. */
+  --ripple-rgb: 216, 27, 108;
+  --ripple-rgb-2: 192, 38, 163;
+  --ripple-alpha: 0.28;
+  --ripple-alpha-page: 0.13;
+  /* Fields need a real boundary on white — a white input on a white card has no
+     edge at all without one. #bd6a8c measures 3.75:1 on a card, 3.56:1 on the
+     page and 3.24:1 on --surface-3, clearing the 3:1 WCAG bar for UI
+     boundaries in every context the field appears in. (The first pick,
+     #cf8ea9, was 2.59:1 and looked like no border at all.) */
+  --field-bg: #ffffff;
+  --field-border: #bd6a8c;
+  --field-border-hover: #a94d73;
+  --field-disabled: #fdf2f7;
+  --tone-1: linear-gradient(135deg, #4f8dff, #2f5fd8);
+  --tone-2: linear-gradient(135deg, #a855f7, #c026a3);
+  --tone-3: linear-gradient(135deg, #12b886, #3fc1a8);
+  --tone-4: linear-gradient(135deg, #f59e0b, #ef6c4a);
+  --tone-5: linear-gradient(135deg, #e05fa8, #a76bf0);
+  --tone-6: linear-gradient(135deg, #0ea5b7, #22b573);
+  --card-veil: rgba(255, 255, 255, 0.94);
+  --card-veil-2: rgba(255, 250, 253, 0.97);
+
+  /* Magenta -> pink, the reference's button. The light end matches --accent so
+     the fill and the gradient never diverge; both clear AA under white. */
+  --grad-primary: linear-gradient(135deg, #d81b6c 0%, #a3125c 100%);
+  --grad-green: linear-gradient(135deg, #0b7358 0%, #0f8a6a 100%);
+  --grad-danger: linear-gradient(135deg, #b0242f 0%, #d6303c 100%);
+  --grad-soft: linear-gradient(135deg, rgba(216, 27, 108, 0.08) 0%, rgba(255, 255, 255, 0) 100%);
+
+  /* Mesh: rose left, magenta right, a warm floor — the poster's wash. */
+  --mesh-3: rgba(216, 27, 108, 0.05);
+  --grad-mesh:
+    radial-gradient(900px 540px at 6% -8%, rgba(216, 27, 108, 0.12), transparent 62%),
+    radial-gradient(760px 520px at 98% 4%, rgba(192, 38, 163, 0.10), transparent 58%),
+    radial-gradient(820px 600px at 50% 108%, rgba(216, 27, 108, 0.05), transparent 66%);
+}
+
 /* On paper, a pure-white ring around a pin disappears. Map markers get a
    violet hairline instead so they stay anchored. */
-[data-theme='soft'] .fc-marker .pin { border-color: var(--marker-ring); }
+[data-theme='soft'] .fc-marker .pin,
+[data-theme='bloom'] .fc-marker .pin { border-color: var(--marker-ring); }
 
 /* Frosted chrome needs a lighter blur on a bright page or it turns milky. */
-[data-theme='soft'] .app-header { backdrop-filter: blur(14px) saturate(1.15); }
+[data-theme='soft'] .app-header,
+[data-theme='bloom'] .app-header { backdrop-filter: blur(14px) saturate(1.15); }
 
 /* The hero's phone mock has its own deep gradient; lift it so it does not read
    as a hole punched in the soft page. */
-[data-theme='soft'] .home-phone { box-shadow: 0 46px 70px -34px rgba(var(--shadow-rgb), 0.35), 0 0 0 1px var(--border-strong); }
+[data-theme='soft'] .home-phone,
+[data-theme='bloom'] .home-phone { box-shadow: 0 46px 70px -34px rgba(var(--shadow-rgb), 0.35), 0 0 0 1px var(--border-strong); }
 
 /* ============================== end theme ============================== */
 
@@ -569,8 +737,15 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 /* Two cards, each showing its own palette so the choice is made by looking
    rather than by reading. Swatch colours are inline styles from THEME_META
    because they must show the *other* theme's colours, which tokens cannot do. */
+/* One per line on a phone, two per line from 560px. With three themes a fixed
+   1fr 1fr grid leaves a lonely orphan in the last row, so the third option spans
+   both columns: the first two stay a comparison, the third reads as its own
+   choice rather than a leftover. */
 .theme-grid { display: grid; gap: 10px; grid-template-columns: 1fr; }
-@media (min-width: 560px) { .theme-grid { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 560px) {
+  .theme-grid { grid-template-columns: 1fr 1fr; }
+  .theme-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 
 .theme-option {
   display: flex; align-items: center; gap: 12px; text-align: left;

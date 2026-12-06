@@ -1,5 +1,6 @@
 /**
- * Theme: "Midnight" (dark, the default) and "Soft" (blue / purple / white).
+ * Theme: "Midnight" (dark, the default), "Soft" (blue / purple / white) and
+ * "Bloom" (pink / magenta / white).
  *
  * The visual work is done entirely in CSS — [data-theme] on <html> swaps the
  * token block in app.css, so no rule in the app needs to know which theme is
@@ -14,7 +15,8 @@
  */
 
 export const THEME_KEY = 'fc_theme';
-export const THEMES = ['midnight', 'soft'];
+/** Order matters: this is the order the picker shows them in. */
+export const THEMES = ['midnight', 'soft', 'bloom'];
 export const DEFAULT_THEME = 'midnight';
 
 /** Human labels, used by the settings UI so wording lives in one place. */
@@ -29,6 +31,11 @@ export const THEME_META = {
     hint: 'Blue, purple and white. Easier in daylight.',
     swatch: ['#f7f7ff', '#cdcde8', '#6d4aff'],
   },
+  bloom: {
+    label: 'Bloom',
+    hint: 'Pink, magenta and white. Warm, and bright without shouting.',
+    swatch: ['#fff7fa', '#f2dbe6', '#e91e63'],
+  },
 };
 
 /**
@@ -39,6 +46,7 @@ export const THEME_META = {
 const CHROME = {
   midnight: { color: '#0a0a0b', statusBar: 'black-translucent' },
   soft: { color: '#f7f7ff', statusBar: 'default' },
+  bloom: { color: '#fff7fa', statusBar: 'default' },
 };
 
 function storage() {
@@ -120,8 +128,14 @@ export function setTheme(name) {
   return theme;
 }
 
+/**
+ * Advance to the next theme. Used by the marketing topbar's single control and
+ * the header toggle: with three themes a two-way flip silently stops reaching
+ * the third, so walk the list and wrap.
+ */
 export function toggleTheme() {
-  return setTheme(currentTheme() === 'midnight' ? 'soft' : 'midnight');
+  const index = THEMES.indexOf(currentTheme());
+  return setTheme(THEMES[(index + 1) % THEMES.length]);
 }
 
 /** Wire cross-tab sync and re-apply storage changes made elsewhere. */

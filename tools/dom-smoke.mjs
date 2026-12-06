@@ -433,12 +433,21 @@ if (hasSubmit) {
     check('the toggle is announced as a two-state control',
       Boolean(doc.querySelector('[data-action="toggle-theme"]').getAttribute('aria-label')));
 
-    // Switch back and confirm the base theme is restored (no attribute at all),
-    // because "no attribute" is what Midnight means.
+    // With three themes the toggle walks the list and wraps. Midnight -> Soft
+    // already happened above, so the next press must land on Bloom, and the one
+    // after that must come back to Midnight with no attribute at all, because
+    // "no attribute" is what Midnight means.
     doc.querySelector('[data-action="toggle-theme"]').dispatchEvent(
       new window.MouseEvent('click', { bubbles: true }));
     await wait(150);
-    check('toggling back returns to Midnight',
+    check('the toggle reaches the third theme',
+      htmlEl.getAttribute('data-theme') === 'bloom' && window.localStorage.getItem('fc_theme') === 'bloom',
+      `data-theme="${htmlEl.getAttribute('data-theme')}" stored=${window.localStorage.getItem('fc_theme')}`);
+
+    doc.querySelector('[data-action="toggle-theme"]').dispatchEvent(
+      new window.MouseEvent('click', { bubbles: true }));
+    await wait(150);
+    check('the toggle wraps back to Midnight',
       !htmlEl.getAttribute('data-theme') && window.localStorage.getItem('fc_theme') === 'midnight',
       `data-theme="${htmlEl.getAttribute('data-theme')}" stored=${window.localStorage.getItem('fc_theme')}`);
 
@@ -507,7 +516,7 @@ if (hasSubmit) {
     await wait(350);
     const sheet = doc.querySelector('[data-sheet]');
     check('the Appearance row opens a theme sheet',
-      Boolean(sheet) && sheet.querySelectorAll('[data-action="set-theme"]').length === 2,
+      Boolean(sheet) && sheet.querySelectorAll('[data-action="set-theme"]').length === 3,
       `theme options: ${sheet?.querySelectorAll('[data-action="set-theme"]').length}`);
 
     const softOpt = sheet?.querySelector('[data-action="set-theme"][data-theme-name="soft"]');
@@ -522,6 +531,29 @@ if (hasSubmit) {
       doc.querySelector('[data-sheet] [data-action="set-theme"][data-theme-name="soft"]')
         ?.getAttribute('aria-checked') === 'true',
       'soft is not marked chosen');
+
+    // Bloom is the third theme: pink / magenta / white. It has its own token
+    // block, so the check that matters is that picking it actually changes the
+    // attribute and persists — the parity script covers the palette itself.
+    const bloomOpt = doc.querySelector('[data-sheet] [data-action="set-theme"][data-theme-name="bloom"]');
+    check('Bloom is offered with its own description',
+      Boolean(bloomOpt) && Boolean(bloomOpt.querySelector('small')?.textContent?.trim()),
+      'no bloom option or no description');
+    bloomOpt?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(400);
+    check('picking Bloom applies it',
+      doc.documentElement.getAttribute('data-theme') === 'bloom',
+      `data-theme="${doc.documentElement.getAttribute('data-theme')}"`);
+    check('Bloom is saved for the next load',
+      window.localStorage.getItem('fc_theme') === 'bloom',
+      `stored ${window.localStorage.getItem('fc_theme')}`);
+    check('the browser chrome colour follows Bloom',
+      doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')?.toLowerCase() === '#fff7fa',
+      `meta theme-color is ${doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')}`);
+    check('Bloom marks itself chosen and clears the others',
+      doc.querySelector('[data-sheet] [data-theme-name="bloom"]')?.getAttribute('aria-checked') === 'true' &&
+      doc.querySelector('[data-sheet] [data-theme-name="soft"]')?.getAttribute('aria-checked') === 'false',
+      'bloom selection is not exclusive');
 
     // Leave the harness back on the default so later checks are unaffected.
     doc.querySelector('[data-sheet] [data-action="set-theme"][data-theme-name="midnight"]')

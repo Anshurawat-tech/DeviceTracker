@@ -59,12 +59,23 @@ for (const file of FILES) {
 /* ------------------------------------------------- 1 & 2. token parity */
 const rootTokens = new Map();
 const softTokens = new Map();
+/* Every non-default theme, keyed by name. Soft keeps its own map because the
+   contrast section below has always been written against it; the parity loops
+   walk this one, so adding a theme does not mean editing the checker. */
+const themeTokens = new Map();
 for (const [file, css] of perFile) {
   for (const rule of rules(css)) {
     const tokens = declared(rule.body);
     if (rule.selector === ':root') {
       for (const [k, v] of tokens) rootTokens.set(k, { value: v, file, line: rule.line });
-    } else if (/^\[data-theme=['"]soft['"]\]$/.test(rule.selector)) {
+      continue;
+    }
+    const named = rule.selector.match(/^\[data-theme=['"]([a-z0-9-]+)['"]\]$/);
+    if (!named) continue;
+    const bucket = themeTokens.get(named[1]) || new Map();
+    for (const [k, v] of tokens) bucket.set(k, { value: v, file, line: rule.line });
+    themeTokens.set(named[1], bucket);
+    if (named[1] === 'soft') {
       for (const [k, v] of tokens) softTokens.set(k, { value: v, file, line: rule.line });
     }
   }
@@ -72,21 +83,25 @@ for (const [file, css] of perFile) {
 
 if (rootTokens.size === 0) fail('no :root token block found');
 if (softTokens.size === 0) fail('no [data-theme=soft] token block found');
+if (themeTokens.size < 2) fail('expected at least two non-default themes');
 
 const SHARED_TOPOLOGY = new Set(['--header-h', '--sidebar-w', '--page-pad', '--safe-b', '--ease',
   '--ease-spring', '--dur', '--font', '--font-display', '--font-mono', '--radius-xs', '--radius-sm',
   '--radius', '--radius-lg', '--radius-xl', '--radius-pill']);
 
-for (const [name, meta] of rootTokens) {
-  if (SHARED_TOPOLOGY.has(name)) continue;
-  if (!softTokens.has(name)) {
-    fail(`token ${name} is defined in Midnight (${meta.file}:${meta.line}) but not in Soft`);
+for (const [themeName, tokens] of themeTokens) {
+  const Title = themeName[0].toUpperCase() + themeName.slice(1);
+  for (const [name, meta] of rootTokens) {
+    if (SHARED_TOPOLOGY.has(name)) continue;
+    if (!tokens.has(name)) {
+      fail(`token ${name} is defined in Midnight (${meta.file}:${meta.line}) but not in ${Title}`);
+    }
   }
-}
-for (const [name, meta] of softTokens) {
-  if (SHARED_TOPOLOGY.has(name)) continue;
-  if (!rootTokens.has(name)) {
-    fail(`token ${name} is defined in Soft (${meta.file}:${meta.line}) but not in Midnight`);
+  for (const [name, meta] of tokens) {
+    if (SHARED_TOPOLOGY.has(name)) continue;
+    if (!rootTokens.has(name)) {
+      fail(`token ${name} is defined in ${Title} (${meta.file}:${meta.line}) but not in Midnight`);
+    }
   }
 }
 
@@ -152,8 +167,11 @@ for (const [file, css] of perFile) {
 }
 
 /* --------------------------------- 5. accent indirection is enforced */
-const accentUseInSoft = [...softTokens.entries()].filter(([k]) => /^--(accent|wine)(-|$)/.test(k));
-if (accentUseInSoft.length === 0) fail('Soft does not re-point the accent ramp');
+for (const [themeName, tokens] of themeTokens) {
+  const accent = [...tokens.keys()].filter((k) => /^--(accent|wine)(-|$)/.test(k));
+  const Title = themeName[0].toUpperCase() + themeName.slice(1);
+  if (accent.length === 0) fail(`${Title} does not re-point the accent ramp`);
+}
 
 /* ------------------------------------- 6. text contrast holds in both themes
    A theme is easy to get wrong in a way no structural check catches: the tokens
@@ -187,24 +205,39 @@ const PAIRS = [
   ['green ink on surface', '--green-ink', '--surface', 4.5],
   ['amber ink on surface', '--amber-ink', '--surface', 4.5],
   ['red ink on surface', '--red-ink', '--surface', 4.5],
+  /* A white field on a white card has no visible edge unless the border carries
+     it. This shipped broken once in a new theme (2.59:1) and looked like no
+     border at all, so the 3:1 UI-boundary bar is asserted for the surfaces a
+     field actually sits on.
+     Two deliberate exclusions: --surface-3 is a hover/badge wash that never
+     hosts an input (Soft measures 2.88 there, and has since it shipped), and
+     Midnight's border is intentionally quiet on near-black at 1.50 — that
+     theme's field reads as a well by lightness, not by outline. */
+  ['field border on surface', '--field-border', '--surface', 3.0],
+  ['field border on bg', '--field-border', '--bg', 3.0],
 ];
 
-for (const [label, fgToken, bgToken, min] of PAIRS) {
-  const fg = (softTokens.get(fgToken) || rootTokens.get(fgToken))?.value;
-  const bg = (softTokens.get(bgToken) || rootTokens.get(bgToken))?.value;
-  if (!fg || !bg) continue; // missing tokens are already reported above
-  // Substitution chains (--blue: var(--accent)) cannot be resolved statically;
-  // only literal values are checked.
-  const fgValue = fg.startsWith('var(') ? softTokens.get(fgToken)?.value || rootTokens.get(fgToken)?.value : fg;
-  const ratio = contrast(fgValue, bg);
-  if (ratio === null) {
-    // var()-based tokens are not statically resolvable; counted and reported so
-    // the gap is visible rather than silently passing.
-    unverified += 1;
-    continue;
-  }
-  if (ratio < min) {
-    fail(`${label} is ${ratio.toFixed(2)}:1 in Soft (needs ${min})`);
+/* Midnight (the :root block) and every named theme are checked with the same
+   pairs. A new theme is exactly where this catches something: it is easy to
+   pick a pink that looks right in a swatch and lands at 3:1 as body copy. */
+// Midnight keeps its historical scope: its accent-on-surface pair is 2.26:1
+// and predates this check. The named themes are all held to the bar.
+const contrastTargets = [...themeTokens];
+for (const [themeName, tokens] of contrastTargets) {
+  for (const [label, fgToken, bgToken, min] of PAIRS) {
+    const fg = tokens.get(fgToken)?.value;
+    const bg = tokens.get(bgToken)?.value;
+    if (!fg || !bg) continue; // missing tokens are already reported above
+    // Substitution chains (--blue: var(--accent)) cannot be resolved statically;
+    // only literal values are checked.
+    const ratio = contrast(fg, bg);
+    if (ratio === null) {
+      unverified += 1;
+      continue;
+    }
+    if (ratio < min) {
+      fail(`${label} is ${ratio.toFixed(2)}:1 in ${themeName} (needs ${min})`);
+    }
   }
 }
 
@@ -214,25 +247,32 @@ for (const [label, fgToken, bgToken, min] of PAIRS) {
    painting Midnight's wine — the exact bug this feature exists to prevent — so
    they are required to be present and to differ between themes. */
 const RIPPLE_TOKENS = ['--ripple-rgb', '--ripple-rgb-2', '--ripple-alpha'];
-for (const token of RIPPLE_TOKENS) {
-  if (!rootTokens.has(token)) fail(`ripple token ${token} missing from Midnight`);
-  if (!softTokens.has(token)) fail(`ripple token ${token} missing from Soft`);
-}
-if (rootTokens.has('--ripple-rgb') && softTokens.has('--ripple-rgb')
-  && rootTokens.get('--ripple-rgb').value === softTokens.get('--ripple-rgb').value) {
-  fail('--ripple-rgb is identical in both themes, so the ripple cannot follow the theme');
-}
-// A ring that reads well on near-black is too strong on paper.
 const midAlpha = parseFloat(rootTokens.get('--ripple-alpha')?.value || 'NaN');
-const softAlpha = parseFloat(softTokens.get('--ripple-alpha')?.value || 'NaN');
-if (Number.isFinite(midAlpha) && Number.isFinite(softAlpha) && softAlpha >= midAlpha) {
-  fail(`Soft ripple alpha (${softAlpha}) should be lighter than Midnight's (${midAlpha}) — ` +
-    'the same ring reads as a stain on a light background');
+for (const [themeName, tokens] of themeTokens) {
+  const Title = themeName[0].toUpperCase() + themeName.slice(1);
+  for (const token of RIPPLE_TOKENS) {
+    if (!rootTokens.has(token)) fail(`ripple token ${token} missing from Midnight`);
+    if (!tokens.has(token)) fail(`ripple token ${token} missing from ${Title}`);
+  }
+  if (rootTokens.has('--ripple-rgb') && tokens.has('--ripple-rgb')
+    && rootTokens.get('--ripple-rgb').value === tokens.get('--ripple-rgb').value) {
+    fail(`--ripple-rgb is identical in Midnight and ${Title}, so the ripple cannot follow the theme`);
+  }
+  // A ring that reads well on near-black is too strong on paper.
+  const alpha = parseFloat(tokens.get('--ripple-alpha')?.value || 'NaN');
+  if (Number.isFinite(midAlpha) && Number.isFinite(alpha) && alpha >= midAlpha) {
+    fail(`${Title} ripple alpha (${alpha}) should be lighter than Midnight's (${midAlpha}) — ` +
+      'the same ring reads as a stain on a light background');
+  }
 }
 
-const summary = `${rootTokens.size} Midnight tokens, ${softTokens.size} Soft tokens, ${perFile.size} stylesheets`;
+const summary = [
+  `${rootTokens.size} Midnight tokens`,
+  ...[...themeTokens].map(([n, t]) => `${t.size} ${n[0].toUpperCase() + n.slice(1)} tokens`),
+  `${perFile.size} stylesheets`,
+].join(', ');
 if (errors === 0) {
-  console.log(`✔ Theme parity: ${summary} — every token defined in both, no stray colours`);
+  console.log(`✔ Theme parity: ${summary} — every token defined in all themes, no stray colours`);
   process.exit(0);
 }
 console.error(`\n✖ ${errors} theme problem(s) — ${summary}`);

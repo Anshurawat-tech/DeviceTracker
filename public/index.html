@@ -14,12 +14,16 @@
   <script>
     (function () {
       try {
+        // Must list every non-default theme, and its chrome colour, or that
+        // theme flashes the default on every cold load. Midnight is the base
+        // token block in :root, so it deliberately needs no attribute.
+        var chrome = { soft: '#f7f7ff', bloom: '#fff7fa' };
         var t = localStorage.getItem('fc_theme');
-        if (t === 'soft') {
-          document.documentElement.setAttribute('data-theme', 'soft');
-          document.documentElement.dataset.themeName = 'soft';
+        if (t && chrome[t]) {
+          document.documentElement.setAttribute('data-theme', t);
+          document.documentElement.dataset.themeName = t;
           var m = document.querySelector('meta[name="theme-color"]');
-          if (m) m.setAttribute('content', '#f7f7ff');
+          if (m) m.setAttribute('content', chrome[t]);
         }
       } catch (e) { /* storage blocked: stay on the default */ }
     })();
@@ -146,7 +150,7 @@
       </nav>
 
       <div class="home-topbar-actions">
-        <button class="btn btn-ghost btn-icon btn-sm tooltip" type="button" data-action="toggle-theme" data-tip="Switch theme" aria-label="Switch between the dark and soft themes">
+        <button class="btn btn-ghost btn-icon btn-sm tooltip" type="button" data-action="toggle-theme" data-tip="Switch theme" aria-label="Switch theme">
           <svg class="icon"><use href="#i-settings"></use></svg>
         </button>
         <button class="btn btn-ghost btn-sm" type="button" data-action="home-signin">Sign in</button>
@@ -441,7 +445,7 @@
       <a class="auth-back" href="/" data-action="back-home">
         <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg> Back to website
       </a>
-      <button class="btn btn-sm btn-ghost btn-icon tooltip" type="button" data-action="toggle-theme" data-tip="Switch theme" aria-label="Switch between the dark and soft themes">
+      <button class="btn btn-sm btn-ghost btn-icon tooltip" type="button" data-action="toggle-theme" data-tip="Switch theme" aria-label="Switch theme">
         <svg class="icon"><use href="#i-settings"></use></svg>
       </button>
       <button class="btn btn-sm btn-ghost" type="button" data-action="open-install" id="auth-install-btn" hidden>
