@@ -1901,7 +1901,7 @@ body.sidebar-open { overflow: hidden; }
   .fc-bubble.is-ringed > i { animation: none; }
 }
 
-/* A tight bubble cluster/* A tight bubble cluster, used once per page above the sign-in heading. It is
+/* A tight bubble cluster, used once per page above the sign-in heading. It is
    the reference's composition: one large sphere, a few smaller ones orbiting
    it. The card clips it, so nothing has to be positioned in page coordinates. */
 .fc-bubble-cluster {
