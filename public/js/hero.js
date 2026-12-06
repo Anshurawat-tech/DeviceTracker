@@ -35,8 +35,44 @@ const easeOut = (t) => 1 - (1 - t) ** 3;
  * Shared by the hero card and the page so both read as the same water rather
  * than two different effects.
  */
+/**
+ * Ripple colours are tokens, not literals. A canvas cannot inherit a CSS colour,
+ * so they are read from the document once per paint: the cost is two
+ * getComputedStyle lookups on an element that is already animating, and the
+ * benefit is that the ripple follows the theme like everything else. Midnight
+ * keeps the wine ring; Soft gets a violet one at lower alpha, where a bright
+ * ring would read as a stain on white.
+ */
+const RIPPLE_FALLBACK = { core: '196, 87, 122', edge: '212, 120, 155', alpha: 0.5, pageAlpha: 0.24 };
+let ripplePalette = { ...RIPPLE_FALLBACK };
+
+/** Alpha for the page-wide ripple, which sits behind body copy. */
+function pageRippleAlpha() {
+  return Number.isFinite(ripplePalette.pageAlpha) ? ripplePalette.pageAlpha : RIPPLE_FALLBACK.pageAlpha;
+}
+
+function readRipplePalette(win) {
+  try {
+    const cs = win.getComputedStyle(win.document.documentElement);
+    const core = cs.getPropertyValue('--ripple-rgb').trim();
+    const edge = cs.getPropertyValue('--ripple-rgb-2').trim();
+    const alpha = parseFloat(cs.getPropertyValue('--ripple-alpha'));
+    const pageAlpha = parseFloat(cs.getPropertyValue('--ripple-alpha-page'));
+    ripplePalette = {
+      core: core || RIPPLE_FALLBACK.core,
+      edge: edge || RIPPLE_FALLBACK.edge,
+      alpha: Number.isFinite(alpha) ? alpha : RIPPLE_FALLBACK.alpha,
+      pageAlpha: Number.isFinite(pageAlpha) ? pageAlpha : RIPPLE_FALLBACK.pageAlpha,
+    };
+  } catch {
+    ripplePalette = { ...RIPPLE_FALLBACK };
+  }
+  return ripplePalette;
+}
+
 function paintRipples(ctx, ripples, now, maxRadius) {
   let alive = 0;
+  const { core, edge } = ripplePalette;
   for (const r of ripples) {
     const t = (now - r.t0) / RIPPLE_LIFE;
     if (t >= 1) continue;
@@ -46,10 +82,10 @@ function paintRipples(ctx, ripples, now, maxRadius) {
 
     // A ring rather than a disc: transparent core, soft band, transparent edge.
     const grad = ctx.createRadialGradient(r.x, r.y, Math.max(0, radius * 0.68), r.x, r.y, radius);
-    grad.addColorStop(0, 'rgba(196, 87, 122, 0)');
-    grad.addColorStop(0.62, `rgba(196, 87, 122, ${(r.alpha * fade * 0.75).toFixed(3)})`);
-    grad.addColorStop(0.85, `rgba(212, 120, 155, ${(r.alpha * fade * 0.35).toFixed(3)})`);
-    grad.addColorStop(1, 'rgba(196, 87, 122, 0)');
+    grad.addColorStop(0, `rgba(${core}, 0)`);
+    grad.addColorStop(0.62, `rgba(${core}, ${(r.alpha * fade * 0.75).toFixed(3)})`);
+    grad.addColorStop(0.85, `rgba(${edge}, ${(r.alpha * fade * 0.35).toFixed(3)})`);
+    grad.addColorStop(1, `rgba(${core}, 0)`);
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(r.x, r.y, radius, 0, Math.PI * 2);
@@ -73,6 +109,10 @@ export function initHeroPreview(root = document) {
     canvas.hidden = true;
     return { destroy() {}, tilt: false, ripple: false };
   }
+
+  readRipplePalette(window);
+  const onTheme = () => readRipplePalette(window);
+  window.addEventListener('fc:themechange', onTheme);
 
   let raf = 0;
   let running = false;
@@ -140,7 +180,7 @@ export function initHeroPreview(root = document) {
       r0: 6,
       r1: Math.max(54, Math.min(cssW, cssH) * 0.34),
       t0: performance.now(),
-      alpha: 0.5,
+      alpha: ripplePalette.alpha,
     });
   }
 
@@ -253,6 +293,10 @@ export function initPageRipple(root = document) {
     return true;
   }
 
+  readRipplePalette(window);
+  const onTheme = () => readRipplePalette(window);
+  window.addEventListener('fc:themechange', onTheme);
+
   /** @type {{x:number,y:number,r0:number,r1:number,t0:number,alpha:number}[]} */
   const ripples = [];
   let raf = 0;
@@ -298,8 +342,9 @@ export function initPageRipple(root = document) {
       t0: now,
       // Deliberately fainter than the card rings. This surface passes behind
       // body copy, and at 0.38 the smallest labels dropped to 4.34:1 where a
-      // ring peaked. 0.24 holds them at 5.27:1, still visible water.
-      alpha: 0.24,
+      // ring peaked. 0.24 holds them at 5.27:1, still visible water. The value
+      // is a token so the Soft theme can go fainter still without touching it.
+      alpha: pageRippleAlpha(),
     });
     start();
   }

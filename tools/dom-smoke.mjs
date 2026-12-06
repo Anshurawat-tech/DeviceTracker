@@ -475,6 +475,33 @@ if (hasSubmit) {
       !doc.documentElement.getAttribute('data-theme'),
       `data-theme="${doc.documentElement.getAttribute('data-theme')}"`);
 
+    // The account screen used to render *nothing at all* if any single
+    // expression in its template threw — notably window.matchMedia, which is
+    // absent in some webviews and in jsdom. One optional "Installed" badge took
+    // the whole settings page down with it. Reproduce that environment and
+    // assert every card still draws.
+    {
+      const saved = window.matchMedia;
+      delete window.matchMedia;
+      try {
+        const probe = doc.createElement('div');
+        acct.replaceChildren(); // simulate a fresh render target
+        const viewsMod = await window.__fcImport('./views.js');
+        viewsMod.renderAccount(acct, { sessions: [], sessionsError: null, health: null });
+        const headings = [...acct.querySelectorAll('h2')].map((h) => h.textContent.trim());
+        check('settings still render when matchMedia is unavailable',
+          acct.querySelectorAll('.card').length >= 6,
+          `only ${acct.querySelectorAll('.card').length} card(s) rendered`);
+        check('the Appearance card survives that environment too',
+          headings.some((h) => /Appearance/i.test(h)), `headings: ${headings.join(' / ')}`);
+      } finally {
+        window.matchMedia = saved;
+        // Re-render through the app so later checks see a normal screen.
+        doc.querySelector('[data-nav="account"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+        await wait(200);
+      }
+    }
+
     check('no console errors while navigating', errors.length === 0, errors.slice(0, 2).join(' | '));
   }
 }

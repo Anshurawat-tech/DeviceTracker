@@ -1566,7 +1566,9 @@ function openInstallModal() {
     });
     return;
   }
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+  const standalone = (typeof window.matchMedia === 'function'
+    ? window.matchMedia('(display-mode: standalone)').matches
+    : false) || window.navigator.standalone;
   openModal({
     title: standalone ? 'FamilyCircle is installed' : 'Install FamilyCircle',
     iconName: 'download',

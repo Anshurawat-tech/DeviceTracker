@@ -208,6 +208,28 @@ for (const [label, fgToken, bgToken, min] of PAIRS) {
   }
 }
 
+/* --------------------------- 7. the canvas ripple follows the theme
+   A <canvas> cannot inherit a colour, so the ripple's palette is read from these
+   three tokens at paint time. If Soft did not define them the ripple would keep
+   painting Midnight's wine — the exact bug this feature exists to prevent — so
+   they are required to be present and to differ between themes. */
+const RIPPLE_TOKENS = ['--ripple-rgb', '--ripple-rgb-2', '--ripple-alpha'];
+for (const token of RIPPLE_TOKENS) {
+  if (!rootTokens.has(token)) fail(`ripple token ${token} missing from Midnight`);
+  if (!softTokens.has(token)) fail(`ripple token ${token} missing from Soft`);
+}
+if (rootTokens.has('--ripple-rgb') && softTokens.has('--ripple-rgb')
+  && rootTokens.get('--ripple-rgb').value === softTokens.get('--ripple-rgb').value) {
+  fail('--ripple-rgb is identical in both themes, so the ripple cannot follow the theme');
+}
+// A ring that reads well on near-black is too strong on paper.
+const midAlpha = parseFloat(rootTokens.get('--ripple-alpha')?.value || 'NaN');
+const softAlpha = parseFloat(softTokens.get('--ripple-alpha')?.value || 'NaN');
+if (Number.isFinite(midAlpha) && Number.isFinite(softAlpha) && softAlpha >= midAlpha) {
+  fail(`Soft ripple alpha (${softAlpha}) should be lighter than Midnight's (${midAlpha}) — ` +
+    'the same ring reads as a stain on a light background');
+}
+
 const summary = `${rootTokens.size} Midnight tokens, ${softTokens.size} Soft tokens, ${perFile.size} stylesheets`;
 if (errors === 0) {
   console.log(`✔ Theme parity: ${summary} — every token defined in both, no stray colours`);

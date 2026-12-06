@@ -392,7 +392,10 @@ export function renderOverview(root) {
   attachMap(document.getElementById('overview-map-slot'));
   requestAnimationFrame(() => updateMapData());
   const installCard = document.getElementById('overview-install');
-  if (installCard && (state.installPrompt || window.matchMedia('(display-mode: browser)').matches)) installCard.hidden = false;
+  const browserMode = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(display-mode: browser)').matches
+    : true;
+  if (installCard && (state.installPrompt || browserMode)) installCard.hidden = false;
 }
 
 function renderMapHint() {
@@ -730,6 +733,23 @@ export function renderPermissions(root) {
 }
 
 /* ---------------------------------------------------------------- account */
+/**
+ * `matchMedia` is not in every environment that runs this code (jsdom in tests,
+ * some embedded webviews), and it used to be called inline inside the template
+ * string. One throw there aborted the whole assignment, so #account-content was
+ * left completely empty — profile, password, devices, Appearance and security
+ * all disappearing because of one optional badge. Resolve it once, defensively,
+ * before the template runs.
+ */
+function isStandaloneDisplay() {
+  try {
+    if (typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(display-mode: standalone)').matches === true;
+  } catch {
+    return false;
+  }
+}
+
 export function renderAccount(root, { sessions = null, sessionsError = null, health = null } = {}) {
   const me = state.me?.user;
   const fs = state.familyState;
@@ -857,7 +877,7 @@ export function renderAccount(root, { sessions = null, sessionsError = null, hea
         <div class="card-header"><h2>${icon('download')} App &amp; system</h2></div>
         <div class="card-body">
           <div class="kv">
-            <div class="kv-row"><dt>Install status</dt><dd>${installAvailable ? '<span class="badge badge-green">Available</span>' : window.matchMedia('(display-mode: standalone)').matches ? '<span class="badge badge-green">Installed</span>' : '<span class="badge badge-gray">Use browser menu</span>'}</dd></div>
+            <div class="kv-row"><dt>Install status</dt><dd>${installAvailable ? '<span class="badge badge-green">Available</span>' : isStandaloneDisplay() ? '<span class="badge badge-green">Installed</span>' : '<span class="badge badge-gray">Use browser menu</span>'}</dd></div>
             <div class="kv-row"><dt>Connection</dt><dd>${navigator.onLine ? '<span class="badge badge-green">Online</span>' : '<span class="badge badge-red">Offline</span>'}</dd></div>
             <div class="kv-row"><dt>Realtime</dt><dd>${esc(state.wsStatus)}</dd></div>
             <div class="kv-row"><dt>Geocoder</dt><dd>${esc(state.config?.geocode?.provider || '—')}</dd></div>

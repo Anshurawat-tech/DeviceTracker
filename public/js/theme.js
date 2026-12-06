@@ -104,6 +104,11 @@ export function applyTheme(name, { persist = true } = {}) {
 
 export function setTheme(name) {
   const theme = applyTheme(name);
+  // Notify this tab. The storage event below only fires in *other* tabs, so
+  // anything that cached a computed theme colour (the canvas ripple reads its
+  // colours from CSS) would otherwise keep painting the old theme's palette
+  // until a reload.
+  window.dispatchEvent(new CustomEvent('fc:themechange', { detail: { theme } }));
   // Tell other tabs. storage events fire only in *other* tabs, so the tab that
   // made the change applies it itself above and notifies the rest here.
   try {

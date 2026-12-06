@@ -95,6 +95,18 @@
   /* The shimmer sweeps *across* the skeleton, so it has to be lighter than the
      skeleton fill — --tint-hover is too subtle for that in both themes. */
   --shimmer: rgba(255, 255, 255, 0.07);
+  /* Ripple is drawn on a canvas, so it cannot inherit a colour — hero.js reads
+     these tokens instead. Midnight keeps the wine ring it always had. */
+  --ripple-rgb: 196, 87, 122;
+  --ripple-rgb-2: 212, 120, 155;
+  --ripple-alpha: 0.5;
+  --ripple-alpha-page: 0.24;
+  /* Fields sit *below* cards on a dark theme, so they read as wells. The border
+     is deliberately quiet: on near-black, a strong outline looks like a bug. */
+  --field-bg: #121214;
+  --field-border: #35353c;
+  --field-border-hover: #43434c;
+  --field-disabled: #17171a;
 
   /* Avatars are identified by colour, so the six tones must stay distinct within
      a theme. Pointing them all at the accent ramp collapsed tones 1, 2 and 5
@@ -357,6 +369,20 @@
   --noise-opacity: 0.35;
   --backdrop: rgba(26, 26, 46, 0.42);
   --shimmer: rgba(109, 74, 255, 0.10);
+  /* Violet rather than wine, and roughly two-thirds the alpha: the same ring
+     that glows on near-black looks like a spill on white paper. */
+  --ripple-rgb: 109, 74, 255;
+  --ripple-rgb-2: 139, 92, 246;
+  --ripple-alpha: 0.30;
+  --ripple-alpha-page: 0.14;
+  /* On Soft a white field on a white card has no visible edge at all unless the
+     border carries it, so the border is a blue-leaning #8888cc — 3.26:1 on a
+     card and 3.06:1 on the page, clearing the 3:1 WCAG bar for UI boundaries
+     rather than merely being noticeable. */
+  --field-bg: #ffffff;
+  --field-border: #8888cc;
+  --field-border-hover: #6d6dbe;
+  --field-disabled: #f6f6ff;
   --tone-1: linear-gradient(135deg, #4f8dff, #2f5fd8);
   --tone-2: linear-gradient(135deg, #8b5cf6, #b47bff);
   --tone-3: linear-gradient(135deg, #12b886, #3fc1a8);
@@ -832,20 +858,30 @@ ul, ol { padding: 0; list-style: none; }
 .input-wrap > .icon { position: absolute; left: 13px; width: 18px; height: 18px; color: var(--text-3); pointer-events: none; transition: color var(--dur) var(--ease); }
 .input, .select, .textarea {
   width: 100%; min-height: 46px; padding: 11px 14px;
-  background: var(--field); border: 1px solid var(--border-strong);
+  background: var(--field-bg); border: 1px solid var(--field-border);
   border-radius: var(--radius-sm); color: var(--text); font-size: 0.92rem;
   transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 .input-wrap .input { padding-left: 42px; }
 .input::placeholder, .textarea::placeholder { color: var(--text-3); }
-.input:hover, .select:hover { border-color: var(--border-strong); }
+.input:hover, .select:hover, .textarea:hover { border-color: var(--field-border-hover); }
 .input:focus, .select:focus, .textarea:focus {
   outline: none; border-color: var(--wine-bright); background: var(--surface);
   box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.28);
 }
 .input-wrap:focus-within > .icon { color: var(--blue-bright); }
 .input[aria-invalid='true'] { border-color: var(--red); box-shadow: 0 0 0 3px rgba(var(--red-rgb), 0.14); }
-.input:disabled, .select:disabled { opacity: 0.55; cursor: not-allowed; }
+.input:disabled, .select:disabled, .textarea:disabled {
+  /* Kept legible rather than merely faded: the profile screen shows the account
+     ID in a disabled input, and 0.55 opacity on Soft made it nearly invisible.
+     A tinted fill and a dashed edge say "read only" without hiding the value. */
+  opacity: 1;
+  background: var(--field-disabled);
+  border-style: dashed;
+  border-color: var(--field-border);
+  color: var(--text-2);
+  cursor: not-allowed;
+}
 .textarea { min-height: 88px; resize: vertical; }
 .select { appearance: none; padding-right: 38px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a9b8d4' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; cursor: pointer; }
 
