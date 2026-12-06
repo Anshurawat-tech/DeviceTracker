@@ -36,7 +36,6 @@ async function boot() {
   // script in index.html already chose; this also picks up cross-tab changes.
   initTheme();
   bindGlobalActions();
-  bindSettingsMenuDismiss();
   bindAuthTabs();
   bindAuthForms();
   registerServiceWorker();
@@ -597,6 +596,9 @@ function bindGlobalActions() {
     const navEl = event.target.closest('[data-nav]');
     if (navEl && !navEl.disabled) {
       event.preventDefault();
+      // Opening Settings is a fresh visit, so it starts on the first tab rather
+      // than wherever the user happened to leave it last time.
+      if (navEl.dataset.nav === 'account') views.resetAccountTab();
       switchView(navEl.dataset.nav);
       return;
     }
@@ -664,7 +666,6 @@ async function handleAction(action, el, event) {
             sessions: sessionsCache, sessionsError, health: healthCache, tab: views.currentAccountTab(),
           });
         }
-        if (settingsMenuOpen) renderSettingsMenu();
         return undefined;
       }
       case 'set-theme': {
@@ -677,7 +678,10 @@ async function handleAction(action, el, event) {
             sessions: sessionsCache, sessionsError, health: healthCache, tab: views.currentAccountTab(),
           });
         }
-        if (settingsMenuOpen) renderSettingsMenu();
+        // The picker lives in a sheet, which is not part of the page render, so
+        // redraw it or the tick stays on the theme chosen before this one.
+        const sheet = document.querySelector('[data-sheet]');
+        if (sheet) views.renderThemePickerSheet(sheet);
         return undefined;
       }
       case 'refresh': return await doRefresh(el);
@@ -712,8 +716,8 @@ async function handleAction(action, el, event) {
         setTimeout(() => card.classList.remove('flash-highlight'), 1200);
         return;
       }
-      case 'open-create': closeSettingsMenu(); return openCreateFamilyModal();
-      case 'open-join': closeSettingsMenu(); return openJoinFamilyModal();
+      case 'open-create': return openCreateFamilyModal();
+      case 'open-join': return openJoinFamilyModal();
       case 'open-install': return openInstallModal();
       case 'open-security': return openSecurityModal();
       case 'open-alerts': return openAlertsModal();
@@ -729,20 +733,17 @@ async function handleAction(action, el, event) {
       case 'delete-contact': return await removeContact(el.dataset.contact);
       case 'edit-profile': return openEditProfileModal();
       case 'refresh-sessions': return loadSessions(true);
-      case 'open-settings-menu': {
-        // "Change theme" in the sidebar opens the same popover pre-pointed at
-        // Preferences, so the list entry lands people on the theme control.
-        const tab = el.dataset.tabTarget;
-        return tab ? openSettingsMenu(tab) : toggleSettingsMenu();
-      }
-      case 'settings-tab': {
-        const tab = el.dataset.tab;
-        if (!tab) return undefined;
-        renderSettingsMenu({ tab });
-        const pop = $('#settings-pop');
-        if (pop) pop.dataset.tab = tab;
-        if (tab === 'security' && sessionsCache === null && !sessionsError) loadSessions();
-        return undefined;
+      /* The settings rows open thin sheets. Each one is a single job, so the
+         settings screen itself stays a list rather than a wall of forms. */
+      case 'open-theme-picker': return views.openSheet(views.renderThemePickerSheet);
+      case 'open-password': return views.openSheet(views.renderPasswordSheet);
+      case 'open-devices': {
+        devicesSheetOpen = true;
+        const opened = views.openSheet((root) => {
+          views.renderDevicesSheet(root, { sessions: sessionsCache, sessionsError });
+        }, { onClose: () => { devicesSheetOpen = false; } });
+        if (sessionsCache === null && !sessionsError) loadSessions();
+        return opened;
       }
       case 'account-tab': {
         const tab = el.dataset.tab;
@@ -755,7 +756,7 @@ async function handleAction(action, el, event) {
         return undefined;
       }
       case 'open-settings': {
-        closeSettingsMenu();
+        // The header button and the page list both mean "go to Settings".
         switchView('account');
         return undefined;
       }
@@ -1443,75 +1444,9 @@ async function removeContact(id) {
 }
 
 /* ================================================================= account */
-/* ---------------------------------------------------------- settings popover */
-/* The header's settings button opens a popover carrying the account sections, so
-   profile, security and the theme are reachable without leaving the page you are
-   on. It renders from the same section functions as the settings page, and every
-   control inside it is a normal data-action, so delegation handles them. */
-let settingsMenuOpen = false;
-
-function renderSettingsMenu({ tab = null } = {}) {
-  const pop = $('#settings-pop');
-  if (!pop) return;
-  const next = tab || pop.dataset.tab || 'profile';
-  views.renderSettingsPanel(pop, { sessions: sessionsCache, sessionsError, tab: next });
-  pop.dataset.tab = next;
-}
-
-function openSettingsMenu(tab = null) {
-  const pop = $('#settings-pop');
-  const trigger = $('#btn-settings-menu');
-  if (!pop || !trigger) return;
-  renderSettingsMenu({ tab });
-  pop.hidden = false;
-  settingsMenuOpen = true;
-  trigger.setAttribute('aria-expanded', 'true');
-  // On phones the page list is a drawer; opening the panel from "Change theme"
-  // should dismiss it, or the panel would sit on top of the scrim.
-  $('#sidebar')?.classList.remove('open');
-  $('#btn-sidebar')?.setAttribute('aria-expanded', 'false');
-  // Sessions power the Security tab. Fetch them only when that tab is opened and
-  // only once, so opening the menu stays instant.
-  if ((tab || pop.dataset.tab) === 'security' && sessionsCache === null && !sessionsError) loadSessions();
-  document.addEventListener('keydown', onSettingsMenuKeydown);
-}
-
-function closeSettingsMenu() {
-  const pop = $('#settings-pop');
-  if (!pop || pop.hidden) return;
-  pop.hidden = true;
-  settingsMenuOpen = false;
-  $('#btn-settings-menu')?.setAttribute('aria-expanded', 'false');
-  document.removeEventListener('keydown', onSettingsMenuKeydown);
-}
-
-function toggleSettingsMenu() {
-  if (settingsMenuOpen) closeSettingsMenu();
-  else openSettingsMenu();
-}
-
-function onSettingsMenuKeydown(event) {
-  if (event.key !== 'Escape') return;
-  closeSettingsMenu();
-  $('#btn-settings-menu')?.focus?.();
-}
-
-/* Close on a click anywhere outside the panel or its trigger. Bound once at boot
-   rather than per-open, so repeated opening cannot stack listeners. */
-function bindSettingsMenuDismiss() {
-  // Capture phase, and only when the menu is open. The main delegated handler runs
-  // in the bubble phase and re-renders the panel; by the time a bubble-phase
-  // listener looked at event.target, that node had already been detached by the
-  // re-render, so contains() said "outside" and the menu slammed shut on the very
-  // click that opened it.
-  document.addEventListener('click', (event) => {
-    if (!settingsMenuOpen) return;
-    const pop = $('#settings-pop');
-    const trigger = $('#btn-settings-menu');
-    if (pop?.contains(event.target) || trigger?.contains(event.target)) return;
-    closeSettingsMenu();
-  }, true);
-}
+/* The devices row lives on the settings screen but its list lives in a sheet, so
+   this flag lets loadSessions() refresh the sheet the user is looking at. */
+let devicesSheetOpen = false;
 
 async function loadSessions(showToast = false) {
   try {
@@ -1529,8 +1464,12 @@ async function loadSessions(showToast = false) {
     views.renderAccount($('#account-content'), { sessions: sessionsCache, sessionsError, health: healthCache });
     bindViewSpecificHandlers();
   }
-  // The popover shows the same session list; keep it honest while it is open.
-  if (settingsMenuOpen) renderSettingsMenu();
+  // The devices sheet shows the same list; keep it honest while it is open.
+  if (devicesSheetOpen) {
+    const panel = document.querySelector('[data-sheet]');
+    if (panel) views.renderDevicesSheet(panel, { sessions: sessionsCache, sessionsError });
+    else devicesSheetOpen = false;
+  }
 }
 
 async function revokeSession(sessionId) {
@@ -1712,18 +1651,15 @@ function openSecurityModal() {
     iconName: 'shield-check',
     iconTone: 'green',
     wide: true,
+    subtitle: 'How your account and location data are protected.',
     body: `<div class="stack-sm">
       <div class="security-list">
-        <div class="security-item">${icon('lock')}<span>Password hashing <small>scrypt N=32768, per-user 16-byte salt, 64-byte digest. Optional Argon2id verification and PBKDF2-SHA512 supported.</small></span></div>
-        <div class="security-item">${icon('key')}<span>Session tokens <small>32 random bytes, stored server-side only as HMAC-SHA256 hashes. Cookie is HttpOnly, SameSite, Secure in production.</small></span></div>
-        <div class="security-item">${icon('shield')}<span>CSRF <small>Double-submit token bound to the session, required on every state-changing request.</small></span></div>
-        <div class="security-item">${icon('database')}<span>Location encryption <small>Latitude/longitude are AES-256-GCM encrypted before storage; only decrypted for authorized viewers.</small></span></div>
-        <div class="security-item">${icon('users')}<span>Authorization <small>Every request re-checks the logged-in account and family membership. A room code alone is never enough.</small></span></div>
-        <div class="security-item">${icon('wifi')}<span>Realtime <small>WebSocket upgrades require the session cookie and a trusted origin; per-viewer filtering runs on every broadcast.</small></span></div>
-        <div class="security-item">${icon('clock')}<span>Sessions <small>Sliding 7-day expiry with a 30-day hard limit, revoked instantly on logout or password change.</small></span></div>
-        <div class="security-item">${icon('shield-check')}<span>Privacy defaults <small>Host location hidden from members by default. Pending and revoked members never receive coordinates.</small></span></div>
+        <div class="security-item">${icon('lock')}<span>Your password <small>Hashed with a memory-hard algorithm and a per-user salt — never stored in readable form.</small></span></div>
+        <div class="security-item">${icon('key')}<span>Your sign-in <small>Kept in a secure cookie that page scripts cannot read. Revoked the moment you sign out.</small></span></div>
+        <div class="security-item">${icon('database')}<span>Your location <small>Encrypted before it is saved, and only decrypted for the people your host approved.</small></span></div>
+        <div class="security-item">${icon('users')}<span>Who can see it <small>Every request re-checks your membership. An invite code alone is never enough.</small></span></div>
       </div>
-      <div class="alert alert-info">${icon('info')}<div>Browser location sharing stops when the tab is closed or the OS suspends it. Guaranteed background tracking requires the planned native app shell.</div></div>
+      <div class="alert alert-info">${icon('info')}<div>Location sharing stops when the tab is closed. Background tracking would need a native app.</div></div>
     </div>`,
     actions: [{ label: 'Close', value: 'close', variant: 'btn-primary' }],
   });

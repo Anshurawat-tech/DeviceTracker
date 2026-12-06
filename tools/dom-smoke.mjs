@@ -442,98 +442,98 @@ if (hasSubmit) {
       !htmlEl.getAttribute('data-theme') && window.localStorage.getItem('fc_theme') === 'midnight',
       `data-theme="${htmlEl.getAttribute('data-theme')}" stored=${window.localStorage.getItem('fc_theme')}`);
 
-    // The two things the user asked for by name: the settings button at the top
-    // of the dashboard must open the full account menu, and the page list must
-    // trade its "Account settings" entry for a "Change theme" one.
+    // The header's settings button is a navigation entry now: it opens the
+    // Settings page rather than a popover. The page list carries a matching row.
     const sideLabels = [...doc.querySelectorAll('#sidebar .nav-item')].map((b) => b.textContent.trim());
-    check('the page list no longer offers Account settings',
-      !sideLabels.some((l) => /account settings/i.test(l)), `nav: ${sideLabels.join(' | ')}`);
-    check('a Change theme entry replaces it in the page list',
-      sideLabels.some((l) => /^change theme$/i.test(l)), `nav: ${sideLabels.join(' | ')}`);
+    check('the page list offers a Settings entry', sideLabels.includes('Settings'),
+      `nav: ${sideLabels.join(' | ')}`);
+    check('the page list no longer offers a separate Change theme entry',
+      !sideLabels.some((l) => /^change theme$/i.test(l)), `nav: ${sideLabels.join(' | ')}`);
 
     const trigger = doc.getElementById('btn-settings-menu');
-    check('the top-of-dashboard settings button exists and is closed by default',
-      Boolean(trigger) && doc.getElementById('settings-pop')?.hidden === true,
-      'header settings button missing or already open');
+    check('the header settings button navigates instead of opening a panel',
+      Boolean(trigger) && trigger.getAttribute('data-nav') === 'account' &&
+      doc.querySelectorAll('.settings-pop, #settings-pop').length === 0,
+      'header button is not a plain link or a popover remains');
+
     trigger?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     await wait(400);
-    const pop = doc.getElementById('settings-pop');
-    check('the settings button opens the account panel with profile details',
-      pop?.hidden === false && /Profile/.test(pop.textContent || '') && /\bEmail\b|Phone/.test(pop.textContent || ''),
-      `pop open=${pop?.hidden === false} len=${pop?.textContent?.length}`);
-    check('the settings button reports its state to assistive tech',
-      trigger?.getAttribute('aria-expanded') === 'true',
-      `aria-expanded=${trigger?.getAttribute('aria-expanded')}`);
-    doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await wait(250);
-    check('Escape closes the settings panel',
-      doc.getElementById('settings-pop')?.hidden === true, 'still open');
+    check('the header button lands on the settings page',
+      doc.getElementById('view-account')?.hasAttribute('hidden') === false,
+      'settings view still hidden');
+    check('the settings screen is titled Settings',
+      /Settings/.test(doc.querySelector('#view-account h1')?.textContent || ''),
+      `title: ${doc.querySelector('#view-account h1')?.textContent}`);
 
-    const themeEntry = [...doc.querySelectorAll('#sidebar .nav-item')]
-      .find((b) => /^change theme$/i.test(b.textContent.trim()));
-    themeEntry?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-    await wait(400);
-    check('Change theme lands straight on the theme options',
-      doc.getElementById('settings-pop')?.hidden === false &&
-      doc.querySelectorAll('#settings-pop [data-action="set-theme"]').length === 2,
-      `theme options in pop: ${doc.querySelectorAll('#settings-pop [data-action="set-theme"]').length}`);
-    doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await wait(200);
-
-    // Settings is tabbed: Appearance lives under Preferences, so the test has to
-    // walk the tab before looking for it. That is the point — it proves the tab
-    // mechanism actually swaps the panel rather than the cards merely existing.
+    // Settings must stay a short list. These are the "too complex" regressions:
+    // rows, not cards of spec text, and no diagnostic readouts on the surface.
     doc.querySelector('[data-nav="account"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     await wait(400);
     const acct = doc.querySelector('#account-content');
 
-    const tabs = [...(acct?.querySelectorAll('[data-action="account-tab"]') || [])];
-    check('Settings offers its sections as tabs',
-      tabs.length === 3, `found ${tabs.length} tab(s)`);
-    check('Profile is the tab that opens by default',
-      acct?.querySelector('[data-action="account-tab"][data-tab="profile"]')?.getAttribute('aria-selected') === 'true',
+    // Tabs first, while the default tab is still the one that was opened.
+    const tabs = [...acct.querySelectorAll('[data-action="account-tab"]')];
+    check('Settings offers its sections as tabs', tabs.length === 3, `found ${tabs.length} tab(s)`);
+    check('Account is the tab that opens by default',
+      acct.querySelector('[data-action="account-tab"][data-tab="profile"]')?.getAttribute('aria-selected') === 'true',
       'profile tab is not selected');
-    check('the profile tab shows the account details',
-      Boolean(acct?.querySelector('.settings-head')) && /Profile/.test(acct.querySelector('#account-panel')?.textContent || ''),
-      'no profile panel');
+    check('settings is built from rows rather than a card wall',
+      acct.querySelectorAll('.settings-card').length <= 2 &&
+      acct.querySelectorAll('.setting-row').length >= 1 &&
+      acct.querySelectorAll('.setting-row').length <= 4,
+      `${acct.querySelectorAll('.setting-row').length} row(s) on the default tab`);
 
-    // Switch to Preferences, which is where Appearance lives.
-    acct?.querySelector('[data-action="account-tab"][data-tab="preferences"]')
+    // Security should summarise, not enumerate.
+    acct.querySelector('[data-action="account-tab"][data-tab="security"]')
       ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-    await wait(400);
+    await wait(350);
+    check('security is three rows, not a spec sheet',
+      acct.querySelectorAll('.setting-row').length === 3 &&
+      !/HMAC|scrypt|Geocoder|AES-256|Realtime/i.test(acct.textContent || ''),
+      `${acct.querySelectorAll('.setting-row').length} row(s)`);
+    check('every settings row is the same short shape',
+      [...acct.querySelectorAll('.setting-row')].every((r) => r.querySelector('.setting-text strong')),
+      'a row is missing its label');
 
-    const options = [...(doc.querySelectorAll('#account-content [data-action="set-theme"]') || [])];
-    check('the Preferences tab offers an Appearance card',
-      options.length === 2, `found ${options.length} theme options`);
-    check('switching tabs swaps the panel, not just the highlight',
-      !doc.querySelector('#account-content [data-form="password"]') &&
-      doc.querySelector('#account-panel')?.dataset.panel === 'preferences',
-      `panel is ${doc.querySelector('#account-panel')?.dataset.panel}`);
+    // Appearance moved behind its own row, so it opens in a sheet.
+    acct.querySelector('[data-action="account-tab"][data-tab="preferences"]')
+      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(350);
+    check('Preferences lists Appearance as a row',
+      Boolean(doc.querySelector('#account-content [data-action="open-theme-picker"]')),
+      'no appearance row');
+    doc.querySelector('#account-content [data-action="open-theme-picker"]')
+      ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(350);
+    const sheet = doc.querySelector('[data-sheet]');
+    check('the Appearance row opens a theme sheet',
+      Boolean(sheet) && sheet.querySelectorAll('[data-action="set-theme"]').length === 2,
+      `theme options: ${sheet?.querySelectorAll('[data-action="set-theme"]').length}`);
 
-    const softOpt = options.find((o) => o.dataset.themeName === 'soft');
+    const softOpt = sheet?.querySelector('[data-action="set-theme"][data-theme-name="soft"]');
     check('the Soft option is described, not just coloured',
       Boolean(softOpt?.querySelector('small')?.textContent?.trim()), 'no description text');
-
     softOpt?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     await wait(400);
     check('picking Soft from settings applies it',
       doc.documentElement.getAttribute('data-theme') === 'soft',
       `data-theme="${doc.documentElement.getAttribute('data-theme')}"`);
-    const activeAfter = doc.querySelector('#account-content [data-action="set-theme"][data-theme-name="soft"]');
     check('the chosen option is marked as selected',
-      activeAfter?.getAttribute('aria-checked') === 'true',
-      `aria-checked=${activeAfter?.getAttribute('aria-checked')}`);
-    check('the card badge follows the theme too',
-      doc.querySelector('#account-content [data-theme-badge]')?.textContent?.trim() === 'Soft',
-      `badge reads ${doc.querySelector('#account-content [data-theme-badge]')?.textContent?.trim()}`);
+      doc.querySelector('[data-sheet] [data-action="set-theme"][data-theme-name="soft"]')
+        ?.getAttribute('aria-checked') === 'true',
+      'soft is not marked chosen');
 
     // Leave the harness back on the default so later checks are unaffected.
-    doc.querySelector('[data-action="set-theme"][data-theme-name="midnight"]')
+    doc.querySelector('[data-sheet] [data-action="set-theme"][data-theme-name="midnight"]')
       ?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     await wait(200);
     check('switching back from settings restores Midnight',
       !doc.documentElement.getAttribute('data-theme'),
       `data-theme="${doc.documentElement.getAttribute('data-theme')}"`);
+    doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await wait(200);
+    check('Escape closes the sheet',
+      doc.querySelector('[data-sheet]') === null, 'sheet still open');
 
     // The account screen used to render *nothing at all* if any single
     // expression in its template threw — notably window.matchMedia, which is
@@ -546,15 +546,14 @@ if (hasSubmit) {
       try {
         acct.replaceChildren(); // simulate a fresh render target
         const viewsMod = await window.__fcImport('./views.js');
-        // Every tab, because the failure mode took the whole page down and a
-        // single tab would only prove one third of it survived.
+        // Every section, because the failure mode took the whole page down and
+        // one section would only prove a fraction of it survived.
         acct.innerHTML = viewsMod.accountAllSections({ sessions: [], sessionsError: null, health: null });
-        const headings = [...acct.querySelectorAll('h2')].map((h) => h.textContent.trim());
-        check('every settings card renders when matchMedia is unavailable',
-          acct.querySelectorAll('.card').length >= 6,
-          `only ${acct.querySelectorAll('.card').length} card(s) rendered`);
-        check('the Appearance card survives that environment too',
-          headings.some((h) => /Appearance/i.test(h)), `headings: ${headings.join(' / ')}`);
+        const rows = [...acct.querySelectorAll('.setting-row')];
+        check('every settings row renders when matchMedia is unavailable',
+          rows.length >= 4, `only ${rows.length} row(s) rendered`);
+        check('the Appearance row survives that environment too',
+          rows.some((r) => /Appearance/i.test(r.textContent)), `rows: ${rows.length}`);
       } finally {
         window.matchMedia = saved;
         // Re-render through the app so later checks see a normal screen.

@@ -732,19 +732,19 @@ export function renderPermissions(root) {
     </div>`;
 }
 
-/* ---------------------------------------------------------------- account */
+/* ---------------------------------------------------------------- settings */
 /** Which settings tab is open. Module-level so it survives a re-render. */
 let accountTab = 'profile';
 
 export function currentAccountTab() { return accountTab; }
 
+/** Opening Settings from the nav is a fresh visit, so it starts on Account. */
+export function resetAccountTab() { accountTab = 'profile'; }
+
 /**
  * `matchMedia` is not in every environment that runs this code (jsdom in tests,
- * some embedded webviews), and it used to be called inline inside the template
- * string. One throw there aborted the whole assignment, so #account-content was
- * left completely empty — profile, password, devices, Appearance and security
- * all disappearing because of one optional badge. Resolve it once, defensively,
- * before the template runs.
+ * some embedded webviews). Resolving it defensively keeps one optional badge
+ * from taking the whole screen down.
  */
 function isStandaloneDisplay() {
   try {
@@ -755,123 +755,127 @@ function isStandaloneDisplay() {
   }
 }
 
-/* ============================================================ account: panels
-   Settings is one page with three tabs rather than a single long scroll, because
-   the same content now also renders inside a popover from the header — and a
-   twelve-card popover would be unusable. Each tab is a pure function returning
-   markup, so the page, the popover and the drawer all show exactly the same
-   components with no duplicated strings. */
+const ROLE_LABEL = { host: 'Host', member: 'Member', admin: 'Admin' };
+const roleLabel = (role) => ROLE_LABEL[role] || 'Member';
 
-/** Identity + edit affordance. Reads only from state, so it is safe to render
- *  before the session/health requests have come back. */
+/* ============================================================ settings list
+   Settings is a short list of rows, not a dashboard. Each card answers one
+   question and every row is a verb you can act on. Anything diagnostic — server
+   dialect, geocoder, token hashing, session expiry — lives behind the one
+   disclosure that needs it, because nobody opens Settings to read a spec sheet. */
+
+/** One row: icon, a label, an optional one-line value, and a trailing control. */
+function settingRow({ icon: ico, label, value = '', action = null, control = null, tone = '' }) {
+  const inner = `
+    <span class="setting-icon ${tone}">${icon(ico)}</span>
+    <span class="setting-text">
+      <strong>${label}</strong>
+      ${value ? `<small>${value}</small>` : ''}
+    </span>`;
+  if (control) return `<div class="setting-row">${inner}<span class="setting-end">${control}</span></div>`;
+  return `<button class="setting-row" type="button" data-action="${action}">${inner}<span class="setting-end">${icon('chevron-right')}</span></button>`;
+}
+
+/** The identity block. Name, phone and role — nothing else. */
 export function accountProfileCard() {
   const me = state.me?.user;
   const fs = state.familyState;
-  const families = fs?.families || [];
   const name = me?.name || 'Family member';
-  const joined = me?.createdAt
-    ? new Date(me.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
-    : '—';
+  const role = fs?.family?.myRole || 'member';
 
   return `
-  <div class="card">
-    <div class="card-header">
-      <h2>${icon('user')} Profile</h2>
-      <span class="badge badge-blue">${esc(fs?.family?.myRole || 'member')}</span>
+  <section class="settings-card settings-identity">
+    <span class="avatar avatar-xl" data-tone="${toneFor(me?.id || name)}">${esc(initials(name))}</span>
+    <div class="grow">
+      <h2>${esc(name)}</h2>
+      <p class="small muted mono">${esc(me?.phone || '—')} · ${esc(roleLabel(role))}</p>
     </div>
-    <div class="card-body">
-      <div class="row" style="gap:14px;margin-bottom:16px">
-        <span class="avatar avatar-xl" data-tone="${toneFor(me?.id || name)}">${esc(initials(name))}</span>
-        <div class="grow">
-          <h3 style="font-size:1.05rem">${esc(name)}</h3>
-          <p class="small muted mono">${esc(me?.phone || '—')}</p>
-          <p class="tiny muted">Member since ${esc(joined)}</p>
-        </div>
-        <button class="btn btn-sm btn-outline" type="button" data-action="edit-profile">${icon('edit')} Edit</button>
+    <button class="btn btn-sm btn-outline" type="button" data-action="edit-profile">${icon('edit')} Edit</button>
+  </section>`;
+}
+
+/** One card, three rows: how the account looks and behaves. */
+export function accountPreferencesCard() {
+  const label = THEME_META[currentTheme()].label;
+  return `
+  <section class="settings-card">
+    <h3 class="settings-label">Preferences</h3>
+    ${settingRow({
+    icon: 'settings',
+    label: 'Appearance',
+    value: `${label} theme`,
+    action: 'open-theme-picker',
+  })}
+    ${settingRow({
+    icon: 'download',
+    label: 'Install app',
+    value: isStandaloneDisplay() ? 'Installed' : 'Add to your home screen',
+    action: 'open-install',
+  })}
+    ${settingRow({
+    icon: 'refresh',
+    label: 'Check for updates',
+    value: 'Reload the latest version',
+    action: 'check-updates',
+  })}
+  </section>`;
+}
+
+/** Password and the device list, condensed to counts and one action. */
+export function accountSecurityCard({ sessions = null } = {}) {
+  const others = Array.isArray(sessions) ? Math.max(0, sessions.length - 1) : null;
+  return `
+  <section class="settings-card">
+    <h3 class="settings-label">Security</h3>
+    ${settingRow({
+    icon: 'lock',
+    label: 'Change password',
+    value: 'Keeps your account secure',
+    action: 'open-password',
+  })}
+    ${settingRow({
+    icon: 'smartphone',
+    label: 'Devices',
+    value: others === null ? 'Loading…' : others === 0 ? 'Only this device' : `${others} other device${others === 1 ? '' : 's'} signed in`,
+    action: 'open-devices',
+  })}
+    ${settingRow({
+    icon: 'shield-check',
+    label: 'Security details',
+    value: 'How your data is protected',
+    action: 'open-security',
+  })}
+  </section>`;
+}
+
+/** Sign out gets its own row so it cannot be hit by accident. */
+export function accountSignOutCard() {
+  return `
+  <section class="settings-card">
+    ${settingRow({
+    icon: 'log-out',
+    label: 'Sign out',
+    value: 'End this session on this device',
+    action: 'logout',
+    tone: 'danger',
+  })}
+  </section>`;
+}
+
+/* --------------------------------------------------------- settings: sheets
+   The three thin dialogs the rows above open. Each is a couple of lines, which
+   is why they can stay terse: the row already told you what it does. */
+
+export function renderThemePickerSheet(root) {
+  root.innerHTML = `
+    <div class="modal-head">
+      <div class="modal-icon blue">${icon('settings')}</div>
+      <div class="grow">
+        <h2>Appearance</h2>
+        <p>Pick how FamilyCircle looks. Saved on this device.</p>
       </div>
-      <div class="kv">
-        <div class="kv-row"><dt>Account ID</dt><dd class="mono tiny">${esc((me?.id || '').slice(0, 14))}…</dd></div>
-        <div class="kv-row"><dt>Phone</dt><dd class="mono tiny">${esc(me?.phone || '—')}</dd></div>
-        <div class="kv-row"><dt>Role</dt><dd>${esc(fs?.family?.myRole || 'member')}</dd></div>
-        <div class="kv-row"><dt>Family servers</dt><dd>${families.length}</dd></div>
-        <div class="kv-row"><dt>Member since</dt><dd>${esc(joined)}</dd></div>
-        <div class="kv-row"><dt>Current session</dt><dd>${esc(state.me?.session?.device || 'This device')}</dd></div>
-      </div>
+      <button class="modal-close" type="button" data-sheet-close aria-label="Close">${icon('x')}</button>
     </div>
-  </div>`;
-}
-
-/** Password change form. The submit is bound by id, so it works wherever it is
- *  rendered (page tab or popover). */
-export function accountPasswordCard() {
-  return `
-  <div class="card">
-<div class="card-header"><h2>${icon('lock')} Change password</h2></div>
-<div class="card-body">
-  <form id="password-form" novalidate>
-    <div class="field">
-      <label for="pw-current">Current password</label>
-      <div class="input-wrap">${icon('lock')}<input class="input" type="password" id="pw-current" autocomplete="current-password" required /></div>
-      <p class="field-error" id="pw-current-error">${icon('alert-circle')}<span></span></p>
-    </div>
-    <div class="field">
-      <label for="pw-new">New password</label>
-      <div class="input-wrap">${icon('key')}<input class="input" type="password" id="pw-new" autocomplete="new-password" required /></div>
-      <p class="field-error" id="pw-new-error">${icon('alert-circle')}<span></span></p>
-    </div>
-    <div class="field">
-      <label for="pw-confirm">Confirm new password</label>
-      <div class="input-wrap">${icon('key')}<input class="input" type="password" id="pw-confirm" autocomplete="new-password" required /></div>
-      <p class="field-error" id="pw-confirm-error">${icon('alert-circle')}<span></span></p>
-    </div>
-    <button class="btn btn-primary btn-block" type="submit" id="pw-submit">${icon('shield-check')} Update password</button>
-    <p class="tiny muted" style="margin-top:8px">Updating signs out every other device. Requirements: 8+ chars, one letter, one number.</p>
-  </form>
-</div>
-  </div>`;
-}
-
-/** Devices & sessions. `sessions === null` means "not loaded yet". */
-export function accountSessionsCard({ sessions = null, sessionsError = null } = {}) {
-  return `
-<div class="card">
-  <div class="card-header">
-    <h2>${icon('smartphone')} Devices &amp; sessions</h2>
-    <div class="row">
-      <button class="btn btn-sm btn-ghost" type="button" data-action="refresh-sessions">${icon('refresh')} Refresh</button>
-      <button class="btn btn-sm btn-danger" type="button" data-action="revoke-other-sessions">${icon('log-out')} Sign out others</button>
-    </div>
-  </div>
-  <div class="card-body">
-    ${sessionsError ? `<div class="alert alert-warn">${icon('alert-triangle')}<div>${esc(sessionsError)}</div></div>`
-: !sessions ? '<div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line w-60"></div>'
-  : `<div class="list">${sessions.map((s) => `<div class="list-row">
-        <span class="stat-icon ${s.current ? 'green' : 'blue'}">${/Android|iOS|iPhone/.test(s.device) ? icon('smartphone') : icon('monitor')}</span>
-        <div class="grow">
-          <strong>${esc(s.device)} ${s.current ? '<span class="badge badge-green">This device</span>' : ''}</strong>
-          <span>Last active ${esc(relativeTime(s.lastUsedAt))} · expires ${esc(relativeTime(s.expiresAt).replace(' ago', ''))}${relativeTime(s.expiresAt).includes('ago') ? '' : ''}</span>
-        </div>
-        <button class="btn btn-sm btn-ghost" type="button" data-action="revoke-session" data-session="${esc(s.id)}" ${s.current ? '' : 'aria-label="Sign out this device"'}>${s.current ? 'Sign out' : icon('log-out')}</button>
-      </div>`).join('')}</div>`}
-    <div class="row" style="margin-top:12px">
-      <button class="btn btn-sm btn-outline" type="button" data-action="logout">${icon('log-out')} Sign out this device</button>
-      <button class="btn btn-sm btn-ghost" type="button" data-action="clear-local">${icon('trash')} Clear local session</button>
-    </div>
-  </div>
-</div>
-`;
-}
-
-/** Appearance / theme picker. */
-export function accountAppearanceCard() {
-  return `
-<div class="card">
-  <div class="card-header">
-    <h2>${icon('settings')} Appearance</h2>
-    <span class="badge badge-gray" data-theme-badge>${esc(THEME_META[currentTheme()].label)}</span>
-  </div>
-  <div class="card-body">
-    <p class="small muted" style="margin-bottom:12px">Pick how FamilyCircle looks. The choice is saved on this device and applied before the page paints, so it never flashes the other theme.</p>
     <div class="theme-grid" role="radiogroup" aria-label="Theme">
       ${THEMES.map((name) => {
     const meta = THEME_META[name];
@@ -885,107 +889,130 @@ export function accountAppearanceCard() {
         </span>
       </button>`;
   }).join('')}
-    </div>
-  </div>
-</div>
-`;
+    </div>`;
 }
 
-/** Security + app info. */
-export function accountSystemCards({ health = null } = {}) {
-  const installAvailable = Boolean(state.installPrompt);
-  return `
-  <div class="grid grid-2">
-    <div class="card">
-      <div class="card-header"><h2>${icon('shield-check')} Security</h2><span class="badge badge-green">Good</span></div>
-      <div class="card-body">
-        <div class="security-list">
-          <div class="security-item">${icon('lock')}<span>Password hashing <small>scrypt (memory-hard, salted, 64-byte digest)</small></span></div>
-          <div class="security-item">${icon('database')}<span>Coordinate storage <small>AES-256-GCM authenticated encryption</small></span></div>
-          <div class="security-item">${icon('key')}<span>Session tokens <small>Stored only as HMAC-SHA256 hashes</small></span></div>
-          <div class="security-item">${icon('shield')}<span>Rate limiting <small>Login attempts limited per IP + phone</small></span></div>
-          <div class="security-item">${icon('globe')}<span>Transport <small>${window.location.protocol === 'https:' ? 'HTTPS + secure WebSocket' : 'HTTP (development only)'}</small></span></div>
-        </div>
-        <div class="row" style="margin-top:12px">
-          <button class="btn btn-sm btn-ghost" type="button" data-action="open-security">${icon('info')} Full security details</button>
-        </div>
+export function renderPasswordSheet(root) {
+  root.innerHTML = `
+    <div class="modal-head">
+      <div class="modal-icon blue">${icon('lock')}</div>
+      <div class="grow">
+        <h2>Change password</h2>
+        <p>Signs out every other device.</p>
       </div>
+      <button class="modal-close" type="button" data-sheet-close aria-label="Close">${icon('x')}</button>
     </div>
-
-    <div class="card">
-      <div class="card-header"><h2>${icon('download')} App &amp; system</h2></div>
-      <div class="card-body">
-        <div class="kv">
-          <div class="kv-row"><dt>Install status</dt><dd>${installAvailable ? '<span class="badge badge-green">Available</span>' : isStandaloneDisplay() ? '<span class="badge badge-green">Installed</span>' : '<span class="badge badge-gray">Use browser menu</span>'}</dd></div>
-          <div class="kv-row"><dt>Connection</dt><dd>${navigator.onLine ? '<span class="badge badge-green">Online</span>' : '<span class="badge badge-red">Offline</span>'}</dd></div>
-          <div class="kv-row"><dt>Realtime</dt><dd>${esc(state.wsStatus)}</dd></div>
-          <div class="kv-row"><dt>Geocoder</dt><dd>${esc(state.config?.geocode?.provider || '—')}</dd></div>
-          <div class="kv-row"><dt>Server</dt><dd>${health ? `${health.database?.dialect} · ${health.status}` : 'checking…'}</dd></div>
-          <div class="kv-row"><dt>Version</dt><dd>${esc(state.config?.version || '1.0.0')}</dd></div>
-        </div>
-        <div class="row" style="margin-top:12px">
-          <button class="btn btn-sm btn-primary" type="button" data-action="open-install">${icon('download')} Install app</button>
-          <button class="btn btn-sm btn-ghost" type="button" data-action="check-updates">${icon('refresh')} Check for updates</button>
-        </div>
+    <form id="password-form" novalidate>
+      <div class="field">
+        <label for="pw-current">Current password</label>
+        <div class="input-wrap">${icon('lock')}<input class="input" type="password" id="pw-current" autocomplete="current-password" required /></div>
+        <p class="field-error" id="pw-current-error">${icon('alert-circle')}<span></span></p>
       </div>
-    </div>
-  </div>
-
-`;
-}
-
-/** Family servers the account belongs to. */
-export function accountFamiliesCard() {
-  const families = state.familyState?.families || [];
-  return `
-  <div class="card">
-    <div class="card-header"><h2>${icon('server')} Your family servers</h2></div>
-    <div class="card-body">
-      ${families.length ? `<div class="list">${families.map((f) => `<div class="list-row">
-        <span class="stat-icon ${f.isHost ? 'purple' : 'blue'}">${f.isHost ? icon('crown') : icon('users')}</span>
-        <div class="grow"><strong>${esc(f.name)}</strong><span>${f.isHost ? 'You are the host' : 'Member'} · ${esc(f.status)}</span></div>
-        ${f.id === state.familyId ? '<span class="badge badge-green">Current</span>' : `<button class="btn btn-sm btn-outline" type="button" data-action="switch-family" data-family="${esc(f.id)}">Switch</button>`}
-      </div>`).join('')}</div>` : '<p class="small muted">No family servers yet.</p>'}
-      <div class="row" style="margin-top:12px">
-        <button class="btn btn-sm btn-outline" type="button" data-action="open-create">${icon('plus')} New family</button>
-        <button class="btn btn-sm btn-ghost" type="button" data-action="open-join">${icon('key')} Join with code</button>
+      <div class="field">
+        <label for="pw-new">New password</label>
+        <div class="input-wrap">${icon('key')}<input class="input" type="password" id="pw-new" autocomplete="new-password" required /></div>
+        <p class="field-error" id="pw-new-error">${icon('alert-circle')}<span></span></p>
       </div>
-    </div>
-  </div>`;
-}
-
-/** The destructive end of the page. */
-export function accountSignOutCard() {
-  return `
-  <div class="card">
-    <div class="card-body">
-      <div class="row-between">
-        <div><strong>Sign out of FamilyCircle</strong><p class="tiny muted">Your session is invalidated on the server immediately.</p></div>
-        <button class="btn btn-danger" type="button" data-action="logout">${icon('log-out')} Sign out</button>
+      <div class="field">
+        <label for="pw-confirm">Confirm new password</label>
+        <div class="input-wrap">${icon('key')}<input class="input" type="password" id="pw-confirm" autocomplete="new-password" required /></div>
+        <p class="field-error" id="pw-confirm-error">${icon('alert-circle')}<span></span></p>
       </div>
+      <p class="tiny muted">8+ characters, with a letter and a number.</p>
+      <button class="btn btn-primary btn-block" type="submit" id="pw-submit" style="margin-top:14px">${icon('shield-check')} Update password</button>
+    </form>`;
+}
+
+export function renderDevicesSheet(root, { sessions = null, sessionsError = null } = {}) {
+  const list = sessionsError
+    ? `<div class="alert alert-warn">${icon('alert-triangle')}<div>${esc(sessionsError)}</div></div>`
+    : !sessions
+      ? '<div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line w-60"></div>'
+      : `<div class="list">${sessions.map((s) => `<div class="list-row">
+          <span class="stat-icon ${s.current ? 'green' : 'blue'}">${/Android|iOS|iPhone/.test(s.device) ? icon('smartphone') : icon('monitor')}</span>
+          <div class="grow">
+            <strong>${esc(s.device)} ${s.current ? '<span class="badge badge-green">This device</span>' : ''}</strong>
+            <span>Last active ${esc(relativeTime(s.lastUsedAt))}</span>
+          </div>
+          <button class="btn btn-sm btn-ghost" type="button" data-action="revoke-session" data-session="${esc(s.id)}">${s.current ? 'Sign out' : icon('log-out')}</button>
+        </div>`).join('')}</div>`;
+
+  root.innerHTML = `
+    <div class="modal-head">
+      <div class="modal-icon blue">${icon('smartphone')}</div>
+      <div class="grow">
+        <h2>Devices</h2>
+        <p>Where your account is signed in.</p>
+      </div>
+      <button class="modal-close" type="button" data-sheet-close aria-label="Close">${icon('x')}</button>
     </div>
-  </div>`;
+    ${list}
+    <div class="modal-actions">
+      <button class="btn btn-sm btn-ghost" type="button" data-action="refresh-sessions">${icon('refresh')} Refresh</button>
+      <button class="btn btn-sm btn-danger" type="button" data-action="revoke-other-sessions">${icon('log-out')} Sign out other devices</button>
+    </div>`;
 }
 
-/** Everything, in the order the tabs present it. */
-export function accountAllSections(opts = {}) {
-  return [
-    accountProfileCard(),
-    accountPasswordCard(),
-    accountSessionsCard(opts),
-    accountAppearanceCard(),
-    accountSystemCards(opts),
-    accountFamiliesCard(),
-    accountSignOutCard(),
-  ].join('');
+/* ------------------------------------------------------------ settings sheets
+   A sheet is a centrefold modal with no stock header: each renderer above draws
+   its own, because the header is where the sheet's one sentence of explanation
+   lives. `openSheet` therefore builds the shell and lets the renderer fill it. */
+let sheetCleanup = null;
+
+export function openSheet(render, { onClose = null } = {}) {
+  const root = document.getElementById('modal-root');
+  if (!root) return undefined;
+  const restoreFocus = document.activeElement;
+  root.innerHTML = `
+    <div class="modal-root" role="presentation">
+      <div class="modal-backdrop" data-sheet-close></div>
+      <div class="modal sheet" role="dialog" aria-modal="true" data-sheet></div>
+    </div>`;
+  const panel = root.querySelector('[data-sheet]');
+
+  const close = () => {
+    if (!root.querySelector('[data-sheet]')) return;
+    root.replaceChildren();
+    document.body.style.overflow = '';
+    document.removeEventListener('keydown', onKey);
+    sheetCleanup = null;
+    restoreFocus?.focus?.();
+    onClose?.();
+  };
+  const onKey = (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); close(); }
+  };
+
+  render(panel, { close });
+  document.body.style.overflow = 'hidden';
+  document.addEventListener('keydown', onKey);
+  root.querySelectorAll('[data-sheet-close]').forEach((el) => el.addEventListener('click', close));
+  sheetCleanup = close;
+
+  requestAnimationFrame(() => {
+    panel.querySelector('[data-autofocus], input, button.btn-primary')?.focus?.();
+  });
+  return panel;
 }
 
-/* The settings page: three tabs over the sections above. */
+/** Close the open sheet, if any. Safe to call unconditionally. */
+export function closeSheet() {
+  sheetCleanup?.();
+}
+
+/* ================================================================= settings shell */
+
 const ACCOUNT_TABS = [
-  { id: 'profile', label: 'Profile', icon: 'user' },
+  { id: 'profile', label: 'Account', icon: 'user' },
   { id: 'security', label: 'Security', icon: 'shield-check' },
   { id: 'preferences', label: 'Preferences', icon: 'settings' },
 ];
+
+const accountPanels = ({ sessions = null } = {}) => ({
+  profile: accountProfileCard() + accountSignOutCard(),
+  security: accountSecurityCard({ sessions }),
+  preferences: accountPreferencesCard(),
+});
 
 export function renderAccount(root, { sessions = null, sessionsError = null, health = null, tab = null } = {}) {
   // Remember the open tab across re-renders (sessions arriving, theme changes)
@@ -995,27 +1022,22 @@ export function renderAccount(root, { sessions = null, sessionsError = null, hea
     : (ACCOUNT_TABS.some((t) => t.id === accountTab) ? accountTab : 'profile');
   accountTab = active;
 
+  // The device row counts sessions; the sheet is where the detail lives.
+  void health;
   const me = state.me?.user;
   const name = me?.name || 'Family member';
-  const meta = ACCOUNT_TABS.find((t) => t.id === active);
-
-  const panels = {
-    profile: accountProfileCard() + accountFamiliesCard(),
-    security: accountPasswordCard() + accountSessionsCard({ sessions, sessionsError }) + accountSystemCards({ health }),
-    preferences: accountAppearanceCard() + accountSignOutCard(),
-  };
+  const panels = accountPanels({ sessions });
 
   root.innerHTML = `
-    <div class="settings-head">
+    <div class="settings-hero">
       <span class="avatar avatar-xl" data-tone="${toneFor(me?.id || name)}">${esc(initials(name))}</span>
       <div class="grow">
-        <h3>${esc(name)}</h3>
+        <h2>${esc(name)}</h2>
         <p class="small muted mono">${esc(me?.phone || '—')}</p>
       </div>
-      <button class="btn btn-sm btn-outline" type="button" data-action="edit-profile">${icon('edit')} Edit profile</button>
     </div>
 
-    <div class="settings-tabs" role="tablist" aria-label="Account settings sections">
+    <div class="settings-tabs" role="tablist" aria-label="Settings sections">
       ${ACCOUNT_TABS.map((t) => `<button class="settings-tab${t.id === active ? ' is-active' : ''}" type="button"
         role="tab" id="tab-${t.id}" aria-selected="${t.id === active}" aria-controls="panel-${t.id}"
         data-action="account-tab" data-tab="${t.id}">${icon(t.icon)} ${t.label}</button>`).join('')}
@@ -1026,45 +1048,12 @@ export function renderAccount(root, { sessions = null, sessionsError = null, hea
     </div>`;
 }
 
-/**
- * The popover behind the header's settings button.
- *
- * Deliberately self-contained: it renders from `state` and re-renders itself when
- * the session list or a theme change lands, so the buttons inside it work
- * without the settings *page* being mounted. Actions are wired by delegation in
- * app.js, which is why none of them needs a handler here.
- */
-export function renderSettingsPanel(root, { sessions = null, sessionsError = null, tab = null } = {}) {
-  const active = ACCOUNT_TABS.some((t) => t.id === tab) ? tab : 'profile';
-  const me = state.me?.user;
-  const fs = state.familyState;
-  const name = me?.name || 'Family member';
-  const role = fs?.family?.myRole || 'member';
-
-  const panels = {
-    profile: accountProfileCard() + accountFamiliesCard(),
-    security: accountPasswordCard() + accountSessionsCard({ sessions, sessionsError }) + accountSystemCards({}),
-    preferences: accountAppearanceCard() + accountSignOutCard(),
-  };
-
-  root.innerHTML = `
-    <div class="pop-head">
-      <span class="avatar avatar-lg" data-tone="${toneFor(me?.id || name)}">${esc(initials(name))}</span>
-      <div class="grow">
-        <strong>${esc(name)}</strong>
-        <span class="pop-sub">${esc(me?.phone || '—')} · ${esc(role)}</span>
-      </div>
-    </div>
-    <div class="pop-tabs" role="tablist" aria-label="Account sections">
-      ${ACCOUNT_TABS.map((t) => `<button class="pop-tab${t.id === active ? ' is-active' : ''}" type="button"
-        role="tab" aria-selected="${t.id === active}" data-action="settings-tab" data-tab="${t.id}">${t.label}</button>`).join('')}
-    </div>
-    <div class="pop-body" data-settings-panel="${active}">
-      ${panels[active]}
-    </div>
-    <div class="pop-foot">
-      <button class="btn btn-sm btn-primary" type="button" data-action="open-settings">${icon('settings')} Open full settings</button>
-    </div>`;
+/** Everything, for the environments (tests, embedded views) that need one string. */
+export function accountAllSections(opts = {}) {
+  return accountProfileCard()
+    + accountPreferencesCard()
+    + accountSecurityCard(opts)
+    + accountSignOutCard();
 }
 
 
