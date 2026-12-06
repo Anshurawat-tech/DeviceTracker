@@ -1411,6 +1411,65 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 @media (max-width: 560px) {
   .map-legend .legend-sep, .map-legend .legend-sep ~ span { display: none; }
 }
+
+/* ------------------------------------------------------------------ routes */
+/* The route summary lives on the map, not in a modal: a modal would cover the
+   line it is describing. It sits at the top of the map shell so the legend
+   along the bottom stays readable. */
+.route-panel-host {
+  position: absolute; top: 10px; left: 10px; right: 10px; z-index: 12;
+  pointer-events: none;
+}
+.route-panel-host[hidden] { display: none; }
+.route-panel {
+  pointer-events: auto;
+  background: var(--scrim-2); backdrop-filter: blur(12px) saturate(1.2);
+  border: 1px solid var(--border-strong); border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  max-width: 420px; margin-right: auto;
+  padding: 10px 12px;
+  font-size: 0.85rem;
+}
+.route-panel-head { display: flex; align-items: center; gap: 10px; }
+.route-panel-head .grow { min-width: 0; }
+.route-panel-head strong { display: block; font-size: 0.95rem; font-weight: 700; color: var(--text); }
+.route-panel-head .grow > span { display: block; font-size: 0.76rem; color: var(--text-2); margin-top: 1px; }
+.route-badge {
+  width: 32px; height: 32px; border-radius: 10px; flex: 0 0 auto;
+  display: grid; place-items: center;
+  background: rgba(var(--accent-rgb), 0.16); color: var(--wine-bright);
+}
+.route-badge .icon { width: 17px; height: 17px; }
+.route-notes { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 7px; }
+.route-fresh { font-size: 0.72rem; color: var(--green-bright); font-weight: 600; }
+.route-stale { font-size: 0.72rem; color: var(--amber-ink); font-weight: 600; }
+/* A route that had to snap to a nearby path has to say so: the line does not
+   start where the user is standing, and pretending otherwise destroys trust in
+   every other number on this panel. */
+.route-warn { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; color: var(--text-3); }
+.route-warn .icon { width: 13px; height: 13px; }
+
+.route-steps-wrap { margin-top: 8px; border-top: 1px solid var(--border-soft); padding-top: 8px; }
+.route-steps-wrap > summary {
+  cursor: pointer; font-size: 0.78rem; font-weight: 600; color: var(--text-2);
+  display: flex; align-items: center; gap: 6px; list-style: none;
+}
+.route-steps-wrap > summary::-webkit-details-marker { display: none; }
+.route-steps-wrap > summary .icon { width: 14px; height: 14px; }
+.route-steps { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 2px; max-height: 190px; overflow-y: auto; overscroll-behavior: contain; }
+.route-steps li { display: flex; align-items: baseline; gap: 8px; padding: 4px 2px; font-size: 0.8rem; }
+.route-steps li + li { border-top: 1px solid var(--border-soft); }
+.step-dot { width: 16px; flex: 0 0 auto; text-align: center; color: var(--wine-bright); font-weight: 700; }
+.step-text { flex: 1; min-width: 0; color: var(--text-2); }
+.step-dist { flex: 0 0 auto; font-variant-numeric: tabular-nums; color: var(--text-3); font-size: 0.74rem; }
+
+/* On a phone the panel and the legend cannot both have the map's top edge.
+   The panel wins — it is what the user just asked for. */
+@media (max-width: 560px) {
+  .route-panel-host { top: 8px; left: 8px; right: 8px; }
+  .route-panel { max-width: none; padding: 9px 10px; }
+  .route-steps { max-height: 150px; }
+}
 .legend-dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--on-accent); }
 .map-status-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: var(--radius-pill); background: var(--scrim-2); border: 1px solid var(--border); backdrop-filter: blur(10px); box-shadow: var(--shadow-sm); font-size: 0.76rem; font-weight: 550; }
 .map-zoom-controls { display: grid; gap: 4px; }
@@ -1695,19 +1754,44 @@ body.is-offline .offline-bar { display: flex; }
 
 /* mobile sidebar drawer */
 @media (max-width: 1023px) {
+  /* The drawer starts *below* the header, not at the top of the viewport.
+     At top: 0 it slid over the header and covered the hamburger, so the button
+     that opens the drawer was the one thing you could not reach to close it
+     again — leaving only "pick a destination" as a way out. Anchoring it under
+     the header keeps that control visible and in the same place whether the
+     drawer is open or shut, which is also what makes it read as a toggle. */
   .sidebar {
-    display: flex; position: fixed; z-index: 60; top: 0; bottom: 0; left: 0; width: min(84vw, 300px);
-    flex-direction: column; gap: 4px; padding: 18px 14px calc(18px + var(--safe-b));
+    display: flex; position: fixed; z-index: 60;
+    top: 0; bottom: 0; left: 0; width: min(84vw, 300px);
+    flex-direction: column; gap: 4px;
+    /* Clears the header strip, then pays the notch. `--safe-t` is negative-
+       margined out of the header, so it has to be added back here or the first
+       nav item lands under the status bar on a notched phone. */
+    padding: calc(var(--header-h) + var(--safe-t) + 10px) 14px calc(18px + var(--safe-b));
     background: var(--surface); border-right: 1px solid var(--border-strong);
     transform: translateX(-102%); transition: transform .26s var(--ease);
-    overflow-y: auto; box-shadow: var(--shadow-lg);
+    overflow-y: auto; overscroll-behavior: contain;
+    box-shadow: var(--shadow-lg);
+    /* Only the horizontal axis animates. `transform` alone would still let a
+       vertical scroll gesture be interpreted as a drag on some Android
+       WebViews. */
+    touch-action: pan-y;
   }
   .sidebar.open { transform: none; }
   .sidebar .side-profile { margin-top: auto; }
+
+  /* The first label has enough top padding of its own; without this the
+     drawer starts with 24px of nothing above "Family". */
+  .sidebar .side-nav > .side-label:first-child { padding-top: 2px; }
+
+  /* The scrim. It existed but was never shown, because nothing added
+     `sidebar-open` to the body. It must also accept taps — a scrim that
+     cannot be tapped is a scrim that cannot close its drawer. */
   body.sidebar-open::after {
     content: ''; position: fixed; inset: 0; z-index: 55; background: var(--scrim-3);
     backdrop-filter: blur(2px);
   }
+  body.sidebar-open { overflow: hidden; }
 }
 
 /* SOS trigger */

@@ -9,6 +9,7 @@ import {
 } from './ui.js';
 import { icon } from './icons.js';
 import { attachMap, updateMapData } from './maps.js';
+import { directionsButton } from './route-ui.js';
 
 /* ------------------------------------------------------------- fragments */
 function noFamilyCard() {
@@ -222,6 +223,10 @@ export function memberCard(member, { manageable = false } = {}) {
 
   const actions = [];
   if (loc) actions.push(`<button class="btn btn-sm btn-outline" type="button" data-action="focus-member" data-member="${esc(member.id)}">${icon('crosshair')} Locate</button>`);
+  // Directions sits beside Locate: same choice of person, different question —
+  // "where are they" versus "how do I get to them".
+  const dirs = directionsButton(member, loc);
+  if (dirs) actions.push(dirs);
   actions.push(`<button class="btn btn-sm btn-ghost" type="button" data-action="member-details" data-member="${esc(member.id)}">${icon('info')} Details</button>`);
   if (manageable && !member.isSelf && member.role !== 'host') {
     actions.push(`<button class="btn btn-sm btn-ghost" type="button" data-action="edit-permissions" data-member="${esc(member.id)}">${icon('key')} Access</button>`);
@@ -459,6 +464,7 @@ function mapMemberList() {
         <span>${loc ? `updated <span data-live-ts="${esc(loc.updatedAt)}">${esc(relativeTime(loc.updatedAt))}</span>` : esc(describeHiddenReason(m.hiddenReason))}</span></div>
       ${m.status === 'approved' ? `
         <button class="btn btn-sm btn-outline" type="button" data-action="focus-member" data-member="${esc(m.id)}" ${loc ? '' : 'disabled'}>${icon('crosshair')} Locate</button>
+        ${loc && !m.isSelf ? `<button class="btn btn-sm btn-primary" type="button" data-action="show-route" data-member="${esc(m.id)}" title="Shortest route from you to ${esc(m.name)}">${icon('navigation')} Directions</button>` : ''}
         <button class="btn btn-sm btn-ghost" type="button" data-action="member-details" data-member="${esc(m.id)}">${icon('info')}</button>` : statusBadge(m.status)}
     </div>`;
   }).join('')}</div>`;

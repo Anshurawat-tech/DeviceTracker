@@ -194,6 +194,32 @@ export const config = {
     geolocationTimeoutMs: int(process.env.GEOLOCATION_TIMEOUT_MS, 15000),
   },
 
+  /**
+   * Turn-by-turn routing for "take me to this person".
+   *
+   * The browser never talks to the routing engine. Two reasons: the OSRM demo
+   * server exists for light testing and its usage policy rules out a shipped
+   * app hammering it from every client, and routing a *pair* of positions
+   * needs the proxy anyway to cache and to rate-limit. A self-hosted OSRM or
+   * GraphHopper instance is a URL swap.
+   *
+   * `profiles` lists what the engine actually serves. The demo OSRM build has
+   * only the car profile, and asking it for /foot returns a 400 rather than
+   * quietly changing the mode — so the server probes once and the client is
+   * told which profiles are real instead of guessing.
+   */
+  routing: {
+    provider: (process.env.ROUTING_PROVIDER || 'osrm').toLowerCase(),
+    baseUrl: (process.env.ROUTING_BASE_URL || 'https://router.project-osrm.org').replace(/\/$/, ''),
+    // Walking is the default: family members are usually on foot and the
+    // shortest footpath is not the shortest drive.
+    defaultProfile: (process.env.ROUTING_PROFILE || 'foot').toLowerCase(),
+    userAgent: process.env.ROUTING_USER_AGENT || 'FamilyCircle/1.0 (self-hosted family safety app)',
+    timeoutMs: Math.max(int(process.env.ROUTING_TIMEOUT_MS, 7000), 1000),
+    minIntervalMs: Math.max(int(process.env.ROUTING_MIN_INTERVAL_MS, 250), 0),
+    cacheTtlSeconds: Math.max(int(process.env.ROUTING_CACHE_TTL_SECONDS, 120), 10),
+  },
+
   notifications: {
     provider: (process.env.NOTIFY_PROVIDER || 'none').toLowerCase(),
     apiKey: process.env.NOTIFY_API_KEY || '',
@@ -259,6 +285,11 @@ export function mapCspHosts() {
     config.maps.satelliteTileUrl,
     config.maps.maplibreStyleUrl,
     config.geocode.nominatimUrl,
+    // The routing engine is called by the server, not the browser, but the
+    // CSP is derived from the same config and a self-hosted engine on a
+    // different origin will be added here by whoever swaps the URL. Including
+    // it keeps the policy and the configuration telling the same story.
+    config.routing.baseUrl,
   ];
   const hosts = new Set();
   for (const raw of urls) {

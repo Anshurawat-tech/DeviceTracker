@@ -52,6 +52,41 @@ export function formatAccuracy(accuracy) {
   return `±${(n / 1000).toFixed(1)} km`;
 }
 
+/**
+ * Distance in the unit a person would say out loud.
+ *
+ * Metres below a kilometre, because "0.4 km" is not how anyone describes the
+ * walk to the next building; one decimal above it, because a route summary is
+ * read at a glance and "1.7 km" beats "1743 m".
+ */
+export function formatDistance(metres) {
+  // `null` must be missing, not zero: Number(null) is 0, so a route whose
+  // distance failed to load would render as a confident "0 m".
+  if (metres === null || metres === undefined) return '—';
+  const n = Number(metres);
+  if (!Number.isFinite(n) || n < 0) return '—';
+  if (n < 1000) return `${Math.round(n)} m`;
+  return `${(n / 1000).toFixed(n < 10000 ? 1 : 0)} km`;
+}
+
+/**
+ * Duration, rounded the way a journey is actually described.
+ *
+ * Under an hour it is whole minutes; over an hour it splits, because "1 h 40"
+ * with no unit on the second number reads as one hundred and forty.
+ */
+export function formatDuration(seconds) {
+  if (seconds === null || seconds === undefined) return '—';
+  const n = Number(seconds);
+  if (!Number.isFinite(n) || n < 0) return '—';
+  const mins = Math.round(n / 60);
+  if (mins < 1) return 'under a minute';
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60);
+  const rest = mins % 60;
+  return rest ? `${h} h ${rest} min` : `${h} h`;
+}
+
 export function formatAge(seconds) {
   if (seconds === null || seconds === undefined) return 'unknown';
   if (seconds < 10) return 'live now';
