@@ -242,3 +242,99 @@ test('hero.js is loaded as a module, not inline (CSP forbids inline script)', ()
   assert.match(html, /<script type="module" src="\/js\/hero\.js">/);
   assert.ok(!/<script>(?![^]*?<\/script>\s*<\/body>)/.test(html), 'index.html gained an inline script');
 });
+
+/* ------------------------------------------------- interactive member picking
+   The chips and pins are the only place the preview does something back. The
+   failure mode is the same as the tilt's — nothing throws, it just stops
+   responding — so drive the real handlers and read the rendered state. */
+
+test('the chips and pins are focusable buttons, not decoration', () => {
+  const d = new JSDOM(html).window.document;
+  const chips = [...d.querySelectorAll('[data-hero-member]')];
+  const pins = [...d.querySelectorAll('[data-hero-jump]')];
+  assert.equal(chips.length, 3, `expected 3 chips, found ${chips.length}`);
+  assert.equal(pins.length, 3, `expected 3 pins, found ${pins.length}`);
+  // aria-hidden on the wrapper would hide these from assistive tech while
+  // leaving them tabbable, which is the worst of both.
+  for (const el of [...chips, ...pins]) {
+    assert.equal(el.tagName, 'BUTTON', `${el.className} is not a button`);
+  }
+  const wrapper = d.querySelector('.home-preview');
+  assert.equal(wrapper.getAttribute('aria-hidden'), null,
+    'the preview is aria-hidden, so its buttons are unreachable');
+  for (const chip of chips) {
+    assert.ok(chip.getAttribute('aria-pressed') !== null,
+      'a chip is missing aria-pressed');
+  }
+});
+
+test('hovering a chip previews that member on the mini map', () => {
+  const h = harness();
+  const card = h.doc.getElementById('hero-3d-card');
+  const chip = card.querySelector('[data-hero-member="aarav"]');
+  assert.equal(card.dataset.heroFocus, 'priya', 'unexpected initial selection');
+
+  chip.dispatchEvent(new h.window.MouseEvent('pointerenter', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'aarav', 'hover did not move the selection');
+  assert.equal(card.querySelector('[data-hero-readout] b').textContent, 'Aarav');
+  assert.match(card.querySelector('[data-hero-caption]').textContent, /Aarav is sharing from School/);
+  assert.ok(card.querySelector('.home-phone-pin.p1').classList.contains('is-active'),
+    'the Aarav pin is not marked active');
+});
+
+test('leaving a chip restores the committed choice', () => {
+  const h = harness();
+  const card = h.doc.getElementById('hero-3d-card');
+  const chip = card.querySelector('[data-hero-member="dev"]');
+
+  chip.dispatchEvent(new h.window.MouseEvent('pointerenter', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'dev');
+  chip.dispatchEvent(new h.window.MouseEvent('pointerleave', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'priya', 'hover leaked into the committed state');
+});
+
+test('clicking a chip commits it, and the styles follow', () => {
+  const h = harness();
+  const card = h.doc.getElementById('hero-3d-card');
+  const chip = card.querySelector('[data-hero-member="dev"]');
+
+  chip.dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'dev');
+  assert.equal(chip.getAttribute('aria-pressed'), 'true');
+  assert.equal(card.querySelector('[data-hero-member="priya"]').getAttribute('aria-pressed'), 'false');
+  assert.ok(chip.classList.contains('is-active'));
+  assert.ok(card.classList.contains('is-poked'), 'the card did not acknowledge the click');
+
+  // Mousing away must not undo a click.
+  chip.dispatchEvent(new h.window.MouseEvent('pointerleave', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'dev', 'the committed choice was lost on leave');
+});
+
+test('clicking a pin on the phone screen selects that member', () => {
+  const h = harness();
+  const card = h.doc.getElementById('hero-3d-card');
+  card.querySelector('[data-hero-jump="aarav"]')
+    .dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'aarav');
+  assert.equal(card.querySelector('[data-hero-readout] b').textContent, 'Aarav');
+  assert.equal(card.querySelector('[data-hero-acc]').textContent, '±18 m',
+    'the accuracy chip did not follow the selection');
+});
+
+test('the readout and caption are seeded, not blank, before any interaction', () => {
+  const d = new JSDOM(html).window.document;
+  const readout = d.querySelector('[data-hero-readout]');
+  assert.ok(readout.querySelector('b').textContent.trim(), 'the readout has no name');
+  assert.ok(readout.querySelector('small').textContent.trim(), 'the readout has no place');
+  assert.match(d.querySelector('[data-hero-caption]').textContent, /is sharing from/);
+});
+
+test('reduced motion keeps the picking, drops the motion', () => {
+  const h = harness({ reducedMotion: true });
+  assert.equal(h.api.tilt, false);
+  const card = h.doc.getElementById('hero-3d-card');
+  card.querySelector('[data-hero-member="dev"]')
+    .dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
+  assert.equal(card.dataset.heroFocus, 'dev',
+    'reduced-motion users lost the member picking');
+});

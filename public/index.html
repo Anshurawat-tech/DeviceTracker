@@ -196,8 +196,10 @@
              plane has depth. Rotating the whole scene toward the pointer moves
              each layer by a different amount (see home.css .home-layer-*), which
              is what makes it read as a solid object rather than a tilted picture.
-             aria-hidden: decoration — the three steps below carry the same facts. -->
-        <div class="home-preview" aria-hidden="true">
+             The chips and phone pins are real buttons now, so this block is no
+             longer aria-hidden — that would leave focusable controls invisible to
+             screen readers. Each control carries its own label instead. -->
+        <div class="home-preview" role="group" aria-label="Interactive preview of the live map">
           <div class="home-scene" id="hero-3d">
             <div class="home-3d" id="hero-3d-card">
               <div class="home-layer home-layer-grid"></div>
@@ -205,30 +207,55 @@
                    the same plane the cursor moves over. Kept below the chips. -->
               <canvas class="home-ripple" id="hero-ripple"></canvas>
 
-              <span class="home-chip home-chip-a">
+              <!-- The three chips are map pins you can actually work: hovering
+                   one highlights its marker on the mini map and swaps the phone's
+                   readout, and tapping it focuses that member. They are buttons,
+                   not decoration, so the preview is aria-hidden as a group but
+                   each one stays focusable and labelled. -->
+              <button class="home-chip home-chip-a" type="button"
+                      data-hero-member="aarav" aria-pressed="false">
                 <span class="home-chip-ico"><svg class="icon"><use href="#i-users"></use></svg></span>
                 <span class="home-chip-meta"><b>3 members</b><small>sharing now</small></span>
-              </span>
+              </button>
 
-              <span class="home-chip home-chip-b">
+              <button class="home-chip home-chip-b is-active" type="button"
+                      data-hero-member="priya" aria-pressed="true">
                 <span class="home-chip-ico ok"><svg class="icon"><use href="#i-shield-check"></use></svg></span>
                 <span class="home-chip-meta"><b>Host approved</b><small>all members</small></span>
-              </span>
+              </button>
 
-              <span class="home-chip home-chip-c">
+              <button class="home-chip home-chip-c" type="button"
+                      data-hero-member="dev" aria-pressed="false">
                 <span class="home-chip-ico"><svg class="icon"><use href="#i-map-pin"></use></svg></span>
                 <span class="home-chip-meta"><b>Live map</b><small>street / satellite / 3D</small></span>
-              </span>
+              </button>
 
               <div class="home-phone">
                 <div class="home-phone-screen">
                   <div class="home-phone-grid"></div>
-                  <span class="home-phone-pin p1"><i></i></span>
-                  <span class="home-phone-pin p2"><i></i></span>
-                  <span class="home-phone-pin p3"><i></i></span>
+                  <!-- Markers are keyboard-reachable hotspots, so the preview
+                       rewards poking at it instead of just sitting there. -->
+                  <button class="home-phone-pin p1" type="button" data-hero-jump="aarav" aria-label="Aarav, 2 minutes ago"><i></i></button>
+                  <button class="home-phone-pin p2 is-active" type="button" data-hero-jump="priya" aria-label="Priya, just now"><i></i></button>
+                  <button class="home-phone-pin p3" type="button" data-hero-jump="dev" aria-label="Dev, 6 minutes ago"><i></i></button>
+
+                  <!-- The readout mirrors whichever pin or chip is focused, so
+                       the card answers "who is where" rather than only "3". -->
+                  <div class="home-phone-readout" id="hero-readout" data-hero-readout="priya">
+                    <span class="home-phone-dot"></span>
+                    <span class="home-phone-who"><b>Priya</b><small>Home · just now</small></span>
+                    <span class="home-phone-acc" data-hero-acc>±6 m</span>
+                  </div>
+
                   <span class="home-phone-badge"><span class="dot-live"></span> Live</span>
                 </div>
               </div>
+
+              <!-- One-line caption that changes with the selection. Decorative
+                   for assistive tech; the chips carry the real labels. -->
+              <p class="home-preview-caption" data-hero-caption aria-live="off">
+                <span class="dot-live"></span> Priya is sharing from Home · updated just now
+              </p>
 
               <div class="home-glow"></div>
             </div>

@@ -94,6 +94,139 @@ function paintRipples(ctx, ripples, now, maxRadius) {
   return alive;
 }
 
+/**
+ * The people the hero card shows. Small, fixed, and deliberately fake: this is
+ * a preview of the product, not a data source. Kept next to the controller so
+ * the marker, chip, phone row and caption cannot drift out of sync.
+ */
+const HERO_MEMBERS = {
+  aarav: { name: 'Aarav', place: 'School', when: '2 min ago', acc: '±18 m', tone: 'a' },
+  priya: { name: 'Priya', place: 'Home', when: 'just now', acc: '±6 m', tone: 'b' },
+  dev: { name: 'Dev', place: 'Market Road', when: '6 min ago', acc: '±12 m', tone: 'c' },
+};
+
+/**
+ * Wire the preview's pins and chips to each other.
+ *
+ * Hovering previews a member; clicking (or tapping, or tabbing and pressing
+ * Enter) selects one and keeps it selected. The mini map, the phone's readout
+ * and the caption all read from the same `active` id, so there is no second
+ * source of truth to keep in step.
+ *
+ * Returns a teardown so the caller can detach everything on unmount; this runs
+ * on the marketing page, which the app can navigate away from.
+ */
+function initHeroSelection(root) {
+  const card = root.getElementById('hero-3d-card');
+  if (!card) return null;
+  const readout = card.querySelector('[data-hero-readout]');
+  const caption = card.querySelector('[data-hero-caption]');
+  const chips = [...card.querySelectorAll('[data-hero-member]')];
+  const pins = [...card.querySelectorAll('[data-hero-jump]')];
+  if (!chips.length && !pins.length) return null;
+
+  let active = readout?.dataset.heroReadout || 'priya';
+
+  function paint() {
+    const member = HERO_MEMBERS[active];
+    if (!member) return;
+
+    chips.forEach((chip) => {
+      const on = chip.dataset.heroMember === active;
+      chip.classList.toggle('is-active', on);
+      chip.setAttribute('aria-pressed', String(on));
+    });
+    pins.forEach((pin) => {
+      pin.classList.toggle('is-active', pin.dataset.heroJump === active);
+    });
+    if (readout) {
+      readout.dataset.heroReadout = active;
+      const who = readout.querySelector('b');
+      const where = readout.querySelector('small');
+      const acc = readout.querySelector('[data-hero-acc]');
+      if (who) who.textContent = member.name;
+      if (where) where.textContent = `${member.place} · ${member.when}`;
+      if (acc) acc.textContent = member.acc;
+    }
+    if (caption) {
+      caption.textContent = `${member.name} is sharing from ${member.place} · updated ${member.when}`;
+    }
+    card.dataset.heroFocus = active;
+  }
+
+  /* Hover only *previews*: it repaints, but the committed selection is restored
+     on leave. That way mousing across the card does not silently change what a
+     subsequent click on another chip means. */
+  let committed = active;
+
+  function select(id) {
+    if (!HERO_MEMBERS[id]) return;
+    active = id;
+    paint();
+  }
+
+  function preview(id) {
+    if (!HERO_MEMBERS[id]) return;
+    active = id;
+    paint();
+  }
+
+  function restore() {
+    active = committed;
+    paint();
+  }
+
+  const onChipEnter = (event) => {
+    const chip = event.currentTarget;
+    preview(chip.dataset.heroMember);
+  };
+  const onChipLeave = restore;
+  const onChipClick = (event) => {
+    const chip = event.currentTarget;
+    committed = chip.dataset.heroMember;
+    active = committed;
+    paint();
+    // A tiny nudge on the card makes the tap feel acknowledged even when the
+    // pointer is already sitting on the chip.
+    card.classList.remove('is-poked');
+    void card.offsetWidth; // restart the animation
+    card.classList.add('is-poked');
+  };
+  const onPinClick = (event) => {
+    const id = event.currentTarget.dataset.heroJump;
+    committed = id;
+    active = id;
+    paint();
+  };
+
+  chips.forEach((chip) => {
+    chip.addEventListener('pointerenter', onChipEnter);
+    chip.addEventListener('pointerleave', onChipLeave);
+    chip.addEventListener('focus', onChipEnter);
+    chip.addEventListener('blur', onChipLeave);
+    chip.addEventListener('click', onChipClick);
+  });
+  pins.forEach((pin) => pin.addEventListener('click', onPinClick));
+
+  paint();
+
+  return {
+    paint,
+    select,
+    get active() { return active; },
+    destroy() {
+      chips.forEach((chip) => {
+        chip.removeEventListener('pointerenter', onChipEnter);
+        chip.removeEventListener('pointerleave', onChipLeave);
+        chip.removeEventListener('focus', onChipEnter);
+        chip.removeEventListener('blur', onChipLeave);
+        chip.removeEventListener('click', onChipClick);
+      });
+      pins.forEach((pin) => pin.removeEventListener('click', onPinClick));
+    },
+  };
+}
+
 export function initHeroPreview(root = document) {
   const scene = root.getElementById('hero-3d');
   const card = root.getElementById('hero-3d-card');
@@ -105,9 +238,17 @@ export function initHeroPreview(root = document) {
 
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   if (reduced) {
-    // Still show the card, just never move it.
+    // Still show the card, just never move it. The pins stay clickable: picking
+    // a member is a state change, not motion, so reduced-motion users should not
+    // lose a feature the rest of the page gets.
     canvas.hidden = true;
-    return { destroy() {}, tilt: false, ripple: false };
+    const selection = initHeroSelection(root);
+    return {
+      destroy() { selection?.destroy(); },
+      tilt: false,
+      ripple: false,
+      selection,
+    };
   }
 
   readRipplePalette(window);
@@ -243,6 +384,10 @@ export function initHeroPreview(root = document) {
   document.addEventListener('visibilitychange', onVisibility);
   sizeCanvas();
 
+  // Chips and pins work independently of the tilt, so they are wired here rather
+  // than inside the animation loop.
+  const selection = initHeroSelection(root);
+
   return {
     destroy() {
       destroyed = true;
@@ -252,9 +397,11 @@ export function initHeroPreview(root = document) {
       scene.removeEventListener('pointerleave', onPointerLeave);
       document.removeEventListener('visibilitychange', onVisibility);
       resizeObserver?.disconnect();
+      selection?.destroy();
     },
     tilt: true,
     ripple: true,
+    selection,
   };
 }
 
