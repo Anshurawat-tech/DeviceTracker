@@ -1695,19 +1695,44 @@ body.is-offline .offline-bar { display: flex; }
 
 /* mobile sidebar drawer */
 @media (max-width: 1023px) {
+  /* The drawer starts *below* the header, not at the top of the viewport.
+     At top: 0 it slid over the header and covered the hamburger, so the button
+     that opens the drawer was the one thing you could not reach to close it
+     again — leaving only "pick a destination" as a way out. Anchoring it under
+     the header keeps that control visible and in the same place whether the
+     drawer is open or shut, which is also what makes it read as a toggle. */
   .sidebar {
-    display: flex; position: fixed; z-index: 60; top: 0; bottom: 0; left: 0; width: min(84vw, 300px);
-    flex-direction: column; gap: 4px; padding: 18px 14px calc(18px + var(--safe-b));
+    display: flex; position: fixed; z-index: 60;
+    top: 0; bottom: 0; left: 0; width: min(84vw, 300px);
+    flex-direction: column; gap: 4px;
+    /* Clears the header strip, then pays the notch. `--safe-t` is negative-
+       margined out of the header, so it has to be added back here or the first
+       nav item lands under the status bar on a notched phone. */
+    padding: calc(var(--header-h) + var(--safe-t) + 10px) 14px calc(18px + var(--safe-b));
     background: var(--surface); border-right: 1px solid var(--border-strong);
     transform: translateX(-102%); transition: transform .26s var(--ease);
-    overflow-y: auto; box-shadow: var(--shadow-lg);
+    overflow-y: auto; overscroll-behavior: contain;
+    box-shadow: var(--shadow-lg);
+    /* Only the horizontal axis animates. `transform` alone would still let a
+       vertical scroll gesture be interpreted as a drag on some Android
+       WebViews. */
+    touch-action: pan-y;
   }
   .sidebar.open { transform: none; }
   .sidebar .side-profile { margin-top: auto; }
+
+  /* The first label has enough top padding of its own; without this the
+     drawer starts with 24px of nothing above "Family". */
+  .sidebar .side-nav > .side-label:first-child { padding-top: 2px; }
+
+  /* The scrim. It existed but was never shown, because nothing added
+     `sidebar-open` to the body. It must also accept taps — a scrim that
+     cannot be tapped is a scrim that cannot close its drawer. */
   body.sidebar-open::after {
     content: ''; position: fixed; inset: 0; z-index: 55; background: var(--scrim-3);
     backdrop-filter: blur(2px);
   }
+  body.sidebar-open { overflow: hidden; }
 }
 
 /* SOS trigger */
