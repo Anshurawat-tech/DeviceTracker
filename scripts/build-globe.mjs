@@ -37,7 +37,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { geoOrthographic, geoPath, geoGraticule } from 'd3-geo';
+import { geoOrthographic, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -78,9 +78,9 @@ function main() {
 
   const landD = roundPath(toPath(land));
 
-  // 3. Graticule: 45 deg meridians, 30 deg parallels. At hero size a denser
-  //    grid is invisible mush; this reads as a globe rather than a flat map.
-  const gridD = roundPath(toPath(geoGraticule().step([45, 30])()));
+  // No graticule. The hero phone puts its own street grid over this asset, and
+  // two grids at different angles turn into moire at 200 CSS px. The coastline
+  // alone carries the "this is a real place" job.
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${2 * R} ${2 * R}" role="img" aria-hidden="true" focusable="false">
   <defs>
@@ -88,7 +88,6 @@ function main() {
   </defs>
   <g clip-path="url(#globe-clip)">
     <rect width="${2 * R}" height="${2 * R}" fill="var(--globe-sea, #fbe7f0)"/>
-    <path class="globe-grid" d="${gridD}" fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="3"/>
     <path class="globe-land" d="${landD}" fill="currentColor"/>
   </g>
 </svg>

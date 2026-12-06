@@ -87,6 +87,9 @@
   /* Ocean inside the hero globe. Land is currentColor (the accent) and the
      graticule is a tint of it, so this is the only per-theme globe colour. */
   --globe-sea: #1b1418;
+  /* Maps put roads light-on-dark; --surface at #151517 would be invisible
+     over the globe. */
+  --globe-road: rgba(236, 236, 241, 0.30);
   --badge-gray-soft: rgba(140, 140, 150, 0.14);
   --badge-gray-line: rgba(140, 140, 150, 0.24);
   --map-ctrl-invert: invert(0.85);
@@ -342,6 +345,7 @@
   --bevel: rgba(255, 255, 255, 0.9);
   --marker-ring: #ffffff;
   --globe-sea: #eef0ff;
+  --globe-road: rgba(255, 255, 255, 0.92);
 
   /* Shadows go soft and blue-violet instead of black. A black drop shadow on
      white paper reads as dirt; these read as air. */
@@ -517,6 +521,7 @@
   --bevel: rgba(255, 255, 255, 0.9);
   --marker-ring: #ffffff;
   --globe-sea: #fbe7f0;
+  --globe-road: rgba(255, 255, 255, 0.92);
 
   /* Shadows carry the accent instead of neutral black: on warm paper a grey
      shadow looks like dust. */

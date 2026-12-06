@@ -315,6 +315,49 @@
   opacity: 0.92;
   -webkit-user-drag: none;
 }
+/* Streets: a couple of wide roads and three blocks, at the same angle as the
+   grid so they read as the main roads through it rather than stickers. Wider
+   than the grid line, lighter than the pin — a map has four or five levels of
+   importance and this is the third. */
+.home-phone-streets { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+/* Roads are hairlines here, not ribbons. The phone is ~200 CSS px wide, so a
+   7px road is 3.5% of the width and reads as a painted stripe across a
+   continent — which is what the first attempt looked like. A map's streets are
+   only wide relative to a street-sized viewport, and this viewport is a
+   hemisphere. 2px, on the grid's own angle, reads as a main road. */
+.home-phone-road {
+  position: absolute;
+  background: var(--globe-road);
+  box-shadow: 0 0 0 0.5px rgba(var(--accent-rgb), 0.22);
+}
+.home-phone-road.r1 { left: -20%; right: -20%; top: 38%; height: 2px; transform: rotate(-8deg); }
+.home-phone-road.r2 { top: -10%; bottom: -10%; left: 30%; width: 2px; transform: rotate(7deg); }
+.home-phone-road.r3 { left: -20%; right: -20%; top: 72%; height: 1.5px; transform: rotate(4deg); opacity: 0.8; }
+/* City blocks — the built-up patches a street map shows. Faint enough not to
+   compete with the pins, strong enough to register as "somewhere inhabited"
+   rather than as stains on the paper. */
+.home-phone-block {
+  position: absolute;
+  border-radius: 2px;
+  background: rgba(var(--accent-rgb), 0.13);
+  border: 0.5px solid rgba(var(--accent-rgb), 0.2);
+}
+.home-phone-block.b1 { left: 8%; top: 12%; width: 15%; height: 9%; }
+.home-phone-block.b2 { right: 9%; top: 47%; width: 18%; height: 7%; }
+.home-phone-block.b3 { left: 37%; top: 80%; width: 20%; height: 6%; }
+
+/* Compass letter, top-left under the readout — small detail, but a map without
+   one looks like a wallpaper. */
+.home-phone-compass {
+  position: absolute; z-index: 2; left: 9px; top: 62px;
+  width: 17px; height: 17px; display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.22), 0 0 0 1px var(--hairline);
+  color: var(--accent-tint);
+  font-size: 8px; font-weight: 800; letter-spacing: 0.02em;
+}
+
 .home-phone-grid {
   position: absolute; inset: 0; z-index: 1;
   background-image:
@@ -344,6 +387,40 @@
   transition: box-shadow var(--dur) var(--ease), scale var(--dur) var(--ease);
 }
 .home-phone-pin i { position: absolute; inset: 3px; border-radius: 50%; background: var(--on-accent); opacity: 0.85; }
+
+/* Accuracy halo. The readout says "±6 m"; on a real map that number is the ring
+   around the dot, and drawing it makes the phone look like the product rather
+   than an illustration of it. Sized per pin so the three differ, the way three
+   real GPS fixes would.
+
+   This is its own element, not ::after: the active pin already animates
+   ::after as a selection ping, and two rules setting `content` on the same
+   pseudo-element means one of them silently loses. */
+.home-phone-halo {
+  position: absolute; z-index: -1;
+  left: 50%; top: 50%; translate: -50% -50%;
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 1.5px solid rgba(var(--accent-bright-rgb), 0.42);
+  background: rgba(var(--accent-bright-rgb), 0.10);
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease), scale var(--dur) var(--ease);
+}
+.home-phone-pin.p1 .home-phone-halo { width: 46px; height: 46px; border-color: rgba(var(--accent-bright-rgb), 0.30); background: rgba(var(--accent-bright-rgb), 0.07); }
+.home-phone-pin.p3 .home-phone-halo { width: 40px; height: 40px; }
+.home-phone-pin.p2 .home-phone-halo { border-color: rgba(var(--green-rgb), 0.42); background: rgba(var(--green-rgb), 0.10); }
+
+/* The selected pin's halo is the one the readout is describing, so it is the
+   only one that is fully opaque. A slow breath makes it findable in a glance
+   without turning the card into a light show. */
+.home-phone-pin.is-active .home-phone-halo { opacity: 1; }
+.home-phone-pin:not(.is-active) .home-phone-halo { opacity: 0.45; }
+@media (prefers-reduced-motion: no-preference) {
+  .home-phone-pin.is-active .home-phone-halo { animation: haloBreath 3.2s var(--ease) infinite; }
+}
+@keyframes haloBreath {
+  0%, 100% { scale: 1; }
+  50% { scale: 1.08; }
+}
 /* A white collar plus a white hairline stroke: pin-on-land was the actual
    problem once a real coastline went behind them, and an accent pin on an
    accent continent disappears. The collar also separates two pins that would
@@ -482,50 +559,103 @@
 }
 
 /* steps */
-.home-steps { display: grid; gap: 14px; }
+/* Steps: a numbered colour band with a card slid up over its bottom edge.
+   The overlap is what makes the order obvious before you read anything — the
+   number is inside the band, the sentence is inside the card, and the card
+   visually belongs to the number above it.
+
+   Structure per item: .home-step > .home-step-banner + .home-step-card.
+   The negative margin is the overlap, so it stays one grid cell tall and the
+   three cards still line up on a row. */
+.home-steps { display: grid; gap: 18px; list-style: none; margin: 0; padding: 0; }
 .home-step {
-  padding: 24px 20px 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface-2);
-  box-shadow: var(--shadow);
+  position: relative;
+  display: flex; flex-direction: column;
+  border-radius: var(--radius-xl);
+}
+.home-step-banner {
+  display: block;
+  padding: 16px 0 46px;          /* room for the card to slide into */
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: linear-gradient(160deg, var(--accent-2) 0%, var(--accent) 100%);
+  text-align: center;
+  /* Explicitly below the card. Without this the card's negative margin leaves
+     it sitting beside the band instead of tucked under it — same rectangle,
+     completely different read. */
+  position: relative;
+  z-index: 0;
+  /* --on-accent is the token every other accent fill uses for its label. A
+     literal white would be wrong the moment a theme picks a light accent. */
+  color: var(--on-accent);
 }
 .home-step-n {
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 5vw, 2.6rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--on-accent);
+  /* Barely-there emboss: the numeral should look printed on the band, not
+     pasted over it. Derived from the shadow token so it follows the theme. */
+  text-shadow: 0 1px 0 rgba(var(--shadow-rgb), 0.18);
+}
+.home-step-card {
+  position: relative;
+  z-index: 1;
+  margin-top: -34px;             /* the overlap */
+  flex: 1;
+  padding: 22px 20px 22px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  /* Knocks a hole in the band above it so the overlap reads as one card
+     passing in front of another, not as two stacked boxes. */
+  background: var(--surface);
+  box-shadow: 0 -1px 0 var(--surface), var(--shadow);
+}
+.home-step-icon {
   display: inline-grid;
-  place-content: center;
-  width: 32px;
-  height: 32px;
+  place-items: center;
+  width: 44px; height: 44px;
   margin-bottom: 14px;
   border-radius: var(--radius-sm);
-  background: var(--grad-primary);
-  color: var(--on-accent);
-  font-weight: 800;
-  font-size: 0.9rem;
+  color: var(--accent);
 }
-.home-step h3 { margin: 0 0 6px; font-size: 1rem; letter-spacing: -0.012em; }
+.home-step-icon .icon { width: 26px; height: 26px; stroke-width: 2.1; }
+.home-step h3 { margin: 0 0 7px; font-size: 1.04rem; letter-spacing: -0.015em; }
 .home-step p { margin: 0; color: var(--text-2); font-size: 0.9rem; line-height: 1.55; }
+@media (prefers-reduced-motion: no-preference) {
+  /* Lift on hover, but only where hovering means something (a pointer). */
+  @media (hover: hover) {
+    .home-step-card { transition: transform var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+    .home-step:hover .home-step-card { transform: translateY(-3px); border-color: var(--border-strong); }
+  }
+}
 
 /* feature cards */
 .home-features { display: grid; gap: 14px; }
 .home-feature {
-  padding: 22px 20px;
+  padding: 24px 22px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--surface-2);
   transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 .home-feature:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+/* A soft tinted tile rather than an outlined chip: the outlined version read
+   as a button you were supposed to press, and six of them in a grid read as six
+   buttons. This is decoration, so it loses the border and the affordance. */
 .home-feature-icon {
   display: inline-grid;
-  place-content: center;
-  width: 40px;
-  height: 40px;
-  margin-bottom: 13px;
-  border-radius: var(--radius-sm);
-  background: var(--wine-soft);
-  border: 1px solid rgba(var(--accent-rgb), 0.32);
-  color: var(--blue-bright);
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 14px;
+  border-radius: 13px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 0;
 }
+.home-feature-icon .icon { width: 22px; height: 22px; stroke-width: 2; }
 .home-feature h3 { margin: 0 0 6px; font-size: 0.97rem; letter-spacing: -0.01em; }
 .home-feature p { margin: 0; color: var(--text-2); font-size: 0.88rem; line-height: 1.55; }
 

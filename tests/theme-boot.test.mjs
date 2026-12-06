@@ -233,3 +233,49 @@ test('every theme defines the globe ocean colour', () => {
     assert.match(m[3], /--globe-sea:/, `${name} has no --globe-sea, so the globe falls back to pink inside it`);
   }
 });
+
+test('the phone map has the detail layers that make it read as a map', () => {
+  const markup = html.replace(/<!--[\s\S]*?-->/g, '');
+  const phone = markup.match(/<div class="home-phone-screen">([\s\S]*?)<\/div>\s*<\/div>/);
+  assert.ok(phone, 'the hero phone screen block is gone');
+  const body = phone[1];
+
+  // Each layer earns its place: globe = where in the world, streets = which
+  // street, pins = who. Losing one leaves a shape that no longer says "map".
+  assert.match(body, /class="home-phone-globe"/, 'the coastline layer is gone');
+  assert.match(body, /class="home-phone-streets"/, 'the street layer is gone');
+  assert.ok((body.match(/home-phone-road/g) || []).length >= 2, 'expected at least two roads');
+  assert.ok((body.match(/home-phone-block/g) || []).length >= 2, 'expected at least two city blocks');
+
+  // Every pin carries its own accuracy halo element. It is a sibling of <i>,
+  // not a pseudo-element: the active pin's ::after is already the selection
+  // ping, and two rules setting `content` on one pseudo-element silently
+  // fight, with the winner decided by source order.
+  const pins = [...body.matchAll(/<button[^>]*class="home-phone-pin[^"]*"[^>]*>([\s\S]*?)<\/button>/g)];
+  assert.equal(pins.length, 3, `expected 3 pins, found ${pins.length}`);
+  for (const pin of pins) {
+    assert.match(pin[1], /home-phone-halo/, 'a pin has no accuracy halo');
+  }
+
+  // Decorative: the pins are the interactive, described elements.
+  assert.match(body, /class="home-phone-streets" aria-hidden="true"/);
+  assert.match(body, /class="home-phone-compass" aria-hidden="true"/);
+});
+
+test('the roads stay visible in every theme', () => {
+  // A road is light on a dark map and white on a light one, but it must never
+  // be --surface: on Midnight that is #151517, i.e. black on a near-black
+  // globe. This token exists so that mistake cannot be made again.
+  const css = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
+  const home = fs.readFileSync(path.join(ROOT, 'public/styles/home.css'), 'utf8');
+
+  assert.match(home, /\.home-phone-road\s*\{[\s\S]*?background:\s*var\(--globe-road\)/,
+    'the road colour must come from --globe-road');
+
+  for (const m of css.matchAll(/^(:root|\[data-theme='([a-z-]+)'\])\s*\{([\s\S]*?)^\}/gm)) {
+    const name = m[2] || 'midnight';
+    const road = m[3].match(/--globe-road:\s*([^;]+);/)?.[1];
+    assert.ok(road, `${name} has no --globe-road`);
+    assert.ok(!/--surface\b/.test(road), `${name} points --globe-road at --surface`);
+  }
+});
