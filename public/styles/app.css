@@ -1874,13 +1874,14 @@ body.sidebar-open { overflow: hidden; }
    pseudo-elements, so the page does not gain a dozen extra spans per field.
 
    The shapes, outermost first:
-     ::before  faint full ring, the scope face
-     box-shadow  a second ring further in
-     background  the hotspot — a soft glow where the sweep is reading
-     ::after    the bright arc, which is the part that actually turns
+     box-shadow   the scope face, a ring at the node's edge
+     background   the hotspot — a soft glow where the sweep is reading
+     ::before     the graticule, one ring further in, and the pulse
+     ::after      the bright arc, masked to the outer band
 
-   Two different periods, set per bubble by `--scan` and `--sweep-retro`, so no
-   two scanners ever land in sync. */
+   Three separate periods, all derived from the per-bubble `--scan` so no two
+   scanners ever land in sync: the hotspot turns at `--scan`, the arc at 0.62x
+   in the opposite direction, the pulse at 2.1x. */
 .fc-bubble > i {
   position: absolute;
   inset: 16%;
