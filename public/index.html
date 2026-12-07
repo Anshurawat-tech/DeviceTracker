@@ -435,25 +435,59 @@
         <div class="home-orrery" aria-hidden="true">
           <div class="orr-stage">
             <div class="orr-glow"></div>
-            <div class="orr-sphere">
-              <span class="orr-grid orr-grid-a"></span>
-              <span class="orr-grid orr-grid-b"></span>
-              <span class="orr-grid orr-grid-c"></span>
-              <span class="orr-land orr-land-a"></span>
-              <span class="orr-land orr-land-b"></span>
-              <span class="orr-land orr-land-c"></span>
-              <span class="orr-specular"></span>
+
+            <!-- The silhouette. This element must never rotate: the outline of a
+                 sphere is a circle from every angle, and an earlier version put
+                 the whole stage inside the yaw, so the disc squashed into an
+                 ellipse and the model read as a chapati on a plate. Only the
+                 graticule and the markers inside it turn. -->
+            <div class="orr-ball">
+              <div class="orr-surface">
+                <span class="orr-sphere"></span>
+                <span class="orr-grid"></span>
+                <span class="orr-land orr-land-a"></span>
+                <span class="orr-land orr-land-b"></span>
+                <span class="orr-land orr-land-c"></span>
+              </div>
             </div>
-            <div class="orr-ring orr-ring-1"></div>
-            <div class="orr-ring orr-ring-2"></div>
+
             <div class="orr-pins">
-              <span class="orr-pin pin-1" style="--az:170deg;--polar:46deg"><i class="orr-pin-stem"></i><i class="orr-pin-dot"></i><i class="orr-pin-ring"></i></span>
-              <span class="orr-pin pin-2" style="--az:230deg;--polar:88deg"><i class="orr-pin-stem"></i><i class="orr-pin-dot"></i><i class="orr-pin-ring"></i></span>
-              <span class="orr-pin pin-3" style="--az:170deg;--polar:112deg"><i class="orr-pin-stem"></i><i class="orr-pin-dot"></i><i class="orr-pin-ring"></i></span>
+              <div class="orr-pin" style="--az:0deg;--polar:52deg;--orr-side:-1;--orr-depth:0">
+                <i class="orr-anchor"></i>
+                <i class="orr-stem"></i>
+                <i class="orr-tip"></i>
+              </div>
+              <div class="orr-pin" style="--az:90deg;--polar:90deg;--orr-side:1;--orr-depth:1">
+                <i class="orr-anchor"></i>
+                <i class="orr-stem"></i>
+                <i class="orr-tip"></i>
+              </div>
+              <div class="orr-pin" style="--az:180deg;--polar:128deg;--orr-side:-1;--orr-depth:2">
+                <i class="orr-anchor"></i>
+                <i class="orr-stem"></i>
+                <i class="orr-tip"></i>
+              </div>
+              <div class="orr-pin" style="--az:270deg;--polar:128deg;--orr-side:1;--orr-depth:3">
+                <i class="orr-anchor"></i>
+                <i class="orr-stem"></i>
+                <i class="orr-tip"></i>
+              </div>
             </div><!-- /orr-pins -->
-            <div class="orr-base"></div>
+
+            <!-- Labels live outside the rotating frame and are placed from the
+                 same JS numbers that place the stems, so a label can never
+                 drift off its marker. .orr-leader is the segment from the marker
+                 out to the pill; .orr-leader i is the leader line itself. -->
+            <div class="orr-labels">
+              <div class="orr-label" data-for="0"><span class="orr-leader"><i></i></span><span class="orr-tag">Priya · Home</span></div>
+              <div class="orr-label" data-for="1"><span class="orr-leader"><i></i></span><span class="orr-tag">Aarav · School</span></div>
+              <div class="orr-label" data-for="2"><span class="orr-leader"><i></i></span><span class="orr-tag">Dev · Market Road</span></div>
+              <div class="orr-label" data-for="3"><span class="orr-leader"><i></i></span><span class="orr-tag">Joshi family · Nainital</span></div>
+            </div>
+
+            <span class="orr-shade"></span>
           </div>
-          <p class="orr-caption"><span class="orr-dot"></span> Live view · 3 members sharing</p>
+          <p class="orr-caption"><span class="orr-dot"></span> Live view · 4 members sharing</p>
         </div>
 
         <header class="home-section-head">

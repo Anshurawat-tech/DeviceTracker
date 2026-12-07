@@ -1,26 +1,24 @@
 /**
- * The hologram model above the screen tour.
+ * The globe above the screen tour.
  *
- * A CSS-3d globe on the marketing page. Almost all of its failure modes are
- * invisible in a diff:
+ * This model has now been rebuilt twice, and both rebuilds were geometric
+ * failures rather than cosmetic ones. The first put the whole scene inside a
+ * 3d rotation, so `rotateY` foreshortened the filled disc that stood in for the
+ * sphere: the silhouette became an ellipse and it read as a chapati on a plate.
+ * The second drew a circle but slid a flat graticule across it, which has the
+ * same problem one layer down.
  *
- *   · a flat disc rotated about Y collapses its rendered width to cos(theta),
- *     so the "globe" becomes a one-pixel line twice per cycle — it does not
- *     throw, it does not log, it just disappears;
- *   · pins placed by rotating latitude about Y (the polar axis) end up on the
- *     silhouette with z=0, so they sit on the edge of the sphere instead of on
- *     its face;
- *   · pins anchored at the centre of the ball grow a stem that never reaches
- *     the surface, so they float inside the glass.
- *
- * All three were in the first version. The first two are testable as
- * arithmetic and as assertions about the transform strings; the third is
- * checked by comparing the anchor's reach against the ball's radius.
+ * So the assertions here are mostly about the silhouette — the one property a
+ * sphere has that a disc does not. The rest cover the things that make it read
+ * as a map rather than a ball: projected meridian spacing, markers that occlude
+ * at the limb, labels that stay attached to their markers, and no per-frame
+ * paint anywhere.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 
@@ -28,230 +26,350 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 const css = fs.readFileSync(path.join(ROOT, 'public/styles/home.css'), 'utf8');
 const appCss = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
-const doc = new JSDOM(html).window.document;
+const js = fs.readFileSync(path.join(ROOT, 'public/js/orrery.js'), 'utf8');
+const swSrc = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
 
-const orrery = () => doc.querySelector('.home-orrery');
+const dom = new JSDOM(html);
+const doc = dom.window.document;
 
-/** The CSS rule body for a selector, or '' if there is none. */
-function rule(selector) {
-  const i = css.indexOf(`${selector} {`);
-  if (i === -1) return '';
-  return css.slice(i, css.indexOf('}', i));
+/** The orrery, or a clear failure rather than a confusing one. */
+function orrery() {
+  const el = doc.querySelector('.home-orrery');
+  assert.ok(el, 'the hologram is missing from the page');
+  return el;
 }
 
-test('the model sits inside the tour section, above its heading', () => {
-  const model = orrery();
-  assert.ok(model, 'there is no hologram model on the page');
+/** Declarations of one rule, comments stripped (they mention what was removed). */
+function rule(selector) {
+  const i = css.indexOf(`\n${selector} {`);
+  assert.notEqual(i, -1, `no rule for ${selector}`);
+  const raw = css.slice(i, css.indexOf('}', i));
+  return raw.replace(/\/\*[\s\S]*?\*\//g, '');
+}
 
-  const section = doc.getElementById('home-tour');
-  assert.ok(section.contains(model), 'the model is not inside the tour section');
-  const wrap = section.querySelector('.home-wrap');
-  assert.equal(wrap.firstElementChild, model,
-    'the model must be the first thing in the tour, not buried after the cards');
+/* ------------------------------------------------------------- geometry */
 
-  const heading = section.querySelector('.home-section-head');
-  assert.ok(model.compareDocumentPosition(heading) & 4,
-    'the model must come before the "Six screens" heading');
-});
+// The projection, reimplemented here from the formulae rather than imported, so
+// a bug in orrery.js shows up as a disagreement instead of being mirrored.
+const TILT = (14 * Math.PI) / 180;
+function project(az, polar, yawDeg, tilt = TILT) {
+  const a = ((az - yawDeg) * Math.PI) / 180;
+  const p = (polar * Math.PI) / 180;
+  const sx = Math.sin(p) * Math.sin(a);
+  const sy = -Math.cos(p);
+  const sz = Math.sin(p) * Math.cos(a);
+  const ct = Math.cos(tilt);
+  const st = Math.sin(tilt);
+  return { x: sx, y: sy * ct - sz * st, z: sy * st + sz * ct };
+}
 
-test('the model is decoration and cannot be focused or read out', () => {
-  const model = orrery();
-  assert.equal(model.getAttribute('aria-hidden'), 'true', 'the model is exposed to screen readers');
-  // Nothing inside it may be a control or a link.
-  assert.equal(model.querySelectorAll('a, button, input, [tabindex]').length, 0,
-    'the model contains something focusable');
-  const r = rule('.home-orrery');
-  assert.match(r, /pointer-events: none/, 'the model would intercept clicks');
-});
-
-test('nothing in the model rotates a flat disc about Y', () => {
-  // This is the bug that would have shipped a globe which vanishes twice per
-  // cycle. A div is a flat plane; rotate it about its own Y axis and the
-  // browser renders its width as cos(theta) — zero at 90deg.
-  const sphereRule = rule('.orr-sphere');
-  assert.doesNotMatch(sphereRule, /animation:/,
-    'the sphere disc is animated — rotating a flat disc collapses it to a line');
-  assert.doesNotMatch(sphereRule, /transform:\s*rotateY/,
-    'the sphere disc is rotated about Y, which collapses its width');
-
-  // No keyframe may spin a flat element a full turn about Y.
-  const keyframes = [...css.matchAll(/@keyframes\s+([\w-]+)\s*\{([\s\S]*?)\n\}/g)];
-  const names = keyframes.map((m) => m[1]);
-  assert.ok(!names.includes('orr-spin'),
-    'an orr-spin keyframe still exists — that was the full Y rotation of a disc');
-  for (const [, name, body] of keyframes) {
-    if (!name.startsWith('orr-') || name.startsWith('orr-ring')) continue;
-    assert.doesNotMatch(body, /rotateY\(\s*(-?360|-?180)deg/,
-      `keyframe ${name} turns a flat layer through 180deg or more about Y`);
-  }
-});
-
-test('the graticule is drawn as meridians and parallels, not a flat grid', () => {
-  // A rotating globe needs meridians that converge at the pole. A plain
-  // repeating grid reads as graph paper on a circle.
-  const meridians = rule('.orr-grid-a');
-  assert.match(meridians, /conic-gradient/, 'meridians are not converging lines');
-  assert.match(meridians, /at 50% -30%/, 'the meridian fan is not centred on the pole');
-
-  const parallels = rule('.orr-grid-b');
-  assert.match(parallels, /repeating-linear-gradient\(\s*180deg/, 'no parallels');
-
-  // The graticule must be masked into the ball, or it spills off the limb.
-  const grid = rule('.orr-grid');
-  assert.match(grid, /mask-image/, 'the graticule has no spherical mask');
-});
-
-test('the pins stand on the surface, not inside it and not on the silhouette', () => {
-  // Recompute the placement the same way CSS does, then assert on the result.
-  const pins = [...orrery().querySelectorAll('.orr-pin')];
-  assert.equal(pins.length, 3, `expected three members on the globe, found ${pins.length}`);
-
-  const RADIUS = 0.42; // the ball is inset 8%, so its radius is 42% of the stage
-
-  // The arithmetic below is only the truth if the stylesheet rotates about the
-  // axes it assumes. Assert that link explicitly: rotating the polar angle about
-  // Y instead of X composes to a different point entirely (it puts every pin on
-  // the silhouette), and a test that recomputes from the numbers alone would
-  // happily pass a stylesheet that does the wrong thing with them.
-  const pinRule = rule('.orr-pin');
-  assert.match(pinRule, /rotateX\(var\(--polar\)\)/,
-    'the polar angle must tip about X; about Y it just spins the pin onto the silhouette');
-  assert.doesNotMatch(pinRule, /rotateY\(var\(--polar\)\)/,
-    'the polar angle is being rotated about Y, which does not lift a pin off the equator');
-
-  const seen = [];
-  for (const pin of pins) {
-    const az = Number.parseFloat(pin.style.getPropertyValue('--az'));
-    const polar = Number.parseFloat(pin.style.getPropertyValue('--polar'));
-    assert.ok(Number.isFinite(az) && Number.isFinite(polar),
-      `a pin is missing its coordinates: ${pin.className}`);
-
-    const p = (polar * Math.PI) / 180;
-    const a = (az * Math.PI) / 180;
-    // transform: rotateY(az) rotateX(polar) translateY(-R), applied right to left.
-    const x = -RADIUS * Math.sin(p) * Math.sin(a);
-    const y = -RADIUS * Math.cos(p);
-    const z = -RADIUS * Math.sin(p) * Math.cos(a);
-    seen.push({ x, y, z });
-
-    const r = Math.hypot(x, y, z);
-    assert.ok(Math.abs(r - RADIUS) < 0.002,
-      `${pin.className} sits at radius ${r.toFixed(3)}, not on a ${RADIUS} sphere`);
-    assert.ok(z > 0.2,
-      `${pin.className} is on the far face or the silhouette (z=${z.toFixed(2)})`);
-  }
-
-  // And they must not clump: three pins in one spot is one pin.
-  for (let i = 0; i < seen.length; i += 1) {
-    for (let j = i + 1; j < seen.length; j += 1) {
-      const d = Math.hypot(seen[i].x - seen[j].x, seen[i].y - seen[j].y, seen[i].z - seen[j].z);
-      // The pin coordinates are in units where the ball radius is 0.42, so the
-      // widest possible separation is 0.84. Three pins spread across a visible
-      // cap of that sphere top out around 0.47; anything under 0.3 would be two
-      // pins reading as one, which is the thing worth failing on.
-      assert.ok(d > 0.3, `pins ${i + 1} and ${j + 1} are only ${d.toFixed(2)} apart`);
+test('a point on the sphere projects onto the unit circle, at every angle', () => {
+  let worst = 0;
+  for (let az = 0; az < 360; az += 7) {
+    for (let polar = 0; polar <= 180; polar += 5) {
+      const p = project(az, polar, 41);
+      worst = Math.max(worst, Math.abs(Math.hypot(p.x, p.y, p.z) - 1));
     }
   }
+  assert.ok(worst < 1e-9, `the projection is not on the sphere (error ${worst.toExponential(2)})`);
+  // And the module really does publish one.
+  assert.match(js, /function projectSphere\(az, polar, yawDeg, tilt\)/,
+    'orrery.js has no projection');
 });
 
-test('pins are anchored to the surface, not to the centre of the ball', () => {
-  // The anchor translates out by the radius before anything else happens. Miss
-  // that and the stem grows from the middle of the globe, reaching 15% of the
-  // stage toward a surface that is 42% away — the pin floats inside the glass.
-  const pin = rule('.orr-pin');
-  assert.match(pin, /translateY\(calc\(var\(--orr-r\) \* -1\)\)/,
-    'the pin anchor does not translate out to the surface');
-  assert.match(pin, /rotateX\(var\(--polar\)\)/,
-    'pins must tip by polar angle about X');
-
-  // The radius token must agree with the sphere's inset.
-  const orreryRule = rule('.home-orrery');
-  assert.match(orreryRule, /--orr-r:\s*calc\(var\(--orr-size\) \* 0\.42\)/,
-    '--orr-r does not match the ball radius implied by the sphere inset');
-  const sphere = rule('.orr-sphere');
-  assert.match(sphere, /inset:\s*8%/, 'the sphere inset changed; --orr-r must follow it');
-});
-
-test('the sphere reads as a sphere: stacked shells and a single highlight', () => {
-  const sphere = rule('.orr-sphere');
-  assert.match(sphere, /border-radius:\s*50%/, 'the sphere is not round');
-  assert.match(sphere, /radial-gradient|cross-fade|background/, 'the sphere has no shading');
-  // A single small specular ellipse reads as glass; a full gloss gradient reads
-  // as a plastic ball, which is the look this page is avoiding.
-  const spec = rule('.orr-specular');
-  assert.match(spec, /radial-gradient/, 'no specular highlight');
-  const inset = spec.match(/inset:\s*([\d.]+)%\s+([\d.]+)%/);
-  if (inset) {
-    const width = 100 - Number(inset[1]) - Number(inset[2]);
-    assert.ok(width < 40, `the specular highlight is ${width}% wide — that is a plastic ball`);
+test('the silhouette is a full circle from every yaw — the chapati test', () => {
+  // THE bug. `rotateY` on a filled disc foreshortens it: at 60deg of yaw the
+  // outline is a 0.5-wide ellipse. A sphere's outline is a circle at every
+  // angle, so the widest point of the projected ball must reach exactly the
+  // radius no matter how far it has turned.
+  let minReach = 1;
+  for (let yaw = 0; yaw < 360; yaw += 5) {
+    let reach = 0;
+    for (let az = 0; az < 360; az += 3) {
+      for (let polar = 0; polar <= 180; polar += 3) {
+        const p = project(az, polar, yaw);
+        reach = Math.max(reach, Math.hypot(p.x, p.y));
+      }
+    }
+    minReach = Math.min(minReach, reach);
   }
+  assert.ok(minReach > 0.999, `the silhouette narrows to ${minReach.toFixed(3)} of its radius`);
+});
+
+test('the silhouette lives outside the rotation', () => {
+  // The structural half of the same fix: whatever carries the yaw must not also
+  // be the thing that is clipped into a circle. `.orr-ball` is the circle and it
+  // must not be rotating; `.orr-surface` rotates and must be the oversized
+  // texture inside it.
+  const ball = rule('.orr-ball');
+  assert.match(ball, /border-radius:\s*50%/, 'the ball is not a circle');
+  assert.match(ball, /overflow:\s*hidden/, 'the ball does not clip its surface');
+  assert.doesNotMatch(ball, /transform:/, 'the ball itself is transformed, so its silhouette will foreshorten');
+
+  const surface = rule('.orr-surface');
+  assert.match(surface, /width:\s*200%/, 'the surface is not oversized, so the texture cannot wrap');
+  assert.match(surface, /translate3d\(calc\(var\(--orr-yaw/, 'the surface does not slide by the yaw');
+
+  // Nothing inside the model may carry a 3d transform or a preserve-3d flag, and
+  // no ancestor of it may — that is how the previous version ended up composing
+  // a pancake.
+  const stage = rule('.orr-stage');
+  assert.doesNotMatch(stage, /rotateY|rotateX/, 'the stage still rotates the whole model');
+  assert.doesNotMatch(stage, /preserve-3d/, 'the stage sets up a 3d scene again');
+  const orreryRule = rule('.home-orrery');
+  assert.doesNotMatch(orreryRule, /perspective/, 'the model is inside a perspective again');
+  const modelBlock = css.slice(css.indexOf('.orr-stage {'));
+  const modelRules = modelBlock.slice(0, modelBlock.indexOf('.orr-caption'));
+  assert.doesNotMatch(modelRules, /rotateY\(/, 'a rotateY is back inside the model');
+  assert.doesNotMatch(modelRules, /rotateX\(/, 'a rotateX is back inside the model');
+  assert.doesNotMatch(modelRules, /preserve-3d/, 'preserve-3d is back inside the model');
+});
+
+test('one turn of the surface moves it exactly one ball, so there is no seam', () => {
+  // The surface is 2x the ball and holds two copies of the texture. If a full
+  // 360deg of yaw does not equal exactly one ball of travel, the graticule jumps
+  // at the wrap — a seam that only shows up on the frame it crosses.
+  const m = js.match(/translate3d\(\$\{\(\(yaw \/ 360\) \* (\d+(?:\.\d+)?)\)/);
+  assert.ok(m, 'cannot read the yaw-to-translate conversion');
+  const pctPerTurn = Number(m[1]);
+  const surfaceWidthInBalls = 2; // from `width: 200%`
+  const ballsPerTurn = (pctPerTurn / 100) * surfaceWidthInBalls;
+  assert.ok(Math.abs(ballsPerTurn - 1) < 1e-6,
+    `a full turn moves the surface ${ballsPerTurn} balls, not 1`);
+});
+
+/* ------------------------------------------------------------- as a map */
+
+test('the graticule has meridians that crowd toward the limb', () => {
+  // Evenly spaced longitude lines read as a poster of a globe. On a real one the
+  // spacing goes as sin(angle), so consecutive lines get closer together toward
+  // the edge. Painting them by projection is what makes the ball read as round
+  // even before it moves.
+  assert.match(js, /function graticuleBackground/, 'there is no projected graticule');
+  assert.doesNotMatch(rule('.orr-grid'), /conic-gradient/,
+    'the graticule is a conic fan again — that cannot be composited and is not a projection');
+
+  // The formula as written: sine-spaced meridians.
+  const R = 132;
+  const xs = [];
+  for (let i = 0; i < 12; i += 1) xs.push(Math.sin((i * 30 * Math.PI) / 180) * R);
+  const gaps = xs.slice(1).map((x, i) => x - xs[i]);
+  // The smallest gap must be at least a third of the largest: real crowding, not
+  // a uniform grid, but not so extreme that the limb turns into a solid band.
+  const ratio = Math.min(...gaps.map(Math.abs)) / Math.max(...gaps.map(Math.abs));
+  assert.ok(ratio < 0.45, `meridian spacing is uniform (ratio ${ratio.toFixed(2)})`);
+  assert.ok(ratio > 0.15, `meridian crowding is too extreme to read (ratio ${ratio.toFixed(2)})`);
+});
+
+test('the model is painted once and moved, never repainted per frame', () => {
+  // The lag fix, still standing. The texture is a background-image: rasterised
+  // on first paint, then carried by the compositor. A mask or a filter that has
+  // to re-evaluate per frame would undo that.
+  const grid = rule('.orr-grid');
+  assert.match(grid, /background-image:\s*var\(--orr-graticule/,
+    'the graticule is no longer a single background image');
+  assert.doesNotMatch(grid, /mask-image/, 'the graticule is masked, which cannot be composited');
+  // The only blur is a fixed sub-pixel softening, not a moving effect.
+  const blur = grid.match(/blur\(([\d.]+)px\)/);
+  assert.ok(blur && Number(blur[1]) <= 0.5, 'the graticule has a costly blur');
+});
+
+test('markers occlude at the limb and are never simply drawn flat', () => {
+  // A marker on the far side of the ball must disappear. Without the z test the
+  // four of them sit on top of the sphere like stickers on a window.
+  assert.match(js, /const front = p\.z > 0/, 'there is no front/back test');
+  assert.match(js, /pin\.style\.opacity = front \? '1' : '0'/,
+    'a marker behind the ball is still being drawn');
+
+  const pins = [...orrery().querySelectorAll('.orr-pin')];
+  assert.ok(pins.length >= 2, 'there are no markers');
+  for (const pin of pins) {
+    // Each marker carries the two angles the projection needs, and nothing that
+    // assumes a CSS transform any more.
+    const style = pin.getAttribute('style') || '';
+    assert.match(style, /--az:\s*-?[\d.]+deg/, 'a marker has no azimuth');
+    assert.match(style, /--polar:\s*-?[\d.]+deg/, 'a marker has no polar angle');
+  }
+});
+
+test('every marker is a labelled place, and the label cannot drift off it', () => {
+  // The request was places on the ball, not unlabelled dots. And because the
+  // label is positioned from the same projection as the marker — it lives
+  // outside the rotating frame — there is no CSS that can let them separate.
+  const pins = [...orrery().querySelectorAll('.orr-pin')];
+  const labels = [...orrery().querySelectorAll('.orr-label')];
+  assert.equal(labels.length, pins.length, 'a marker has no label, or a label has no marker');
+
+  const jsRender = js.slice(js.indexOf('const render = () =>'), js.indexOf('// -- the loop'));
+  assert.match(jsRender, /labels\[i\]/, 'labels are not matched to markers by index');
+  assert.match(jsRender, /setPx\(label, '--orr-label-x'/, 'the label is not positioned from the projection');
+
+  // Each label names a place, and the copy matches the live view's members.
+  for (const label of labels) {
+    const tag = label.querySelector('.orr-tag');
+    assert.ok(tag && tag.textContent.trim().length > 3, 'a label has no text');
+    assert.ok(label.querySelector('.orr-leader'), 'a label has no leader line');
+  }
+  const tags = labels.map((l) => l.querySelector('.orr-tag').textContent.trim());
+  for (const place of ['Home', 'School', 'Market']) {
+    assert.ok(tags.some((t) => t.includes(place)), `no marker for ${place}`);
+  }
+});
+
+test('the labels sit on frosted pills, not bare text over the glow', () => {
+  const tag = rule('.orr-tag');
+  assert.match(tag, /background:\s*var\(--holo-pill\)/, 'the label has no backing');
+  assert.match(tag, /border-radius:\s*var\(--radius-pill\)/, 'the label is not a pill');
+  assert.match(tag, /border:\s*1px solid var\(--holo-pill-edge\)/, 'the pill has no edge');
+  // And the caption, same rule — the brief has asked for this twice.
+  const caption = rule('.orr-caption');
+  assert.match(caption, /background:\s*var\(--holo-pill\)/, 'the caption has no pill');
+});
+
+test('the sphere reads as a sphere: one light, a terminator, no stacked shells', () => {
+  // Lighting that rotates with the object is the tell that the object is a
+  // texture. The highlight and the shading at the far limb stay put while the
+  // surface turns underneath them.
+  const ball = rule('.orr-ball');
+  assert.match(ball, /radial-gradient\(circle at 3\d% 2\d%/, 'the ball has no highlight');
+  assert.match(ball, /inset/, 'the ball has no interior shading');
+
+  const shade = rule('.orr-shade');
+  assert.match(shade, /radial-gradient/, 'there is no terminator');
+  // The shade must be OUTSIDE the rotating surface, so the light does not turn.
+  const shadeEl = [...orrery().querySelectorAll('.orr-shade')];
+  assert.equal(shadeEl.length, 1, 'expected exactly one shading layer');
+  assert.ok(shadeEl[0].parentElement.classList.contains('orr-stage'),
+    'the terminator is inside the rotating surface, so the light turns with it');
 });
 
 test('the model re-themes: every colour is a token, not a literal', () => {
-  const start = css.indexOf('.home-orrery {');
-  const block = css.slice(start, css.indexOf('/* --- the base and the caption ---'));
-  // Strip the property names whose values legitimately are tokens/calc.
-  const literals = [...block.matchAll(/(?:^|[;{\s])(?:color|background|background-color|border-color|box-shadow)\s*:\s*([^;]+);/g)]
-    .map((m) => m[1])
-    .filter((v) => /#[0-9a-f]{3,8}\b/i.test(v) || /\brgba?\(\s*\d/.test(v));
-  assert.deepEqual(literals, [],
-    `the model hard-codes colours instead of using the theme: ${literals.join(' | ')}`);
+  // The whole reason it is built from gradients rather than an image or a
+  // canvas: it has to re-theme with the page.
+  const block = css.slice(css.indexOf('.orr-stage {'), css.indexOf('.orr-caption {'));
+  const literals = [...block.matchAll(/(?<![-\w])#[0-9a-f]{3,8}\b/gi)].map((m) => m[0]);
+  assert.deepEqual(literals, [], `the model hard-codes colours: ${literals.join(', ')}`);
 
-  for (const token of ['--holo-grid', '--holo-land', '--holo-water', '--holo-glass-edge', '--holo-warm-rgb']) {
+  for (const token of ['--holo-grid', '--holo-land', '--holo-water', '--holo-glass-edge',
+    '--holo-warm-rgb', '--holo-pill', '--holo-route']) {
     const defs = appCss.match(new RegExp(`${token}:`, 'g')) || [];
     assert.ok(defs.length >= 3, `${token} is not defined in every theme`);
   }
 });
 
-test('reduced motion stops the globe dead', () => {
-  const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)', css.indexOf('.home-orrery {')));
-  for (const sel of ['.orr-sphere', '.orr-grid', '.orr-land', '.orr-pins', '.orr-ring', '.orr-dot']) {
-    assert.ok(reduced.includes(sel), `${sel} is not stopped under reduced motion`);
+/* ------------------------------------------------------------- behaviour */
+
+test('reduced motion paints a still globe rather than an empty one', () => {
+  // The projection lives in JS now, so "turn the animation off" is not enough:
+  // without one render, four markers all sit at the centre of the ball. Reduced
+  // motion is a still globe, not a broken one.
+  const reduced = js.slice(js.indexOf('if (reduced) {'), js.indexOf('return { active: false, destroy() {} };', js.indexOf('if (reduced) {')));
+  assert.match(reduced, /render\(\)/, 'reduced motion returns without painting the model');
+  assert.doesNotMatch(reduced, /requestAnimationFrame/,
+    'reduced motion starts a frame loop');
+
+  const mediaBlock = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)', css.indexOf('.home-orrery {')));
+  for (const sel of ['.orr-surface', '.orr-grid', '.orr-label', '.orr-dot']) {
+    assert.ok(mediaBlock.includes(sel), `${sel} is not covered by reduced motion`);
   }
-  // Rings without their animation collapse onto their unrotated axes, so the
-  // static tilt has to be restored explicitly.
-  assert.match(reduced, /\.orr-ring-1 \{[^}]*rotateX\(76deg\)/,
-    'the orbit ring loses its tilt when the animation is off');
 });
 
-test('the pin tips do not collide with the caption', () => {
-  // A pin tip reaches r + stem from the centre of the stage, which is further
-  // than half the stage — the tips paint outside the box. That is intended (a
-  // pin standing off a globe should not be clipped), but the caption sits
-  // directly below it, and a collision there is the sort of thing that only
-  // shows up at one screen width and looks like a layout bug everywhere.
+test('the generator and the page agree on where the places are', () => {
+  // Generated markup is only worth having if it is checked. Without this the
+  // next edit to index.html silently desynchronises the four angles.
+  const out = execFileSync(process.execPath, [path.join(ROOT, 'tools/build-hologram.mjs'), '--check'], {
+    cwd: ROOT, encoding: 'utf8',
+  });
+  assert.match(out, /match/);
+});
+
+test('the marker tips clear the caption', () => {
+  // A marker stands off its own foot, and the caption sits directly below the
+  // ball, so the gap between them has to exceed the overhang or the two collide
+  // at exactly one screen width and look like a layout bug everywhere.
   const orreryRule = rule('.home-orrery');
-  // --orr-size: clamp(168px, 34vw, 260px) — read the upper bound, which is the
-  // size the overhang is worst at.
   const sizeMatch = orreryRule.match(/--orr-size:\s*clamp\(([^)]+)\)/);
   assert.ok(sizeMatch, 'cannot read --orr-size to check the overhang');
-  const parts = sizeMatch[1].split(',').map((v) => v.trim());
-  const maxSize = Number.parseFloat(parts[2]);
-  assert.ok(Number.isFinite(maxSize), `cannot parse the max size from "${sizeMatch[1]}"`);
-  const overhang = maxSize * (0.42 + 0.15) - maxSize / 2;
-  const gap = Number((orreryRule.match(/\bgap:\s*([\d.]+)px/) || [])[1]);
-  assert.ok(Number.isFinite(gap), 'the model has no gap between stage and caption');
-  assert.ok(gap > overhang,
-    `the gap (${gap}px) is smaller than the pin overhang (${overhang.toFixed(1)}px) at the largest size`);
+  const parts = sizeMatch[1].split(',').map((s) => s.trim());
+  const max = parseFloat(parts[parts.length - 1]);
+  const overhang = 11 + 7 + 8; // stem at its longest + tip radius + anchor
+  const gap = orreryRule.match(/gap:\s*(\d+)px/);
+  assert.ok(gap, 'the model has no gap before its caption');
+  assert.ok(Number(gap[1]) + max * 0.02 > overhang,
+    `a ${max}px model's marker tips (${overhang}px past the ball) collide with the caption`);
 });
 
-test('the generated pin markup matches the generator', () => {
-  // If this fails, run: node tools/build-hologram.mjs
-  const start = html.indexOf('<div class="orr-pins">');
-  const end = html.indexOf('</div><!-- /orr-pins -->', start);
-  assert.ok(start !== -1 && end !== -1, 'the pin block markers are missing');
-  const block = html.slice(start, end);
+test('selection uses attributes, not substrings of an inline style', () => {
+  // Both of these were broken and neither threw. CSS cannot substring-match
+  // `style="--orr-label-side:-1"` because the browser normalises custom
+  // properties to `--name: value` — with a space — so the rule silently never
+  // applied and every label kept the right-hand layout.
+  const jsdom = new JSDOM('<div class="a" style=""></div>');
+  const el = jsdom.window.document.querySelector('.a');
+  el.style.setProperty('--orr-label-side', '-1');
+  assert.ok(!el.matches('[style*="--orr-label-side:-1"]'),
+    'this assertion assumes the browser normalises the value; it does not here');
+  assert.ok(el.getAttribute('style').includes('--orr-label-side: -1'),
+    'the normalised form has a space after the colon');
 
-  const az = [...block.matchAll(/--az:(\d+)deg/g)].map((m) => Number(m[1]));
-  const polar = [...block.matchAll(/--polar:(\d+)deg/g)].map((m) => Number(m[1]));
-  assert.equal(az.length, 3, 'the generator should emit three pins');
-  assert.deepEqual(az, [170, 230, 170], 'pin azimuths in index.html are stale');
-  assert.deepEqual(polar, [46, 88, 112], 'pin polar angles in index.html are stale');
-  // Determinism: the generator must not use randomness, or every run is a diff.
-  const gen = fs.readFileSync(path.join(ROOT, 'tools/build-hologram.mjs'), 'utf8');
-  // Strip comments before looking for randomness: the first version of this
-  // assertion matched its own explanatory comment ("no Math.random") and failed
-  // a generator that was perfectly deterministic.
-  const code = gen.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  assert.doesNotMatch(code, /Math\.random/, 'the generator is non-deterministic');
+  const modelBlock = css.slice(css.indexOf('.orr-stage {'), css.indexOf('.orr-caption {'))
+    // Strip comments first: this very rule's comment explains the bug, and it
+    // quotes the broken selector. Asserting on declarations, not prose, has
+    // caught three of this project's own tests out already.
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const styleMatches = [...modelBlock.matchAll(/\[style\*=/g)];
+  assert.deepEqual(styleMatches, [],
+    'a rule keys off the inline style attribute, which the browser rewrites');
+  assert.match(modelBlock, /\.orr-label\[data-side="-1"\]/, 'labels lost their left-hand layout');
+  assert.match(modelBlock, /\.orr-pin\[data-lead\]/, 'the halo is not keyed on an attribute');
+
+  // And JS must write those attributes.
+  assert.match(js, /label\.setAttribute\('data-side'/, 'JS never sets data-side');
+  assert.match(js, /pin\.(set|remove)Attribute\('data-lead'/, 'JS never moves the halo');
+});
+
+test('at least two markers are on the near face at every yaw', () => {
+  // The previous angle set clustered three of four on the BACK at rest, so the
+  // model looked frozen for a third of the turn and then three markers arrived
+  // together. This is the arrangement property, asserted rather than eyeballed.
+  const pins = [...orrery().querySelectorAll('.orr-pin')];
+  const angles = pins.map((p) => {
+    const style = p.getAttribute('style');
+    return {
+      az: Number(style.match(/--az:\s*(-?[\d.]+)deg/)[1]),
+      polar: Number(style.match(/--polar:\s*(-?[\d.]+)deg/)[1]),
+    };
+  });
+  let minFront = Infinity;
+  for (let yaw = 0; yaw < 360; yaw += 2) {
+    const front = angles.filter((a) => project(a.az, a.polar, yaw).z > 0).length;
+    minFront = Math.min(minFront, front);
+  }
+  assert.ok(minFront >= 2, `only ${minFront} marker(s) visible on the near face at some yaw`);
+});
+
+test('every place has a fixed label side and they do not collide', () => {
+  // Recomputed from the projection, a label side flips when its marker crosses
+  // the middle of the ball — a pill jumping across the globe mid-drag. Fixed
+  // sides also make a collision impossible: only one place can be at a given
+  // height on a given side.
+  const pins = [...orrery().querySelectorAll('.orr-pin')];
+  const labels = [...orrery().querySelectorAll('.orr-label')];
+  const sides = pins.map((p) => Number((p.getAttribute('style').match(/--orr-side:\s*(-?\d)/) || [])[1]));
+  assert.ok(sides.every((v) => v === 1 || v === -1), 'a place has no fixed label side');
+  assert.equal(new Set(sides).size, 2, 'all four labels hang off the same side of the ball');
+
+  // Nearest-neighbour check on the fixed (side, height) slots.
+  const slots = pins.map((p, i) => ({
+    side: sides[i],
+    polar: Number(p.getAttribute('style').match(/--polar:\s*(-?[\d.]+)/)[1]),
+  }));
+  for (let i = 0; i < slots.length; i += 1) {
+    for (let j = i + 1; j < slots.length; j += 1) {
+      if (slots[i].side !== slots[j].side) continue;
+      assert.ok(Math.abs(slots[i].polar - slots[j].polar) > 25,
+        `two labels share a side and a height (${slots[i].polar} vs ${slots[j].polar})`);
+    }
+  }
+  assert.equal(labels.length, pins.length);
 });

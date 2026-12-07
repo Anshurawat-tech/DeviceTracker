@@ -1,47 +1,39 @@
 /**
  * ============================================================================
- *  orrery.js — drag to rotate the hologram globe
+ *  orrery.js — a turning globe with places on it
  * ============================================================================
  *
- * The model above the screen tour turns on its own. This makes it answer the
- * pointer as well: press and drag to spin it, let go and it keeps the momentum
- * and settles back into its idle turn.
+ * Four markers on a sphere: Priya at home, Aarav at school, Dev on Market Road,
+ * and the Joshis up in Nainital. The ball turns slowly on its own and answers a
+ * drag. Let go mid-flick and it keeps the momentum and settles back into its
+ * idle turn.
  *
- * WHY IT IS A SEPARATE FILE FROM depth.js
+ * WHY THE MATHS IS HERE AND NOT IN CSS
  *
- * depth.js is about the page — one camera, seven planes, scroll position.
- * This is one object and one gesture. Merging them would mean the page's scroll
- * handler and a drag handler sharing a module with no overlap in what they do,
- * and the drag would start running during scroll frames for no reason.
+ * The first version rotated a `preserve-3d` scene and let the browser do it.
+ * That cannot work, and the reason is geometric rather than a matter of tuning:
+ * `rotateY` on a group containing a filled disc FORESHORTENS the disc. The
+ * silhouette of a sphere is a circle seen from every angle, so the moment the
+ * silhouette lives inside the rotation, the model is a pancake in a tilt — and
+ * that is exactly what it looked like.
  *
- * WHAT MAKES IT FEEL SMOOTH
+ * So the model is built the way the geometry actually works:
  *
- * Three things, and all three matter:
+ *   · the silhouette is a circle that never moves, and clips what is inside it;
+ *   · the graticule is a texture on a surface 2x the ball's width, slid sideways
+ *     by the yaw (a ball rolling under a fixed light). Its spacing is projected
+ *     from real angles, so meridians bunch toward the limb;
+ *   · each marker is a point on the sphere, projected to 2d on every frame. Its
+ *     label, its leader line and its stem are placed from the same projection,
+ *     so none of them can drift off the marker.
  *
- *   1. The drag writes ONE pair of custom properties per frame (`--orr-yaw`,
- *      `--orr-pitch`), never per pointermove. A pointermove can fire at 240Hz on
- *      a high-poll-rate mouse; writing to the DOM on each one is how a drag ends
- *      up feeling worse than no drag at all.
- *   2. The write happens in a requestAnimationFrame, and the value is read
- *      straight from the last pointer position. Intermediate positions are
- *      discarded on purpose: nobody sees them, and processing them is the lag.
- *   3. `touch-action: pan-y` on the model plus a horizontal-intent threshold
- *      means a phone can still scroll the page with a thumb that happens to
- *      start on the globe. On touch, rotation is horizontal-only — a vertical
- *      drag there belongs to the page, not to a decorative object.
+ * That leaves no 3d transform in the model at all — the whole thing is one
+ * transform on the surface plus a handful of left/top writes, which is both
+ * more correct and far cheaper than the 3d scene it replaces.
  *
- * The momentum is a small critically-ish damped spring integrated per frame:
- * semi-implicit Euler, `v += -k*x*dt - c*v*dt`, with the spring only engaging
- * after release. That is the same integrator the hero's earlier round settled
- * on, and the reason is the same: an explicit Euler spring at these stiffnesses
- * gains energy and oscillates forever.
- *
- * Reduced motion: the model is rendered, still, and nothing is bound. It does
- * not turn on its own and it does not answer the pointer. Someone who has asked
- * for less motion is not asking for a spinning object they can also fling; the
- * map still reads perfectly well as a still, and the alternative — a boundary
- * between "the motion you asked for" and "the motion you started" — is a
- * judgement call this page does not need to make on the user's behalf.
+ * The frame is the only writer. A pointermove can fire at 240Hz; writing to the
+ * DOM on each one is how a drag ends up feeling worse than no drag at all, so
+ * moves only update numbers.
  */
 
 /** Degrees of rotation per pixel dragged. Tuned so a 300px drag is ~150deg. */
@@ -63,6 +55,90 @@ const REST_EPSILON = 0.4;
  */
 const TOUCH_SLOP = 8;
 
+/** The sphere, in radians. Tilted toward the viewer so it does not read as a disc. */
+const TILT = 14 * (Math.PI / 180);
+
+/**
+ * Angular half-width of one viewport of the turning surface.
+ *
+ * The surface is 2x the ball's width and holds two copies of the graticule, so
+ * one copy spans the ball's diameter. It has to span W = pi of longitude for the
+ * meridians to land at the right places at the seam, which is why the surface is
+ * wider than the sphere: at the limb, one quadratic stretch is standing in for
+ * an angle that is diverging.
+ */
+const SURFACE_SPAN = Math.PI;
+
+/**
+ * A point on the sphere, projected to a unit circle.
+ *
+ * `az` is longitude in degrees, `polar` is polar angle from the north pole in
+ * degrees, and `tilt` leans the pole toward the viewer. Returns z with +1 at the
+ * viewer, so the caller can decide what is on the front and fade what is not.
+ */
+function projectSphere(az, polar, yawDeg, tilt) {
+  const a = (az - yawDeg) * (Math.PI / 180);
+  const p = polar * (Math.PI / 180);
+
+  // In the sphere's own frame.
+  const sx = Math.sin(p) * Math.sin(a);
+  const sy = -Math.cos(p);
+  const sz = Math.sin(p) * Math.cos(a);
+
+  // Lean the pole toward the viewer: rotate about X.
+  const ct = Math.cos(tilt);
+  const st = Math.sin(tilt);
+  return {
+    x: sx,
+    y: sy * ct - sz * st,
+    z: sy * st + sz * ct,
+  };
+}
+
+/**
+ * The graticule texture, painted from projected angles.
+ *
+ * Meridian spacing is the whole trick. On a real globe seen from outside, the
+ * longitude lines crowd toward the limb — evenly spaced lines read as a flat
+ * poster of a globe, which is the exact tell this model is trying not to have.
+ * So the stops are placed by projecting each meridian and reading back where it
+ * lands, rather than by dividing the width into equal parts.
+ *
+ * Painted as one background on one element, because a `background-image` is
+ * rasterised once and then moved by the compositor. The previous version had a
+ * masked conic gradient, which cannot be composited and re-rastered a
+ * screen-sized layer every frame.
+ */
+function graticuleBackground(coolRgb) {
+  const stops = [];
+  const MERIDIANS = 12;
+  const R = 132; // chosen so the projection fills the surface without clipping
+  const CX = R;
+  const line = `rgba(${coolRgb}, 0.30)`;
+
+  // One copy of the ball, spanning [0, 2R] in the gradient's coordinates.
+  // Longitudes: project the equator crossing, which is what a viewer sees.
+  for (let i = 0; i < MERIDIANS; i += 1) {
+    const az = i * (360 / MERIDIANS);
+    // The equator crossing of meridian `az` is the point (sin a, 0, cos a)
+    // rotated by nothing — its screen x is simply sin(a) * R.
+    const a = az * (Math.PI / 180);
+    const x = CX + Math.sin(a) * R;
+    stops.push(`${line} ${(x / (2 * R) * 100).toFixed(3)}% 0.42%`);
+  }
+
+  // Latitudes: circles of constant polar angle draw as ellipses on a sphere, so
+  // they are painted as radial bands rather than lines. Three is enough to read
+  // as a graticule at this size and few enough not to turn into graph paper.
+  return {
+    meridians: `linear-gradient(90deg, ${stops.join(', ')}),`,
+    parallels:
+      'radial-gradient(ellipse 50% 34% at 50% 50%, transparent 49.6%, ' + line + ' 49.6% 50.1%, transparent 50.1%),'
+      + 'radial-gradient(ellipse 50% 68% at 50% 50%, transparent 49.6%, ' + line + ' 49.6% 50.1%, transparent 50.1%),'
+      + 'radial-gradient(ellipse 50% 96% at 50% 50%, transparent 49.6%, ' + line + ' 49.6% 50.1%, transparent 50.1%),',
+  };
+}
+
 export function initOrrery() {
   const model = document.querySelector('.home-orrery');
   if (!model) return { active: false, destroy() {} };
@@ -70,16 +146,13 @@ export function initOrrery() {
   const stage = model.querySelector('.orr-stage');
   if (!stage) return { active: false, destroy() {} };
 
+  const surface = stage.querySelector('.orr-surface');
+  const pins = [...stage.querySelectorAll('.orr-pin')];
+  const labels = [...stage.querySelectorAll('.orr-label')];
+  if (!surface || !pins.length) return { active: false, destroy() {} };
+
   const reduced = typeof window.matchMedia === 'function'
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reduced) {
-    // The stylesheet still renders the model; it just never turns. Nothing to
-    // wire up, and no listeners to leak.
-    stage.style.setProperty('--orr-yaw', '0');
-    stage.style.setProperty('--orr-pitch', '-14');
-    return { active: false, destroy() {} };
-  }
-
   // -- state ---------------------------------------------------------------
   // yaw is the turn about the vertical axis, pitch the tilt toward the viewer.
   // Pitch is clamped so the globe can never be flipped past its poles.
@@ -108,9 +181,143 @@ export function initOrrery() {
   let frame = 0;
   let lastTime = 0;
   let running = false;
+  let resizeObserver = null;
+  const onResize = () => { measure(); render(); };
   // Whether the model is on screen. Maintained by the observer at the bottom of
   // this file; the frame loop runs only while it is true.
   let visible = true;
+
+  // -- paint ---------------------------------------------------------------
+  // Everything below runs once per frame, in this order, and the DOM is the only
+  // place any of it lands. Keeping the reads (the ball's size) out of here is
+  // deliberate: they are measured on resize, not sixty times a second.
+
+  /** Radius of the ball in px, measured once per resize. */
+  let radius = 0;
+  const measure = () => {
+    radius = stage.getBoundingClientRect().width / 2 || radius;
+  };
+
+  /** True once the graticule has been painted. It never changes after that. */
+  let painted = false;
+  const style = window.getComputedStyle(stage);
+  const paintSurface = () => {
+    if (painted) return;
+    painted = true;
+    const cool = style.getPropertyValue('--holo-cool-rgb').trim() || '150, 202, 244';
+    const { meridians, parallels } = graticuleBackground(cool);
+    surface.style.setProperty('--orr-graticule', meridians + '\n    ' + parallels);
+  };
+
+  const setPx = (el, name, value) => el.style.setProperty(name, `${value.toFixed(1)}px`);
+
+  const render = () => {
+    if (!radius) measure();
+    paintSurface();
+
+    // The surface is 2x the ball and slides by exactly one ball per 360deg of
+    // yaw, so the texture wraps without a seam. 50% of the surface is one ball,
+    // so the offset is (yaw/360) * 50% of the surface's own width.
+    surface.style.transform = `translate3d(${((yaw / 360) * 50).toFixed(3)}%, 0, 0)`;
+
+    const tilt = TILT + (pitch * Math.PI) / 180;
+    const r = radius;
+
+    // The marker nearest the viewer carries the halo. Computed before the loop so
+    // the halo moves between markers instead of being pinned to a fixed index.
+    let lead = -1;
+    let leadZ = 0;
+
+    for (let i = 0; i < pins.length; i += 1) {
+      const pin = pins[i];
+      const az = parseFloat(pin.style.getPropertyValue('--az')) || 0;
+      const polar = parseFloat(pin.style.getPropertyValue('--polar')) || 0;
+      const p = projectSphere(az, polar, yaw, tilt);
+      if (p.z > leadZ) { leadZ = p.z; lead = i; }
+
+      // Anything behind the ball is drawn but hidden — and it keeps being moved,
+      // so the 3d occlusion illusion doesn't break at the limb.
+      const front = p.z > 0;
+      const cx = r + p.x * r;
+      const cy = r + p.y * r;
+
+      pin.style.left = `${cx.toFixed(1)}px`;
+      pin.style.top = `${cy.toFixed(1)}px`;
+      pin.style.opacity = front ? '1' : '0';
+
+      if (!front) {
+        const label = labels[i];
+        if (label) label.style.setProperty('--orr-label-opacity', '0');
+        continue;
+      }
+
+      // Stems stand along the surface normal as seen on screen, so a marker near
+      // the limb leans outward instead of standing straight up.
+      const lean = (p.x / r) * 30; // degrees
+      pin.style.setProperty('--orr-stem-rot', `${lean.toFixed(1)}deg`);
+      const stem = 11 + p.z * 7;
+      setPx(pin, '--orr-stem-len', stem);
+      pin.style.setProperty('--orr-tip-x', '0px');
+      setPx(pin, '--orr-tip-y', -stem);
+
+      // The foot ellipse, squashed by the viewing angle.
+      setPx(pin, '--orr-anchor-w', 9 * Math.abs(p.z) + 3);
+      setPx(pin, '--orr-anchor-h', 4);
+
+      // Exactly one marker gets the halo. An attribute, not an inline custom
+      // property: CSS cannot reliably substring-match the style attribute,
+      // because the browser normalises it to `--name: value`.
+      if (i === lead) pin.setAttribute('data-lead', '');
+      else pin.removeAttribute('data-lead');
+
+      const label = labels[i];
+      if (!label) continue;
+      // Which side of the ball the label sits on is a property of the PLACE,
+      // baked into the markup by the generator — not something recomputed from
+      // the projection. Two earlier attempts got this wrong: deriving it from the
+      // projected x flipped the label sideways as the marker crossed the middle,
+      // and deriving it from the azimuth flipped it at the limb. Either way a
+      // pill jumping across the globe mid-drag reads as a glitch. Fixed sides
+      // also make collisions impossible: only one place can be at a given height
+      // on a given side.
+      const side = Number(pin.style.getPropertyValue('--orr-side')) || 1;
+      const out = r * 0.30 + 14;
+      const lx = cx + side * out;
+      // Lift the pill clear of its marker, and let it sit closer to the ball as
+      // the marker approaches the limb, where there is less room.
+      const ly = cy - 16 - p.z * 10;
+      setPx(label, '--orr-label-x', lx - r);
+      setPx(label, '--orr-label-y', ly - r);
+      label.setAttribute('data-side', side === 1 ? '1' : '-1');
+      setPx(label, '--orr-leader-len', out * 0.6);
+      // Fade in fast off the limb but stay legible for most of the pass, so the
+      // globe never ends up with a single lonely label on it. A marker exactly at
+      // the limb (z near 0) is half a pixel wide and its label has nothing to
+      // point at, so that one does go.
+      label.style.setProperty('--orr-label-opacity',
+        Math.min(1, Math.max(0, (p.z - 0.02) * 6)).toFixed(2));
+    }
+  };
+
+  // Reduced motion is handled HERE, after the projection exists, rather than at
+  // the top of the function. The first version of this block sat above
+  // `paintSurface` and `render` and called them, which is a temporal dead zone
+  // error: the module threw on every page load for anyone with the setting on,
+  // and the model was simply missing. Cheap to write, invisible without a test.
+  if (reduced) {
+    // The model is still built and still readable — it just does not turn. One
+    // render at yaw 0 puts the graticule and the markers where they belong, and
+    // then nothing else runs: no loop, no listeners, nothing to leak.
+    //
+    // (The first version wrote two custom properties here and returned. That was
+    // when the CSS did the geometry; now that the projection lives in JS, a
+    // single property write would leave four markers stacked at the centre.
+    // Reduced motion is a still globe, not a broken one.)
+    paintSurface();
+    measure();
+    render();
+    return { active: false, destroy() {} };
+  }
 
   // -- the loop ------------------------------------------------------------
   const tick = (now) => {
@@ -167,9 +374,7 @@ export function initOrrery() {
       pitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, pitch));
     }
 
-    // One write pair, once per frame.
-    stage.style.setProperty('--orr-yaw', yaw.toFixed(2));
-    stage.style.setProperty('--orr-pitch', pitch.toFixed(2));
+    render();
 
     // Keep the loop alive while the model is visible: the idle turn is a
     // permanent animation, so this is not a "has it finished" question — it is
@@ -266,14 +471,14 @@ export function initOrrery() {
     // rounding. It was the `touchEngaged` flag being read *after* it had been set
     // to true on the same event, so the guard never excluded anything.)
     const isMouse = event.pointerType !== 'touch';
-    if (isMouse) pitch -= dy * PER_PIXEL * 0.45;
+    if (isMouse) pitch -= dy * PER_PIXEL * 0.3;
     pitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, pitch));
 
     // Velocity for the release, in deg/sec. The event gives no reliable dt, so
     // this estimates from the frame interval above; the clamp keeps a stalled
     // tab from producing an absurd fling.
     yawVel = dx * PER_PIXEL * 60;
-    pitchVel = isMouse ? -dy * PER_PIXEL * 0.45 * 60 : 0;
+    pitchVel = isMouse ? -dy * PER_PIXEL * 0.3 * 60 : 0;
 
     // Deliberately NO write here. The frame is the only writer.
     //
@@ -344,9 +549,20 @@ export function initOrrery() {
     wake();
   }
 
-  // Write the starting state so the first paint is the resting tilt, not 0.
-  stage.style.setProperty('--orr-yaw', '0');
-  stage.style.setProperty('--orr-pitch', '0');
+  // Size is measured once here and again on resize — never per frame, and never
+  // from inside the loop, where a layout read in the middle of a frame is the
+  // one thing guaranteed to cost a synchronous re-layout.
+  measure();
+  if (typeof window.ResizeObserver === 'function') {
+    const ro = new window.ResizeObserver(() => { measure(); render(); });
+    ro.observe(stage);
+    resizeObserver = ro;
+  } else {
+    window.addEventListener('resize', onResize);
+  }
+
+  // Paint the opening frame immediately so the model is never briefly empty.
+  render();
 
   return {
     active: true,
@@ -354,6 +570,8 @@ export function initOrrery() {
       running = false;
       if (frame) window.cancelAnimationFrame(frame);
       if (observer) observer.disconnect();
+      if (resizeObserver) resizeObserver.disconnect();
+      else window.removeEventListener('resize', onResize);
       stage.removeEventListener('pointerdown', onDown);
       stage.removeEventListener('pointermove', onMove);
       stage.removeEventListener('pointerup', endDrag);
