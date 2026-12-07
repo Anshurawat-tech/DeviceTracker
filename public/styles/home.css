@@ -218,210 +218,569 @@
   pointer-events: none; z-index: 0; display: block;
 }
 
+/* The card is the studio table, not the model. It holds the scene still: a
+   dark, matte surface with the light pooling on it, so the pale paper board
+   has something to sit on. The acrylic rim is a 1px top/left catch-light and a
+   soft ambient-occlusion shadow beneath — the two cues that separate a sheet
+   of glass from a picture of one. */
 .home-3d {
   position: absolute; inset: 0;
   transform-style: preserve-3d;
-  transform: rotateX(6deg) rotateY(-8deg);
+  transform: rotateX(0deg) rotateY(0deg);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xl);
   background:
-    radial-gradient(560px 280px at 26% 16%, rgba(var(--accent-rgb), 0.3), transparent 64%),
-    radial-gradient(420px 240px at 82% 84%, rgba(var(--accent-rgb), 0.14), transparent 66%),
-    linear-gradient(160deg, var(--surface-2) 0%, var(--bg) 100%);
-  box-shadow: 0 40px 90px -40px rgba(var(--shadow-rgb), 0.95), inset 0 1px 0 var(--tint-hover);
+    radial-gradient(70% 50% at 50% 6%, rgba(var(--accent-rgb), 0.16), transparent 70%),
+    linear-gradient(168deg, var(--surface-2) 0%, var(--bg-2) 46%, var(--bg) 100%);
+  box-shadow:
+    0 40px 90px -40px rgba(var(--shadow-rgb), 0.95),
+    inset 0 1px 0 var(--dia-rim),
+    inset 1px 0 0 var(--dia-rim-side);
   overflow: hidden;
+  /* Only the transform is promoted. Promoting the shadows and the inner layers
+     as well costs GPU memory on a phone for no measurable gain. */
   will-change: transform;
 }
 
-/* Moving sheen. --mx/--my are written by hero.js each frame. */
-.home-3d::after {
-  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 4;
-  background: radial-gradient(320px 220px at var(--mx, 50%) var(--my, 50%), rgba(var(--accent-bright-rgb), 0.16), transparent 68%);
+/* Light spill on the table, tinted by the sun. Sits above the card background
+   and below the board, so the model casts into it rather than on top of it. */
+.dio-surface {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(46% 34% at 50% 12%, rgba(var(--accent-rgb), 0.20), transparent 72%),
+    radial-gradient(60% 40% at 50% 96%, var(--dia-occlusion), transparent 70%);
+  opacity: calc(var(--dia-key, 1) * 0.9);
+}
+
+/* ------------------------------------------------------------- the stage */
+/* The stage is the box that gets the perspective. Keeping it separate from the
+   card means the card can hold its border and background without also being
+   the thing that warps. */
+.dio-stage {
+  position: absolute; inset: 0; z-index: 1;
+  perspective: 1250px;
+  perspective-origin: 50% 38%;
+  pointer-events: none;
+}
+
+/* The board. Everything on it turns together. */
+.dio-board {
+  /* Camera state. diorama.js overwrites these on the first frame and on every
+     frame after a drag; the values here are the resting three-quarter view, so
+     a still frame before any interaction is already composed. */
+  --tilt-x: 34deg;
+  --tilt-y: 0deg;
+  --orbit: 0deg;
+  --plate-edge: 24px;
+  --plinth-edge: 37px;
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 78%; height: 68%;
+  margin: -34% 0 0 -39%;
+  transform-style: preserve-3d;
+  transform:
+    rotateX(calc(var(--tilt-x, 0deg) * -1))
+    rotateZ(calc(var(--tilt-y, 0deg) * 0.16));
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+.dio-board.is-dragging { cursor: grabbing; }
+
+/* The plinth: the thick base the town is mounted on. Four faces so the paper
+   edge is visible from every angle the camera can reach. */
+.dio-plinth { position: absolute; inset: 0; transform-style: preserve-3d; }
+.dio-plinth-face {
+  position: absolute;
+  background: linear-gradient(180deg, var(--dia-paper-2), var(--dia-sand));
+  box-shadow: inset 0 1px 0 var(--dia-rim);
+}
+.dio-plinth-face.n { left: 0; right: 0; top: 0; height: var(--plinth-edge, 18px); transform: translateY(calc(var(--plinth-edge, 18px) * -1)); transform-origin: bottom; }
+.dio-plinth-face.s { left: 0; right: 0; bottom: 0; height: var(--plinth-edge, 18px); }
+.dio-plinth-face.e { top: 0; bottom: 0; right: 0; width: var(--plinth-edge, 18px); }
+.dio-plinth-face.w { top: 0; bottom: 0; left: 0; width: var(--plinth-edge, 18px); }
+
+/* The plate is the printed top surface. Hairlines etched into it are what
+   make it read as a drawing rendered in three dimensions rather than a
+   screenshot of a map. */
+.dio-plate {
+  /* written by diorama.js alongside --tilt-x; declared here so the plate is
+     still a solid slab in a stylesheet-only render */
+  --plate-edge: 24px;
+  position: absolute; inset: 0;
+  border-radius: 4px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, var(--dia-paper) 0%, var(--dia-paper-2) 100%);
+  box-shadow:
+    inset 0 0 0 1px var(--dia-line),
+    inset 0 2px 6px var(--dia-lip),
+    0 calc(var(--dia-shade, 0.34) * 26px) calc(var(--dia-shade, 0.34) * 34px) var(--dia-occlusion);
+  overflow: hidden;
+  transform-style: preserve-3d;
+}
+.dio-plate-face {
+  position: absolute; pointer-events: none;
+  background: linear-gradient(180deg, var(--dia-paper-2), var(--dia-sand));
+}
+.dio-plate-face.s {
+  left: 0; right: 0; bottom: calc(var(--plate-edge, 12px) * -1);
+  height: var(--plate-edge, 12px);
+  border-radius: 0 0 3px 3px;
+  box-shadow: inset 0 -1px 0 var(--dia-line);
+}
+.dio-plate-face.e, .dio-plate-face.w {
+  top: 0; bottom: calc(var(--plate-edge, 12px) * -1);
+  width: var(--plate-edge, 12px);
+  background: linear-gradient(180deg, var(--dia-paper-2), var(--dia-sand));
+}
+.dio-plate-face.e { right: calc(var(--plate-edge, 12px) * -1); }
+.dio-plate-face.w { left: calc(var(--plate-edge, 12px) * -1); }
+
+/* Grid lines printed on the board, not glowing on a screen. */
+.dio-gridline {
+  --gx: 50%;
+  position: absolute; top: 0; bottom: 0; width: 1px;
+  left: var(--gx);
+  background: linear-gradient(180deg, transparent, var(--dia-line) 20%, var(--dia-line) 80%, transparent);
+  opacity: 0.28;
+}
+
+/* Roads are recessed: a darker wash with a light bottom lip, which is how a
+   groove in card reads under a raking light. */
+.dio-road {
+  position: absolute; background: var(--dia-slate); opacity: 0.9;
+  box-shadow: 0 1px 0 var(--dia-lip), inset 0 2px 3px var(--dia-groove);
+}
+.dio-road.r1 { left: -2%; right: -2%; top: 42%; height: 9px; transform: rotate(-3deg); }
+.dio-road.r2 { left: 33%; top: -2%; bottom: -2%; width: 7px; transform: rotate(2deg); }
+.dio-road.r3 { left: -2%; right: -2%; top: 74%; height: 5px; transform: rotate(1.5deg); opacity: 0.72; }
+
+/* A zebra crossing: five white bars, aged paper rather than pure white. */
+.dio-crosswalk {
+  position: absolute; left: 30%; top: 38.4%; width: 12%; height: 14px;
+  transform: rotate(-3deg) skewX(-8deg);
+  background: repeating-linear-gradient(90deg, var(--dia-paper) 0 4px, transparent 4px 8px);
+  opacity: 0.85;
+}
+
+/* Warm light film. Inverts to a cool lamp glow after dark via --dia-dim. */
+.dio-glaze {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(calc(var(--dia-light-a) + 90deg), transparent 30%, var(--dia-glaze) 62%, transparent 88%);
+  mix-blend-mode: soft-light;
+  opacity: calc(1 - var(--dia-dim, 0));
+}
+
+/* The three quarters of the board that turns with the camera. */
+.dio-terrain, .dio-town, .dio-breadcrumb, .dio-pins {
+  position: absolute; inset: 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+/* --- parks: raised felt. One light face on the sunny edge. --------------- */
+.dio-park {
+  position: absolute;
+  background: linear-gradient(160deg, var(--dia-sage), var(--dia-sage-2));
+  border-radius: 8px 14px 10px 12px;
+  box-shadow:
+    inset 0 1px 0 var(--dia-felt-tex),
+    0 calc(var(--dia-shade, 0.34) * 7px) calc(var(--dia-shade, 0.34) * 11px) var(--dia-occlusion);
+}
+.dio-park.p1 { left: 8%; top: 18%; width: 26%; height: 22%; }
+.dio-park.p2 { right: 9%; top: 56%; width: 20%; height: 17%; border-radius: 10px 8px 14px 9px; }
+/* the raised lip, lit from the key direction */
+.dio-park-face {
+  position: absolute; inset: 2px;
+  border-radius: inherit;
+  border-top: 2px solid var(--dia-felt-tex);
+  border-left: 2px solid var(--dia-felt-tex);
   opacity: 0.9;
 }
 
-.home-layer { position: absolute; inset: 0; pointer-events: none; }
+/* --- water: a flat wash with a specular sheen --------------------------- */
+.dio-river {
+  position: absolute; left: -3%; right: -3%; top: 47.5%; height: 13%;
+  background: linear-gradient(180deg, var(--dia-water-2), var(--dia-water));
+  border-radius: 0 0 40% 20% / 0 0 18% 9%;
+  box-shadow: inset 0 2px 4px var(--dia-groove), inset 0 -1px 0 var(--dia-water-2);
+  transform: rotate(-3deg);
+  overflow: hidden;
+}
+.dio-river-bank {
+  position: absolute; inset: 0;
+  border-top: 1.5px solid var(--dia-sheen);
+  border-radius: inherit;
+}
+/* The sheen moves with the camera: --tilt-y is the camera's own yaw, so tilting
+   the board slides the highlight across the water exactly as it would on a
+   gloss surface. */
+.dio-river-sheen {
+  position: absolute; inset: -40% -10%;
+  background: linear-gradient(calc(96deg + var(--tilt-y, 0deg) * 1.4),
+    transparent 34%, var(--dia-sheen) 47%, transparent 60%);
+  opacity: 0.55;
+  mix-blend-mode: screen;
+}
+.dio-lake {
+  position: absolute; left: 63%; top: 74%; width: 17%; height: 13%;
+  background: linear-gradient(170deg, var(--dia-water-2), var(--dia-water));
+  border-radius: 46% 54% 58% 42%;
+  box-shadow: inset 0 2px 5px var(--dia-groove);
+  overflow: hidden;
+}
+.dio-lake-bank { position: absolute; inset: 0; border-radius: inherit; border-top: 1.5px solid var(--dia-sheen); }
 
-.home-layer-grid {
-  z-index: 1;
-  transform: translateZ(10px);
-  background-image:
-    linear-gradient(rgba(var(--accent-rgb), 0.2) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(var(--accent-rgb), 0.2) 1px, transparent 1px);
-  background-size: 46px 46px;
-  -webkit-mask-image: radial-gradient(circle at 50% 46%, #000 22%, transparent 78%);
-  mask-image: radial-gradient(circle at 50% 46%, #000 22%, transparent 78%);
+.dio-tuft {
+  --x: 50%;
+  --y: 50%;
+  position: absolute; left: var(--x); top: var(--y);
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--dia-sage-2);
+  box-shadow: 0 1px 0 var(--dia-felt-tex);
 }
 
-/* Radar in the empty middle-left. This is the second selector: three blips,
-   each one a member, sitting at the sort of distance a "who is nearby" view
-   implies. The rings and sweep are decoration; the blips are buttons. */
-.home-layer-radar {
-  z-index: 2;
-  /* own stacking context so the sweep's rotation cannot escape the card */
-  isolation: isolate;
+/* --- houses: a block with a pitched roof ---------------------------------
+   The roof is a clip-path triangle of terracotta laid over the wall block, with
+   the sunlit pitch a shade lighter than the shaded one. Two colours are enough
+   to read as a pitched roof at 20px; a real mesh is not. */
+.dio-house {
+  /* placement is per-building, set inline in the markup */
+  --x: 50%;
+  --y: 50%;
+  --w: 6%;
+  --h: 24px;
+  position: absolute;
+  left: var(--x); top: var(--y);
+  width: var(--w); height: var(--h);
+  translate: -50% -100%;
+  background: linear-gradient(180deg, var(--dia-paper) 0%, var(--dia-paper-2) 100%);
+  box-shadow:
+    0 1px 0 var(--dia-lip),
+    calc(var(--dia-shade, 0.34) * 5px) calc(var(--dia-shade, 0.34) * 7px) calc(var(--dia-shade, 0.34) * 8px) var(--dia-occlusion);
+  border-radius: 1px;
 }
-.home-radar-ring {
-  position: absolute; left: 27%; top: 48%;
-  translate: -50% -50%;
-  border-radius: 50%;
-  border: 1px solid rgba(var(--accent-rgb), 0.20);
-  height: 36%; aspect-ratio: 1;
+/* the roof */
+.dio-house::before {
+  content: '';
+  position: absolute; left: -12%; right: -12%; top: calc(var(--h) * -0.42);
+  height: 60%;
+  background: linear-gradient(105deg, var(--dia-clay) 0 44%, var(--dia-clay-2) 44% 100%);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  filter: brightness(calc(0.78 + var(--dia-lift, 0.6) * 0.32));
 }
-.home-radar-ring-1 { height: 36%; }
-.home-radar-ring-2 { height: 58%; border-color: rgba(var(--accent-rgb), 0.13); }
-.home-radar-ring-3 { height: 80%; border-color: rgba(var(--accent-rgb), 0.08); }
-.home-radar-sweep {
-  position: absolute; left: 27%; top: 48%;
-  translate: -50% -50%;
-  height: 58%; aspect-ratio: 1;
+/* the shaded side wall */
+.dio-house::after {
+  content: '';
+  position: absolute; top: 0; bottom: 0; right: -22%; width: 22%;
+  background: var(--dia-paper-2);
+  filter: brightness(calc(0.82 + var(--dia-lift, 0.6) * 0.18));
+}
+.dio-house.shop::before { background: linear-gradient(105deg, var(--dia-wood) 0 44%, var(--dia-clay-2) 44% 100%); }
+.dio-house.tower { background: linear-gradient(180deg, var(--dia-paper) 0%, var(--dia-paper-2) 60%, var(--dia-sand) 100%); }
+.dio-house.tower::before { height: 26%; top: calc(var(--h) * -0.18); clip-path: polygon(0 100%, 8% 0, 92% 0, 100% 100%); }
+
+/* --- trees: a sage ball on a twig --------------------------------------- */
+.dio-tree {
+  --x: 50%;
+  --y: 50%;
+  --s: 1;
+  position: absolute; left: var(--x); top: var(--y);
+  width: 12px; height: 12px; translate: -50% -100%;
+  scale: var(--s, 1);
   border-radius: 50%;
-  background: conic-gradient(from 0deg,
-    rgba(var(--accent-bright-rgb), 0.11),
-    rgba(var(--accent-bright-rgb), 0.03) 40deg,
-    transparent 80deg);
-  -webkit-mask-image: radial-gradient(circle, #000 8%, #000 96%, transparent 100%);
-  mask-image: radial-gradient(circle, #000 8%, #000 96%, transparent 100%);
+  background: radial-gradient(circle at 34% 30%, var(--dia-sage) 0%, var(--dia-sage-2) 70%);
+  box-shadow:
+    calc(var(--dia-shade, 0.34) * 6px) calc(var(--dia-shade, 0.34) * 8px) calc(var(--dia-shade, 0.34) * 7px) var(--dia-occlusion);
+}
+.dio-tree::after {
+  content: '';
+  position: absolute; left: 50%; top: 88%; width: 2px; height: 6px;
+  translate: -50% 0; background: var(--dia-wood);
+}
+
+/* --- the school: the landmark miniature ---------------------------------
+   The brief's "custom landmark miniature" is the one building worth modelling:
+   a brick body, a hipped roof and a little belfry, all from three rectangles
+   and two clip-paths. It reads as a school at a glance, which a generic pin
+   never did. */
+.dio-landmark {
+  --x: 50%;
+  --y: 50%;
+  position: absolute; left: var(--x); top: var(--y);
+  width: 46px; height: 34px; translate: -50% -100%;
+}
+.dio-lm-body {
+  position: absolute; left: 6%; right: 6%; bottom: 0; height: 62%;
+  background: linear-gradient(180deg, var(--dia-clay) 0%, var(--dia-clay-2) 100%);
+  box-shadow:
+    inset 0 1px 0 var(--dia-lip),
+    calc(var(--dia-shade, 0.34) * 6px) calc(var(--dia-shade, 0.34) * 8px) calc(var(--dia-shade, 0.34) * 9px) var(--dia-occlusion);
+}
+.dio-lm-roof {
+  position: absolute; left: 0; right: 0; bottom: 58%; height: 34%;
+  background: var(--dia-clay-2);
+  clip-path: polygon(0 100%, 26% 8%, 74% 8%, 100% 100%);
+}
+.dio-lm-belfry {
+  position: absolute; left: 41%; bottom: 84%; width: 18%; height: 24%;
+  background: var(--dia-paper);
+  box-shadow: 0 -2px 0 var(--dia-clay-2);
+}
+.dio-lm-belfry::after {
+  content: '';
+  position: absolute; inset: 18% 22% 30%;
+  background: var(--dia-slate);
+  opacity: 0.55;
+}
+
+/* --- the breadcrumb ribbon ----------------------------------------------
+   A trip drawn as a translucent ribbon floating just above the road, thicker
+   at the ends where it was a walk. The SVG is the geometry; the ribbon is the
+   physical object laid over it. */
+.dio-breadcrumb { z-index: 2; }
+.dio-breadcrumb svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.dio-trail {
+  fill: none;
+  stroke: var(--dia-clay);
+  stroke-width: 4.2;
+  stroke-linecap: round;
+  opacity: 0.9;
+  filter: drop-shadow(0 3px 2px var(--dia-occlusion));
 }
 @media (prefers-reduced-motion: no-preference) {
-  .home-radar-sweep { animation: homeSweep 7s linear infinite; }
+  .dio-trail { stroke-dasharray: 3 2.4; animation: dioTrail 12s linear infinite; }
 }
-@keyframes homeSweep { to { rotate: 360deg; } }
+@keyframes dioTrail { to { stroke-dashoffset: -54; } }
+.dio-milestone {
+  --x: 50%;
+  --y: 50%;
+  position: absolute; left: var(--x); top: var(--y);
+  display: grid; justify-items: center; gap: 0;
+  translate: -50% -100%;
+  font-size: 8px; line-height: 1.15;
+  color: var(--dia-ink);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.dio-milestone i {
+  width: 8px; height: 8px; margin-bottom: 2px;
+  border-radius: 2px;
+  background: var(--dia-paper);
+  box-shadow: 0 0 0 1.5px var(--dia-clay), 0 2px 3px var(--dia-occlusion);
+  rotate: 45deg;
+}
+.dio-milestone.walk i { border-radius: 50%; box-shadow: 0 0 0 1.5px var(--dia-sage-2), 0 2px 3px var(--dia-occlusion); }
+.dio-milestone b { font-weight: 700; font-size: 8px; }
+.dio-milestone small {
+  font-size: 7px; opacity: 0.72;
+  background: var(--dia-paper);
+  padding: 0 2px; border-radius: 2px;
+}
 
-/* The blips themselves. Position + size only; hover/focus/active styling is
-   shared with the chips so the two selectors feel like one control. */
-.home-blip {
-  position: absolute;
-  display: grid; place-items: center;
-  width: 26px; height: 26px;
-  padding: 0; margin: 0;
-  border: 0; background: none;
+/* --- pins: a photo puck on a metal stem ---------------------------------
+   Not a floating avatar. The head is a matte disc with a milled edge, the stem
+   is a hairline, and the pedestal is a ring etched into the board with the
+   device's battery and signal drawn as gauges that drain anticlockwise. */
+.dio-pins { z-index: 4; }
+.dio-pin {
+  /* where this person is standing on the board */
+  --x: 50%;
+  --y: 50%;
+  position: absolute; left: var(--x); top: var(--y);
+  display: grid; justify-items: center;
+  padding: 0; border: 0; background: none;
+  translate: -50% -100%;
+  pointer-events: auto;
   cursor: pointer;
-  z-index: 3;
+  font: inherit;
+  color: inherit;
 }
-.home-blip.b1 { left: 15%; top: 30%; }
-.home-blip.b2 { left: 33%; top: 52%; }
-.home-blip.b3 { left: 22%; top: 64%; }
-.home-blip-dot {
-  width: 9px; height: 9px; border-radius: 50%;
-  background: rgba(var(--accent-rgb), 0.55);
-  box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.12);
-  transition: background var(--dur) var(--ease), box-shadow var(--dur) var(--ease),
-              scale var(--dur) var(--ease);
+.dio-pin-mast {
+  width: 2px; height: 14px;
+  background: linear-gradient(180deg, var(--dia-slate), var(--dia-paper-2));
+  opacity: 0.85;
 }
-.home-blip.is-active .home-blip-dot,
-.home-blip:hover .home-blip-dot { background: var(--accent-bright); scale: 1.25; box-shadow: 0 0 0 6px rgba(var(--accent-rgb), 0.20); }
-.home-blip:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; border-radius: 50%; }
-
-/* A pulse per blip. Its own element so the dot can still transition scale. */
-.home-blip::before {
-  content: ''; position: absolute; inset: -3px;
+.dio-pin-head {
+  display: grid; place-items: center;
+  width: 20px; height: 20px; margin-bottom: -1px;
   border-radius: 50%;
-  border: 1px solid rgba(var(--accent-bright-rgb), 0.40);
+  background:
+    radial-gradient(circle at 34% 28%, var(--dia-gloss), transparent 58%),
+    linear-gradient(160deg, var(--accent-bright), var(--accent));
+  color: var(--on-accent);
+  font-size: 9px; font-weight: 750;
+  box-shadow:
+    0 1px 0 var(--dia-lip),
+    0 3px 6px -2px rgba(var(--shadow-rgb), 0.6);
+  transition: scale var(--dur) var(--ease-spring), box-shadow var(--dur) var(--ease);
+}
+.dio-pin-head b { line-height: 1; }
+.dio-pin-tag {
+  display: grid; justify-items: center;
+  margin-top: 3px; padding: 2px 5px;
+  border-radius: 3px;
+  background: var(--dia-paper);
+  border: 1px solid var(--dia-line);
+  color: var(--dia-ink);
+  font-size: 8px; line-height: 1.2;
+  white-space: nowrap;
+  opacity: 0; translate: 0 -3px;
+  transition: opacity var(--dur) var(--ease), translate var(--dur) var(--ease);
+  pointer-events: none;
+}
+.dio-pin-tag b { font-weight: 700; font-size: 8px; }
+.dio-pin-tag i { font-style: normal; font-size: 7px; opacity: 0.72; }
+
+/* the etch ring in the board */
+.dio-pin-pedestal {
+  position: absolute; left: 50%; bottom: -6px; translate: -50% 0;
+  width: 26px; height: 9px;
+  border-radius: 50%;
+  border: 1px solid var(--dia-line);
+  background: radial-gradient(ellipse at 50% 40%, transparent 40%, var(--dia-occlusion) 100%);
+  pointer-events: none;
+}
+/* Two gauges on the pedestal, drawn with conic gradients so they read as
+   etched metal rather than as another icon. --v is 0..1. */
+.dio-gauge {
+  --v: 1;
+  position: absolute; top: 50%; width: 5px; height: 5px;
+  translate: 0 -50%;
+  border-radius: 50%;
+  background:
+    conic-gradient(var(--gauge-colour) calc(var(--v, 1) * 360deg), var(--dia-sand) 0);
+  opacity: 0.95;
+}
+.dio-gauge.batt { left: calc(50% - 8px); --gauge-colour: var(--dia-sage-2); }
+.dio-gauge.sig { left: calc(50% + 3px); --gauge-colour: var(--dia-slate); }
+/* Below 20% the battery gauge turns amber. A gauge that drains to grey is a
+   data display; a gauge that shifts colour is a physical indicator. */
+.dio-pin .dio-gauge.batt[style*="--v:0.1"] { --gauge-colour: var(--dia-sun-2); }
+
+.dio-pin:hover .dio-pin-head,
+.dio-pin:focus-visible .dio-pin-head,
+.dio-pin.is-active .dio-pin-head { scale: 1.18; }
+.dio-pin:focus-visible { outline: none; }
+.dio-pin:focus-visible .dio-pin-head {
+  box-shadow: 0 0 0 2px var(--dia-paper), 0 0 0 4px var(--accent-bright), 0 3px 6px -2px rgba(var(--shadow-rgb), 0.6);
+}
+.dio-pin:hover .dio-pin-tag,
+.dio-pin:focus-visible .dio-pin-tag,
+.dio-pin.is-active .dio-pin-tag { opacity: 1; translate: 0 0; }
+.dio-pin.is-active .dio-pin-pedestal { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.22); }
+
+/* the slow breathing halo, only on the one that is actively reporting */
+.dio-pin.is-active .dio-pin-pedestal::after {
+  content: '';
+  position: absolute; inset: -6px;
+  border-radius: 50%;
+  border: 1px solid var(--accent-bright);
   opacity: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .home-blip::before { animation: homeBlip 3.6s var(--ease) infinite; }
-  .home-blip.b2::before { animation-delay: 1.2s; }
-  .home-blip.b3::before { animation-delay: 2.4s; }
+  .dio-pin.is-active .dio-pin-pedestal::after { animation: dioBreathe 4s var(--ease) infinite; }
 }
-@keyframes homeBlip {
-  0% { transform: scale(0.7); opacity: 0.9; }
-  70%, 100% { transform: scale(2.6); opacity: 0; }
+@keyframes dioBreathe {
+  0%, 100% { opacity: 0; scale: 0.9; }
+  50% { opacity: 0.55; scale: 1.05; }
+}
+/* ------------------------------------------------------------- the gimbal */
+/* A tactile control, not a pair of buttons. The outer dial is dragged to orbit;
+   the inner ring snaps the camera between plan and diorama. Both are real
+   controls: the dial is a slider with arrow-key support and a spellable value,
+   and the tilt ring is a button that reports its state with aria-pressed. */
+.dio-gimbal {
+  position: absolute; right: 3.2%; bottom: 4.5%; z-index: 6;
+  display: grid; justify-items: center; gap: 4px;
+  pointer-events: none;
+}
+.dio-gimbal-dial {
+  position: relative;
+  width: 54px; height: 54px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 36% 28%, var(--dia-gloss), transparent 56%),
+    conic-gradient(from 0deg, var(--surface-3), var(--surface) 32%, var(--surface-3) 62%, var(--surface) 100%);
+  box-shadow:
+    0 1px 0 var(--bevel),
+    0 6px 14px -6px rgba(var(--shadow-rgb), 0.8),
+    inset 0 0 0 1px var(--hairline),
+    inset 0 0 0 7px rgba(var(--shadow-rgb), 0.28);
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+.dio-gimbal-dial.is-grabbed { cursor: grabbing; }
+.dio-gimbal-dial:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 3px;
+}
+/* the needle: one bright tick that points where the camera is looking */
+.dio-gimbal-needle {
+  --needle: 0deg;
+  position: absolute; left: 50%; top: 50%;
+  width: 2px; height: 17px;
+  translate: -50% -100%;
+  transform-origin: 50% 100%;
+  rotate: var(--needle, 0deg);
+  border-radius: 1px;
+  background: linear-gradient(180deg, var(--accent-bright), var(--accent));
+  box-shadow: 0 0 6px rgba(var(--accent-rgb), 0.55);
+}
+/* milled grip marks around the rim */
+.dio-gimbal-tick {
+  position: absolute; inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg,
+    var(--hairline) 0deg 1.4deg, transparent 1.4deg 15deg);
+  -webkit-mask-image: radial-gradient(circle, transparent 62%, #000 66%, #000 82%, transparent 86%);
+  mask-image: radial-gradient(circle, transparent 62%, #000 66%, #000 82%, transparent 86%);
+}
+.dio-gimbal-tick i { display: none; }
+
+/* The fixed north mark, cut into the rim. It never rotates: the needle is the
+   camera's bearing, so N is the one thing that must stay still. */
+.dio-gimbal-n {
+  position: absolute; left: 50%; top: 1px;
+  translate: -50% 0;
+  font-size: 7px; font-weight: 800; line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--text-2);
+  text-shadow: 0 1px 1px rgba(var(--shadow-rgb), 0.9);
+  pointer-events: none;
 }
 
-/* The name tag. Hidden until the blip is hovered or selected — that is what
-   makes the empty middle worth pointing at: it answers with who and where. */
-.home-blip-tag {
-  position: absolute;
-  left: 50%; bottom: calc(100% + 6px);
-  translate: -50% 4px;
-  display: grid; gap: 1px;
-  padding: 5px 9px;
-  border-radius: 9px;
-  background: var(--scrim-3);
+.dio-gimbal-tilt {
+  position: absolute; left: 50%; top: 50%;
+  width: 24px; height: 24px;
+  translate: -50% -50%;
+  padding: 0; border-radius: 50%;
   border: 1px solid var(--border-strong);
-  box-shadow: 0 10px 22px -14px rgba(var(--shadow-rgb), 0.9);
-  backdrop-filter: blur(6px);
-  white-space: nowrap;
-  font-size: 11px; font-weight: 700; color: var(--ink);
-  opacity: 0; pointer-events: none;
-  transition: opacity var(--dur) var(--ease), translate var(--dur) var(--ease);
-}
-.home-blip-tag i { font-style: normal; font-weight: 500; font-size: 10px; color: var(--text-3); }
-.home-blip:hover .home-blip-tag,
-.home-blip:focus-visible .home-blip-tag,
-.home-blip.is-active .home-blip-tag { opacity: 1; translate: -50% 0; }
-
-/* Route: threads the three blips to the phone, so the eye has a path across the
-   empty diagonal. viewBox is 0 0 100 100 with preserveAspectRatio=none, i.e. a
-   percentage coordinate system that stays attached as the card resizes. */
-.home-layer-route { z-index: 1; overflow: visible; }
-.home-route-line {
-  fill: none;
-  stroke: rgba(var(--accent-rgb), 0.28);
-  stroke-width: 1.4px;
-  stroke-linecap: round;
-  stroke-dasharray: 1.6 2.4;
-  vector-effect: non-scaling-stroke;
-}
-.home-route-line-2 { stroke: rgba(var(--accent-rgb), 0.15); stroke-dasharray: 1 3.2; }
-@media (prefers-reduced-motion: no-preference) {
-  .home-route-line { animation: homeRoute 22s linear infinite; }
-  .home-route-line-2 { animation: homeRoute 22s linear infinite reverse; }
-}
-@keyframes homeRoute { to { stroke-dashoffset: -40; } }
-
-/* HUD chips float above the card./* HUD chips float above the card. Different Z values = different parallax.
-   They are buttons: hovering one previews its member on the mini map, and
-   clicking pins that choice. So they need real hover / focus / active states
-   rather than the flat decoration look they had before. */
-.home-chip {
-  position: absolute; z-index: 5;
-  display: inline-flex; align-items: center; gap: 9px;
-  padding: 8px 13px 8px 9px;
-  border-radius: 13px;
-  background: var(--scrim-3);
-  border: 1px solid var(--border-strong);
-  box-shadow: 0 18px 36px -18px rgba(var(--shadow-rgb), 0.95), inset 0 1px 0 var(--hairline);
-  backdrop-filter: blur(8px);
-  white-space: nowrap;
+  background: radial-gradient(circle at 38% 32%, var(--surface-3), var(--surface));
+  box-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.7), inset 0 1px 0 var(--bevel);
   cursor: pointer;
-  text-align: left;
-  animation: homeChipFloat 6s var(--ease) infinite;
-  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease),
-              box-shadow var(--dur) var(--ease), scale var(--dur) var(--ease);
-}
-.home-chip:hover { border-color: var(--accent); scale: 1.03; }
-.home-chip:focus-visible {
-  outline: 2px solid var(--accent-bright); outline-offset: 3px;
-}
-/* The selected chip keeps its lifted look even when the pointer moves away, so
-   the card always shows which member the mini map is centred on. */
-.home-chip.is-active {
-  border-color: var(--accent);
-  background: var(--surface-2);
-  box-shadow: 0 20px 40px -18px rgba(var(--accent-rgb), 0.65), inset 0 1px 0 var(--hairline);
-}
-.home-chip.is-active .home-chip-ico { background: var(--accent-soft); color: var(--accent-bright); }
-.home-chip-ico {
-  width: 26px; height: 26px; border-radius: 8px; flex: 0 0 auto;
   display: grid; place-items: center;
-  background: var(--wine-soft); color: var(--wine-bright);
+  pointer-events: auto;
 }
-.home-chip-ico .icon { width: 14px; height: 14px; }
-.home-chip-ico.ok { background: rgba(var(--green-rgb), 0.16); color: var(--green-bright); }
-.home-chip-meta { display: grid; line-height: 1.15; }
-.home-chip-meta b { font-size: 0.76rem; font-weight: 650; color: var(--text); }
-.home-chip-meta small { font-size: 0.64rem; color: var(--text-3); }
+.dio-gimbal-tilt:hover { border-color: var(--accent); }
+.dio-gimbal-tilt:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+/* A tiny tilted plate: the icon is the thing it does. */
+.dio-gimbal-tilt-arrow {
+  width: 11px; height: 8px;
+  border-radius: 1px;
+  background: var(--text-2);
+  clip-path: polygon(0 100%, 18% 0, 82% 0, 100% 100%);
+  opacity: 0.85;
+}
+.dio-gimbal-tilt[aria-pressed='true'] .dio-gimbal-tilt-arrow { background: var(--accent-bright); }
 
-.home-chip-a { left: 4%; top: 16%; transform: translateZ(78px); animation-delay: 0s; }
-.home-chip-b { right: 5%; top: 30%; transform: translateZ(108px); animation-delay: -2s; }
-.home-chip-c { left: 8%; bottom: 13%; transform: translateZ(54px); animation-delay: -4s; }
-
-@keyframes homeChipFloat {
-  0%, 100% { translate: 0 0; }
-  50% { translate: 0 -6px; }
+.dio-gimbal-label {
+  font-size: 8px; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  text-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.8);
 }
 
 /* The phone sits furthest forward — the focal object of the scene. */
@@ -710,11 +1069,23 @@
    The card, the phone and the map remain, so it is still a preview of the
    product rather than a blank panel. */
 @media (max-width: 620px) {
-  .home-chip { display: none; }
   .home-3d {
     transform: none;
     border-radius: var(--radius-lg);
   }
+  /* The model still works on a phone — it is the whole subject — but the
+     camera controls do not: a drag-to-orbit gesture over a full-height hero
+     fights the scroll, and the pins become ~14px targets. So the board is
+     pinned to a readable three-quarter view and only the pins stay live. */
+  .dio-board { pointer-events: none; }
+  .dio-pin { pointer-events: auto; }
+  .dio-gimbal { display: none; }
+  .dio-board {
+    width: 88%; height: 66%;
+    margin: -33% 0 0 -44%;
+  }
+  .dio-pin-head { width: 24px; height: 24px; font-size: 10px; }
+  .dio-landmark { width: 38px; height: 28px; }
   .home-glow { width: 78%; top: 50%; opacity: 0.75; }
   .home-phone {
     right: auto;
@@ -730,12 +1101,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-chip { animation: none; }
   .home-3d { transform: none; }
-  .home-3d.is-poked { animation: none; }
   .home-phone-pin.is-active::after { animation: none; opacity: 0.5; }
-  .home-chip:hover { scale: none; }
   .home-phone-pin:hover { scale: none; }
+  /* The diorama holds still: no drag-orbit, no detent overshoot, no trail
+     dashes, no breathing halo. The pins and the sun lighting stay, because
+     neither is motion. */
+  .dio-board { transform: none; pointer-events: none; }
+  .dio-pin { pointer-events: auto; }
+  .dio-gimbal { display: none; }
+  .dio-trail { animation: none; stroke-dasharray: none; }
+  .dio-pin.is-active .dio-pin-pedestal::after { animation: none; }
 }
 
 /* --------------------------------------------------------------- sections */
@@ -1137,4 +1513,57 @@ body.on-home { background: var(--bg); }
 @media (prefers-reduced-motion: reduce) {
   .home { scroll-behavior: auto; }
   .home-feature:hover { transform: none; }
+}
+
+/* --- per-building and per-pin modifiers --------------------------------
+   Each house carries its own silhouette and each pin its own accent. They are
+   named, not anonymous, so a specific building can be re-styled without
+   touching the shared geometry. */
+
+/* Houses 1–8: the residential rows. Only the ones that differ from the base
+   block need a rule; the rest share it and differ by --w / --h alone. */
+.dio-house.h1 { rotate: -1.5deg; }
+.dio-house.h2 { rotate: 1deg; }
+.dio-house.h3 { border-radius: 2px; }
+.dio-house.h4 { rotate: -2deg; }
+.dio-house.h5 { rotate: 2deg; }
+.dio-house.h6 { rotate: -1deg; }
+.dio-house.h7 { border-radius: 2px; rotate: 1.5deg; }
+.dio-house.h8 { rotate: -0.5deg; }
+
+/* The two shops on the market road: a shopfront awning stripe in the wall. */
+.dio-house.s1::after,
+.dio-house.s2::after {
+  background: repeating-linear-gradient(90deg,
+    var(--dia-wood) 0 3px, var(--dia-paper-2) 3px 6px);
+}
+.dio-house.s1 { rotate: 1deg; }
+.dio-house.s2 { rotate: -1deg; }
+
+/* The tower: a taller block with a flat parapet instead of a pitch. */
+.dio-house.t1 { rotate: 0; border-radius: 1px; }
+
+/* The school field: a pale mown green under the landmark. */
+.dio-landmark.school::after {
+  content: '';
+  position: absolute; left: -34%; right: -34%; bottom: -6px; height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 40%, var(--dia-sage) 0%, transparent 72%);
+  opacity: 0.5;
+}
+
+/* Pins: the tone each person gets. Priya is the selected one on load, so her
+   puck is the accent; Aarav's is sage and Dev's is slip clay, which keeps the
+   three readable against each other on a paper board. */
+.dio-pin.pin-a .dio-pin-head {
+  background: radial-gradient(circle at 34% 28%, var(--dia-gloss), transparent 58%),
+    linear-gradient(160deg, var(--dia-sage), var(--dia-sage-2));
+}
+.dio-pin.pin-b .dio-pin-head {
+  background: radial-gradient(circle at 34% 28%, var(--dia-gloss), transparent 58%),
+    linear-gradient(160deg, var(--accent-bright), var(--accent));
+}
+.dio-pin.pin-c .dio-pin-head {
+  background: radial-gradient(circle at 34% 28%, var(--dia-gloss), transparent 55%),
+    linear-gradient(160deg, var(--dia-clay), var(--dia-clay-2));
 }

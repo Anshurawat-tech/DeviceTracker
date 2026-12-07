@@ -240,6 +240,62 @@
      sets viewport-fit=cover, so without this the sticky header draws under the
      cutout on every modern phone. */
   --safe-t: env(safe-area-inset-top, 0px);
+
+  /* ------------------------------------------------------ diorama palette
+     The landing hero is an architectural scale model, not a map UI: felt
+     parks, matte clay roofs, paper-elevation plateaus and water with a
+     specular sheen. Those materials need their own colours. Every one of
+     these is a *material*, so each theme restates the whole set rather than
+     inheriting an accent ramp: clay that follows a light theme's lavender
+     accent stops reading as clay.
+
+     Midnight is a desk lamp on a dark studio table: warm paper, terracotta
+     roofs, and a moonlit hour on the clock. --dia-glaze is the faint light
+     that films the whole board, so the diorama does not look pasted onto the
+     page. */
+  --dia-paper: #efe6d6;      /* the board itself and pale walls */
+  --dia-paper-2: #e2d5c0;    /* a step down: pavements, plateaus */
+  --dia-sand: #d6c3a6;       /* the bevel down to the base */
+  --dia-clay: #b8654a;       /* terracotta roofs */
+  --dia-clay-2: #a1533c;     /* the shaded pitch of the same roof */
+  --dia-sage: #93a37a;       /* felt parks */
+  --dia-sage-2: #7d8c66;
+  --dia-slate: #55585f;      /* recessed asphalt */
+  --dia-water: #6d8f9c;
+  --dia-water-2: #88a9b4;
+  --dia-wood: #8a6a4e;       /* frames, the base, the gimbal trim */
+  --dia-line: #6e6255;       /* hairlines etched into the board */
+  --dia-ink: #2b2520;        /* labels printed on paper */
+  --dia-sun: #ffd9a0;        /* the key light's own colour */
+  --dia-sun-2: #ffb867;      /* a lower, warmer sun */
+  --dia-sky: #8fa6bd;        /* the cast of the sky on a shadow */
+  --dia-glaze: rgba(255, 214, 170, 0.10);
+  --dia-felt-tex: rgba(255, 255, 255, 0.10);
+  --dia-occlusion: rgba(46, 34, 24, 0.30);
+
+  /* --- the light rig, seeded cold so nothing flashes ---------------------
+     sun.js overwrites all six on boot and wherever the hour changes: these
+     are only here so a still frame taken before the first tick is lit
+     rather than grey. --dia-light-a is the horizontal angle of the key
+     light in degrees (0 = from the right, 90 = from below), --dia-lift is
+     how far the sun stands above the horizon (0 = grazing, 1 = overhead),
+     --dia-warmth is how golden the light is, --dia-key/dim are its strength,
+     and --dia-shade is the altitude of every drop shadow, which lengthens as
+     the sun drops. */
+  --dia-light-a: 132deg;
+  --dia-lift: 0.62;
+  --dia-warmth: 0.45;
+  --dia-key: 1;
+  --dia-dim: 0.06;
+  --dia-shade: 0.34;
+
+  --dia-lip: rgba(255, 255, 255, 0.66);      /* the lit top edge of a raised form */
+  --dia-sheen: rgba(255, 255, 255, 0.52);    /* specular on water */
+  --dia-gloss: rgba(255, 255, 255, 0.42);    /* the catchlight on a puck or knob */
+  --dia-groove: rgba(0, 0, 0, 0.34);         /* the shadow inside a recess */
+  --dia-rim: rgba(255, 255, 255, 0.09);      /* acrylic edge, top */
+  --dia-rim-side: rgba(255, 255, 255, 0.04); /* acrylic edge, left */
+
 }
 
 @media (min-width: 768px) {
@@ -439,6 +495,87 @@
     radial-gradient(900px 540px at 6% -8%, rgba(109, 74, 255, 0.12), transparent 62%),
     radial-gradient(760px 520px at 98% 4%, rgba(56, 132, 255, 0.10), transparent 58%),
     radial-gradient(820px 600px at 50% 108%, rgba(109, 74, 255, 0.05), transparent 66%);
+
+  /* ------------------------------------------------------ diorama palette
+     The landing hero is an architectural scale model, not a map UI: felt
+     parks, matte clay roofs, paper-elevation plateaus and water with a
+     specular sheen. Those materials need their own colours. Every one of
+     these is a *material*, so each theme restates the whole set rather than
+     inheriting an accent ramp: clay that follows a light theme's lavender
+     accent stops reading as clay.
+
+     Midnight is a desk lamp on a dark studio table: warm paper, terracotta
+     roofs, and a moonlit hour on the clock. --dia-glaze is the faint light
+     that films the whole board, so the diorama does not look pasted onto the
+     page. */
+  --dia-paper: #efe6d6;      /* the board itself and pale walls */
+  --dia-paper-2: #e2d5c0;    /* a step down: pavements, plateaus */
+  --dia-sand: #d6c3a6;       /* the bevel down to the base */
+  --dia-clay: #b8654a;       /* terracotta roofs */
+  --dia-clay-2: #a1533c;     /* the shaded pitch of the same roof */
+  --dia-sage: #93a37a;       /* felt parks */
+  --dia-sage-2: #7d8c66;
+  --dia-slate: #55585f;      /* recessed asphalt */
+  --dia-water: #6d8f9c;
+  --dia-water-2: #88a9b4;
+  --dia-wood: #8a6a4e;       /* frames, the base, the gimbal trim */
+  --dia-line: #6e6255;       /* hairlines etched into the board */
+  --dia-ink: #2b2520;        /* labels printed on paper */
+  --dia-sun: #ffd9a0;        /* the key light's own colour */
+  --dia-sun-2: #ffb867;      /* a lower, warmer sun */
+  --dia-sky: #8fa6bd;        /* the cast of the sky on a shadow */
+  --dia-glaze: rgba(255, 214, 170, 0.10);
+  --dia-felt-tex: rgba(255, 255, 255, 0.10);
+  --dia-occlusion: rgba(46, 34, 24, 0.30);
+
+  /* --- the light rig, seeded cold so nothing flashes ---------------------
+     sun.js overwrites all six on boot and wherever the hour changes: these
+     are only here so a still frame taken before the first tick is lit
+     rather than grey. --dia-light-a is the horizontal angle of the key
+     light in degrees (0 = from the right, 90 = from below), --dia-lift is
+     how far the sun stands above the horizon (0 = grazing, 1 = overhead),
+     --dia-warmth is how golden the light is, --dia-key/dim are its strength,
+     and --dia-shade is the altitude of every drop shadow, which lengthens as
+     the sun drops. */
+  --dia-light-a: 132deg;
+  --dia-lift: 0.62;
+  --dia-warmth: 0.45;
+  --dia-key: 1;
+  --dia-dim: 0.06;
+  --dia-shade: 0.34;
+
+
+  /* Soft's clay is mixed from its violet and the page's paper, not from the
+     accent: a violet roof would look like a default Material theme rather
+     than a model town. Terracotta is desaturated a step so it survives on a
+     lavender-tinted board without vibrating. */
+  --dia-paper: #f3ebdf;
+  --dia-paper-2: #e7dccb;
+  --dia-sand: #d9c8b0;
+  --dia-clay: #bd7558;
+  --dia-clay-2: #a55f45;
+  --dia-sage: #9cab84;
+  --dia-sage-2: #84936e;
+  --dia-slate: #64666f;
+  --dia-water: #7c9ea9;
+  --dia-water-2: #93b2bb;
+  --dia-wood: #93745a;
+  --dia-line: #8a7c6a;
+  --dia-ink: #3a332c;
+  --dia-sun: #ffdcaa;
+  --dia-sun-2: #ffc07a;
+  --dia-sky: #a6a8c4;
+  --dia-glaze: rgba(255, 236, 214, 0.30);
+  --dia-felt-tex: rgba(255, 255, 255, 0.24);
+  --dia-occlusion: rgba(90, 70, 52, 0.16);
+
+  --dia-lip: rgba(255, 255, 255, 0.66);      /* the lit top edge of a raised form */
+  --dia-sheen: rgba(255, 255, 255, 0.52);    /* specular on water */
+  --dia-gloss: rgba(255, 255, 255, 0.42);    /* the catchlight on a puck or knob */
+  --dia-groove: rgba(0, 0, 0, 0.34);         /* the shadow inside a recess */
+  --dia-rim: rgba(255, 255, 255, 0.09);      /* acrylic edge, top */
+  --dia-rim-side: rgba(255, 255, 255, 0.04); /* acrylic edge, left */
+
 }
 
 /* ============================================================ Bloom =========
@@ -612,6 +749,86 @@
     radial-gradient(900px 540px at 6% -8%, rgba(216, 27, 108, 0.12), transparent 62%),
     radial-gradient(760px 520px at 98% 4%, rgba(192, 38, 163, 0.10), transparent 58%),
     radial-gradient(820px 600px at 50% 108%, rgba(216, 27, 108, 0.05), transparent 66%);
+
+  /* ------------------------------------------------------ diorama palette
+     The landing hero is an architectural scale model, not a map UI: felt
+     parks, matte clay roofs, paper-elevation plateaus and water with a
+     specular sheen. Those materials need their own colours. Every one of
+     these is a *material*, so each theme restates the whole set rather than
+     inheriting an accent ramp: clay that follows a light theme's lavender
+     accent stops reading as clay.
+
+     Midnight is a desk lamp on a dark studio table: warm paper, terracotta
+     roofs, and a moonlit hour on the clock. --dia-glaze is the faint light
+     that films the whole board, so the diorama does not look pasted onto the
+     page. */
+  --dia-paper: #efe6d6;      /* the board itself and pale walls */
+  --dia-paper-2: #e2d5c0;    /* a step down: pavements, plateaus */
+  --dia-sand: #d6c3a6;       /* the bevel down to the base */
+  --dia-clay: #b8654a;       /* terracotta roofs */
+  --dia-clay-2: #a1533c;     /* the shaded pitch of the same roof */
+  --dia-sage: #93a37a;       /* felt parks */
+  --dia-sage-2: #7d8c66;
+  --dia-slate: #55585f;      /* recessed asphalt */
+  --dia-water: #6d8f9c;
+  --dia-water-2: #88a9b4;
+  --dia-wood: #8a6a4e;       /* frames, the base, the gimbal trim */
+  --dia-line: #6e6255;       /* hairlines etched into the board */
+  --dia-ink: #2b2520;        /* labels printed on paper */
+  --dia-sun: #ffd9a0;        /* the key light's own colour */
+  --dia-sun-2: #ffb867;      /* a lower, warmer sun */
+  --dia-sky: #8fa6bd;        /* the cast of the sky on a shadow */
+  --dia-glaze: rgba(255, 214, 170, 0.10);
+  --dia-felt-tex: rgba(255, 255, 255, 0.10);
+  --dia-occlusion: rgba(46, 34, 24, 0.30);
+
+  /* --- the light rig, seeded cold so nothing flashes ---------------------
+     sun.js overwrites all six on boot and wherever the hour changes: these
+     are only here so a still frame taken before the first tick is lit
+     rather than grey. --dia-light-a is the horizontal angle of the key
+     light in degrees (0 = from the right, 90 = from below), --dia-lift is
+     how far the sun stands above the horizon (0 = grazing, 1 = overhead),
+     --dia-warmth is how golden the light is, --dia-key/dim are its strength,
+     and --dia-shade is the altitude of every drop shadow, which lengthens as
+     the sun drops. */
+  --dia-light-a: 132deg;
+  --dia-lift: 0.62;
+  --dia-warmth: 0.45;
+  --dia-key: 1;
+  --dia-dim: 0.06;
+  --dia-shade: 0.34;
+
+
+  /* Bloom is warm-white paper with a hot pink accent. The town keeps its own
+     terracotta and sage — the pink lives in the pins and the gimbal, where it
+     reads as paint on a model rather than as a roof colour. */
+  --dia-paper: #f6eee4;
+  --dia-paper-2: #eadfd0;
+  --dia-sand: #dbcab2;
+  --dia-clay: #c07a5c;
+  --dia-clay-2: #a86145;
+  --dia-sage: #9fae87;
+  --dia-sage-2: #879571;
+  --dia-slate: #66666d;
+  --dia-water: #7f9fa9;
+  --dia-water-2: #96b3bb;
+  --dia-wood: #96775c;
+  --dia-line: #8c7e6c;
+  --dia-ink: #3c332b;
+  --dia-sun: #ffdfb2;
+  --dia-sun-2: #ffc182;
+  --dia-sky: #b9a8b8;
+  --dia-glaze: rgba(255, 240, 220, 0.32);
+  --dia-felt-tex: rgba(255, 255, 255, 0.26);
+  --dia-occlusion: rgba(96, 74, 54, 0.15);
+
+  --dia-lip: rgba(255, 255, 255, 0.66);      /* the lit top edge of a raised form */
+  --dia-sheen: rgba(255, 255, 255, 0.52);    /* specular on water */
+  --dia-gloss: rgba(255, 255, 255, 0.42);    /* the catchlight on a puck or knob */
+  --dia-groove: rgba(0, 0, 0, 0.34);         /* the shadow inside a recess */
+  --dia-rim: rgba(255, 255, 255, 0.09);      /* acrylic edge, top */
+  --dia-rim-side: rgba(255, 255, 255, 0.04); /* acrylic edge, left */
+
 }
 
 /* On paper, a pure-white ring around a pin disappears. Map markers get a

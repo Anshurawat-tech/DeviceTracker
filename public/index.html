@@ -207,66 +207,144 @@
              The chips and phone pins are real buttons now, so this block is no
              longer aria-hidden — that would leave focusable controls invisible to
              screen readers. Each control carries its own label instead. -->
-        <div class="home-preview" role="group" aria-label="Interactive preview of the live map">
+        <!-- The diorama. An architectural scale model of the neighbourhood,
+             built from plan extrusions rather than a picture of one: the board
+             is a plateau with a paper edge, the parks sit a millimetre proud
+             of it, the roads are recessed into it, and every house is a small
+             block with a pitched roof.
+
+             Two groups of layers, deliberately:
+
+               [data-tilt]  turns with the camera — the board and everything
+                            built on it. tilt.js writes --tilt-x/--tilt-y.
+               [data-orbit] turns with the *compass* only. Buildings face
+                            north whatever angle you look from, which is the
+                            detail that stops it reading as a flat sticker.
+
+             Sunlight is a token rig, not a filter chain: sun.js sets
+             --dia-light-a/--dia-lift/--dia-warmth/--dia-key/--dia-dim/
+             --dia-shade from the visitor's actual local time, and the roof
+             shading, the plateau faces and every cast shadow read those. -->
+        <div class="home-preview" role="group" aria-label="Interactive 3D model of a family neighbourhood">
           <div class="home-scene" id="hero-3d">
             <div class="home-3d" id="hero-3d-card">
-              <div class="home-layer home-layer-grid"></div>
-              <!-- Water surface: lives INSIDE the card so the ripple is painted on
-                   the same plane the cursor moves over. Kept below the chips. -->
-              <canvas class="home-ripple" id="hero-ripple"></canvas>
+              <!-- the studio table the board sits on -->
+              <div class="dio-surface" aria-hidden="true"></div>
 
-              <!-- The three chips are map pins you can actually work: hovering
-                   one highlights its marker on the mini map and swaps the phone's
-                   readout, and tapping it focuses that member. They are buttons,
-                   not decoration, so the preview is aria-hidden as a group but
-                   each one stays focusable and labelled. -->
-              <button class="home-chip home-chip-a" type="button"
-                      data-hero-member="aarav" aria-pressed="false">
-                <span class="home-chip-ico"><svg class="icon"><use href="#i-users"></use></svg></span>
-                <span class="home-chip-meta"><b>3 members</b><small>sharing now</small></span>
-              </button>
+              <div class="dio-stage">
+                <div class="dio-board" data-tilt aria-hidden="true">
+                  <div class="dio-plinth">
+                    <i class="dio-plinth-face n"></i><i class="dio-plinth-face e"></i>
+                    <i class="dio-plinth-face s"></i><i class="dio-plinth-face w"></i>
+                  </div>
+                  <div class="dio-plate">
+                    <i class="dio-plate-face s"></i><i class="dio-plate-face e"></i>
+                    <i class="dio-plate-face w"></i>
+                    <span class="dio-gridline" style="--gx:38%"></span>
+                    <span class="dio-gridline" style="--gx:63%"></span>
+                    <!-- the long road the walk goes along -->
+                    <span class="dio-road r1"></span>
+                    <span class="dio-road r2"></span>
+                    <span class="dio-road r3"></span>
+                    <span class="dio-crosswalk"></span>
+                    <div class="dio-glaze"></div>
 
-              <button class="home-chip home-chip-b is-active" type="button"
-                      data-hero-member="priya" aria-pressed="true">
-                <span class="home-chip-ico ok"><svg class="icon"><use href="#i-shield-check"></use></svg></span>
-                <span class="home-chip-meta"><b>Host approved</b><small>all members</small></span>
-              </button>
+                    <!-- terrain, which turns with the camera but keeps north -->
+                    <div class="dio-terrain" data-orbit>
+                      <!-- park: raised felt with a lighter top edge -->
+                      <div class="dio-park p1"><i class="dio-park-face"></i></div>
+                      <div class="dio-park p2"><i class="dio-park-face"></i></div>
+                      <!-- river, with a specular sheen that moves as the board tilts -->
+                      <div class="dio-river"><i class="dio-river-bank"></i><i class="dio-river-sheen"></i></div>
+                      <div class="dio-lake"><i class="dio-lake-bank"></i></div>
+                      <!-- terrain tufts: hedges and benches -->
+                      <span class="dio-tuft" style="--x:22%;--y:30%"></span>
+                      <span class="dio-tuft" style="--x:70%;--y:24%"></span>
+                      <span class="dio-tuft" style="--x:76%;--y:70%"></span>
+                      <span class="dio-tuft" style="--x:18%;--y:76%"></span>
+                    </div>
 
-              <button class="home-chip home-chip-c" type="button"
-                      data-hero-member="dev" aria-pressed="false">
-                <span class="home-chip-ico"><svg class="icon"><use href="#i-map-pin"></use></svg></span>
-                <span class="home-chip-meta"><b>Live map</b><small>street / satellite / 3D</small></span>
-              </button>
+                    <!-- buildings -->
+                    <div class="dio-town" data-orbit>
+                      <div class="dio-landmark school" style="--x:63%;--y:22%">
+                        <i class="dio-lm-body"></i><i class="dio-lm-roof"></i><i class="dio-lm-belfry"></i>
+                      </div>
+                      <div class="dio-house h1" style="--x:19%;--y:44%;--w:7%;--h:26px"></div>
+                      <div class="dio-house h2" style="--x:28%;--y:51%;--w:6%;--h:22px"></div>
+                      <div class="dio-house h3" style="--x:35%;--y:38%;--w:8%;--h:30px"></div>
+                      <div class="dio-house h4" style="--x:12%;--y:60%;--w:6%;--h:20px"></div>
+                      <div class="dio-house shop s1" style="--x:47%;--y:44%;--w:7%;--h:18px"></div>
+                      <div class="dio-house h5" style="--x:55%;--y:52%;--w:6%;--h:24px"></div>
+                      <div class="dio-house shop s2" style="--x:70%;--y:60%;--w:8%;--h:20px"></div>
+                      <div class="dio-house h6" style="--x:80%;--y:48%;--w:6%;--h:26px"></div>
+                      <div class="dio-house h7" style="--x:86%;--y:64%;--w:6%;--h:22px"></div>
+                      <div class="dio-house h8" style="--x:60%;--y:72%;--w:6%;--h:24px"></div>
+                      <div class="dio-house tower t1" style="--x:44%;--y:66%;--w:5%;--h:34px"></div>
+                      <span class="dio-tree" style="--x:24%;--y:56%;--s:1"></span>
+                      <span class="dio-tree" style="--x:40%;--y:30%;--s:0.8"></span>
+                      <span class="dio-tree" style="--x:66%;--y:44%;--s:0.9"></span>
+                      <span class="dio-tree" style="--x:76%;--y:76%;--s:0.7"></span>
+                      <span class="dio-tree" style="--x:52%;--y:30%;--s:0.75"></span>
+                    </div>
 
-              <!-- The card's middle was empty because the phone sat in one
-                   corner and nothing connected it to the chips. This radar is
-                   the connecting tissue — and it is the second place to pick a
-                   member from, so poking at the middle does something. Same
-                   selection model as the chips and pins, own attribute so the
-                   three pins on the phone stay the only "jump" targets. -->
-              <div class="home-layer home-layer-radar">
-                <span class="home-radar-sweep" aria-hidden="true"></span>
-                <span class="home-radar-ring home-radar-ring-1" aria-hidden="true"></span>
-                <span class="home-radar-ring home-radar-ring-2" aria-hidden="true"></span>
-                <span class="home-radar-ring home-radar-ring-3" aria-hidden="true"></span>
-                <button class="home-blip b1" type="button" data-hero-blip="aarav" aria-label="Aarav, at School, 2 minutes ago">
-                  <span class="home-blip-dot" aria-hidden="true"></span>
-                  <span class="home-blip-tag" aria-hidden="true">Aarav<i>School · 2 min</i></span>
-                </button>
-                <button class="home-blip b2 is-active" type="button" data-hero-blip="priya" aria-label="Priya, at Home, just now">
-                  <span class="home-blip-dot" aria-hidden="true"></span>
-                  <span class="home-blip-tag" aria-hidden="true">Priya<i>Home · now</i></span>
-                </button>
-                <button class="home-blip b3" type="button" data-hero-blip="dev" aria-label="Dev, at Market Road, 6 minutes ago">
-                  <span class="home-blip-dot" aria-hidden="true"></span>
-                  <span class="home-blip-tag" aria-hidden="true">Dev<i>Market Rd · 6 min</i></span>
-                </button>
+                    <!-- the walk: an elevated ribbon, thicker where it is a walk -->
+                    <div class="dio-breadcrumb" data-orbit>
+                      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                        <path class="dio-trail" d="M22 47 C 30 44, 36 40, 41 36 S 50 30, 57 27" />
+                      </svg>
+                      <span class="dio-milestone" style="--x:33%;--y:41%"><i></i><b>Coffee</b><small>12 min</small></span>
+                      <span class="dio-milestone walk" style="--x:45%;--y:33%"><i></i><b>Walked</b><small>8 min</small></span>
+                    </div>
+
+                    <!-- the three people. Real buttons: the pins drive the
+                         readout, exactly as the chips did. -->
+                    <div class="dio-pins" data-orbit>
+                      <button class="dio-pin pin-a" type="button" data-hero-member="aarav"
+                              aria-pressed="false" style="--x:63%;--y:22%">
+                        <span class="dio-pin-mast"></span>
+                        <span class="dio-pin-head"><b>A</b></span>
+                        <span class="dio-pin-tag"><b>Aarav</b><i>School · 2 min</i></span>
+                        <span class="dio-pin-pedestal"><i class="dio-gauge batt" style="--v:0.72"></i><i class="dio-gauge sig" style="--v:0.9"></i></span>
+                      </button>
+                      <button class="dio-pin pin-b is-active" type="button" data-hero-member="priya"
+                              aria-pressed="true" style="--x:19%;--y:44%">
+                        <span class="dio-pin-mast"></span>
+                        <span class="dio-pin-head"><b>P</b></span>
+                        <span class="dio-pin-tag"><b>Priya</b><i>Home · just now</i></span>
+                        <span class="dio-pin-pedestal"><i class="dio-gauge batt" style="--v:0.98"></i><i class="dio-gauge sig" style="--v:0.7"></i></span>
+                      </button>
+                      <button class="dio-pin pin-c" type="button" data-hero-member="dev"
+                              aria-pressed="false" style="--x:52%;--y:48%">
+                        <span class="dio-pin-mast"></span>
+                        <span class="dio-pin-head"><b>D</b></span>
+                        <span class="dio-pin-tag"><b>Dev</b><i>Market Road · 6 min</i></span>
+                        <span class="dio-pin-pedestal"><i class="dio-gauge batt" style="--v:0.18"></i><i class="dio-gauge sig" style="--v:0.55"></i></span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- The gimbal. Grab the rim and drag to orbit the town; drag the
+                     small ring inside it to tilt between the plan view and the
+                     diorama. Two axes, two rings, built like a camera head. -->
+                <div class="dio-gimbal" aria-hidden="false">
+                  <div class="dio-gimbal-dial" data-gimbal-dial role="slider" tabindex="0"
+                       aria-label="Turn the model" aria-valuemin="0" aria-valuemax="359"
+                       aria-valuenow="0" aria-valuetext="Facing north">
+                    <!-- North is cut into the housing and does not turn; the
+                         needle is the camera. A compass whose N turns with the
+                         needle is a dial, not a compass. -->
+                    <span class="dio-gimbal-n" aria-hidden="true">N</span>
+                    <span class="dio-gimbal-tick"><i></i></span>
+                    <span class="dio-gimbal-needle"></span>
+                  </div>
+                  <button class="dio-gimbal-tilt" type="button" data-gimbal-tilt
+                          aria-label="Tilt the model between plan and diorama">
+                    <span class="dio-gimbal-tilt-arrow"></span>
+                  </button>
+                  <span class="dio-gimbal-label" data-gimbal-label>Plan</span>
+                </div>
               </div>
-              <svg class="home-layer home-layer-route" viewBox="0 0 100 100"
-                   preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                <path class="home-route-line" d="M20 31 C 27 38, 30 45, 33 52 S 22 60, 15 65" />
-                <path class="home-route-line home-route-line-2" d="M33 52 C 44 56, 52 60, 62 64" />
-              </svg>
 
               <div class="home-phone">
                 <div class="home-phone-screen">
@@ -336,11 +414,9 @@
               <p class="home-preview-caption" data-hero-caption aria-live="off">
                 <span class="dot-live"></span> Priya is sharing from Home · updated just now
               </p>
-
-              <div class="home-glow"></div>
+              </div>
             </div>
           </div>
-        </div>
       </div>
     </section>
 
@@ -1102,6 +1178,8 @@
 <script src="/vendor/leaflet/leaflet.js" defer></script>
 <script src="/vendor/maplibre/maplibre-gl.js" defer></script>
 <script type="module" src="/js/hero.js"></script>
+<script type="module" src="/js/diorama.js"></script>
+<script type="module" src="/js/sun.js"></script>
 <script type="module" src="/js/app.js"></script>
 </body>
 </html>

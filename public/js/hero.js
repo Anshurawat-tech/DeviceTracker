@@ -1,47 +1,48 @@
 /**
- * Hero preview: pointer-driven 3D tilt + water ripple.
+ * Hero diorama — selection, and the water that runs under the whole page.
  *
- * Two effects, one rAF loop:
+ * This module used to own the card's 3D tilt and a ripple painter as well. Both
+ * are gone, and the reasons are worth keeping because they were measured:
  *
- *   tilt  — rotating the card in 3D toward the cursor. Perspective makes the
- *           layered content (grid, pins, HUD chips) separate visually even though
- *           it is a flat DOM element.
- *   ripple— a soft ring that expands from wherever the pointer moves, drawn on a
- *           canvas. Radial gradients are used rather than arc strokes so the rings
- *           read as light passing through water instead of hard concentric circles.
+ *   · The card no longer tilts to follow the cursor. It has a camera now
+ *     (diorama.js) with real damping and two detents, and a parallax lean on
+ *     top of that made the model feel weightless — it was two systems writing
+ *     the same transform, which is how you get a scene that jitters when you
+ *     drag while moving the mouse.
+ *   · The canvas ripple inside the card is gone with the card's painter. The
+ *     diorama's water is CSS (the river's sheen and the lake's specular) and
+ *     it is lit by the sun rig, so it follows the time of day rather than a
+ *     fixed gradient.
+ *   · The page-wide ripple stayed. It is the one glow that reads as part of
+ *     the page rather than part of the model, and it is now cheap: stroke
+ *     annuli, 8 rings, 90ms apart, 1x pixel ratio. See paintRipples below.
+ *
+ * What is left in this file is the part that was always the point: which
+ * member is selected, and how that selection is echoed in the pins, the phone
+ * readout and the caption.
  *
  * Rules that matter here:
- *   · Only runs on the marketing page. Inside the app this element is hidden, and
- *     a rAF loop running against a display:none node is pure waste on a phone.
- *   · Nothing is attached for prefers-reduced-motion. The card renders statically.
- *   · No pointer capture and no touch handlers, so scroll is never swallowed.
- *   · Canvas is sized in device pixels and capped at dpr 2 — a 3x retina phone
- *     would otherwise allocate ~9x the pixels for a decorative effect.
+ *   · Nothing is attached for prefers-reduced-motion. The page canvas is
+ *     hidden outright and the diorama holds still.
+ *   · No pointer capture and no touch handlers on the page surface, so scroll
+ *     is never swallowed.
+ *   · Only one rAF ever runs, and it stops when the last ring fades.
  */
 
-const TILT_DEG = 9;
+/** Rings are wider on the page surface than they were inside the card. */
+const PAGE_RIPPLE_SCALE = 0.55;
 const MAX_RIPPLES = 8;
 const RIPPLE_LIFE = 1500; // ms from spawn to fully faded
 const MOVE_THROTTLE_MS = 90; // ~11 rings/s; 42ms read as camera shake when scrolling
-// Rings are wider on the page surface than inside the hero card, because the
-// card is a small panel and the page is the whole viewport.
-const PAGE_RIPPLE_SCALE = 0.55;
 
 /** Ease a ring's expansion so it starts fast and settles, like water. */
 const easeOut = (t) => 1 - (1 - t) ** 3;
 
 /**
- * Paint the live rings for one surface.
- * Shared by the hero card and the page so both read as the same water rather
- * than two different effects.
- */
-/**
  * Ripple colours are tokens, not literals. A canvas cannot inherit a CSS colour,
  * so they are read from the document once per paint: the cost is two
  * getComputedStyle lookups on an element that is already animating, and the
- * benefit is that the ripple follows the theme like everything else. Midnight
- * keeps the wine ring; Soft gets a violet one at lower alpha, where a bright
- * ring would read as a stain on white.
+ * benefit is that the ripple follows the theme like everything else.
  */
 const RIPPLE_FALLBACK = { core: '196, 87, 122', edge: '212, 120, 155', alpha: 0.5, pageAlpha: 0.24 };
 let ripplePalette = { ...RIPPLE_FALLBACK };
@@ -71,12 +72,12 @@ function readRipplePalette(win) {
 }
 
 /**
- * Paint the live ripples.
+ * Paint the live rings.
  *
  * These are rings, not discs: everything inside radius*0.68 is transparent and
  * the visible colour lives in a band about a third of the radius wide. The
- * previous version expressed that with a radial-gradient disc worth of fill per
- * ripple — correct, but it forced the compositor to blend a full-screen-size
+ * previous version expressed that with a radial-gradient disc's worth of fill
+ * per ripple — correct, but it forced the compositor to blend a full-screen
  * gradient up to fourteen times a frame, which is where the scroll lag came
  * from on a high-DPI display.
  *
@@ -95,7 +96,6 @@ function paintRipples(ctx, ripples, now, maxRadius) {
     alive += 1;
     const radius = r.r0 + (Math.min(maxRadius, r.r1) - r.r0) * easeOut(t);
     const fade = (1 - t) ** 1.6;
-    // The band the old gradient drew between 0.68r and r, centred at ~0.84r.
     const mid = radius * 0.84;
     const width = Math.max(1, radius * 0.32);
     ctx.lineWidth = width;
@@ -103,8 +103,6 @@ function paintRipples(ctx, ripples, now, maxRadius) {
     ctx.beginPath();
     ctx.arc(r.x, r.y, mid, 0, Math.PI * 2);
     ctx.stroke();
-    // A tighter, brighter core stroke stands in for the gradient's peak so the
-    // ring still reads as water rather than as a plain outline.
     ctx.lineWidth = Math.max(1, width * 0.45);
     ctx.strokeStyle = `rgba(${edge}, ${(r.alpha * fade * 0.30).toFixed(3)})`;
     ctx.beginPath();
@@ -116,9 +114,9 @@ function paintRipples(ctx, ripples, now, maxRadius) {
 }
 
 /**
- * The people the hero card shows. Small, fixed, and deliberately fake: this is
- * a preview of the product, not a data source. Kept next to the controller so
- * the marker, chip, phone row and caption cannot drift out of sync.
+ * The people the diorama shows. Small, fixed, and deliberately fake: this is a
+ * preview of the product, not a data source. Kept next to the controller so the
+ * pin, the readout and the caption cannot drift out of sync.
  */
 const HERO_MEMBERS = {
   aarav: { name: 'Aarav', place: 'School', when: '2 min ago', acc: '±18 m', tone: 'a' },
@@ -126,16 +124,9 @@ const HERO_MEMBERS = {
   dev: { name: 'Dev', place: 'Market Road', when: '6 min ago', acc: '±12 m', tone: 'c' },
 };
 
+
 /**
- * Wire the preview's pins and chips to each other.
- *
- * Hovering previews a member; clicking (or tapping, or tabbing and pressing
- * Enter) selects one and keeps it selected. The mini map, the phone's readout
- * and the caption all read from the same `active` id, so there is no second
- * source of truth to keep in step.
- *
- * Returns a teardown so the caller can detach everything on unmount; this runs
- * on the marketing page, which the app can navigate away from.
+ * Wire the diorama's pins and the phone screen to each other.
  */
 function initHeroSelection(root) {
   const card = root.getElementById('hero-3d-card');
@@ -144,9 +135,10 @@ function initHeroSelection(root) {
   const caption = card.querySelector('[data-hero-caption]');
   const chips = [...card.querySelectorAll('[data-hero-member]')];
   const pins = [...card.querySelectorAll('[data-hero-jump]')];
-  /* Radar blips in the card's empty middle are a third way in to the same
-     selection. They are their own attribute (not data-hero-jump) because
-     "jump" means "marker on the phone screen". */
+  /* The diorama's pins are a third way in to the same selection. They are
+     their own attribute (not data-hero-jump) because "jump" means "marker on
+     the phone screen". Kept even though the radar that used to hold them is
+     gone, so a future pin layer has a name to use. */
   const blips = [...card.querySelectorAll('[data-hero-blip]')];
   if (!chips.length && !pins.length && !blips.length) return null;
 
@@ -278,220 +270,10 @@ function initHeroSelection(root) {
   };
 }
 
-export function initHeroPreview(root = document) {
-  const scene = root.getElementById('hero-3d');
-  const card = root.getElementById('hero-3d-card');
-  const canvas = root.getElementById('hero-ripple');
-  if (!scene || !card || !canvas) return null;
-
-  const cortex = canvas.getContext('2d');
-  if (!cortex) return null; // very old browser: leave the static card alone
-
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-  if (reduced) {
-    // Still show the card, just never move it. The pins stay clickable: picking
-    // a member is a state change, not motion, so reduced-motion users should not
-    // lose a feature the rest of the page gets.
-    canvas.hidden = true;
-    const selection = initHeroSelection(root);
-    return {
-      destroy() { selection?.destroy(); },
-      tilt: false,
-      ripple: false,
-      selection,
-    };
-  }
-
-  readRipplePalette(window);
-  const onTheme = () => readRipplePalette(window);
-  window.addEventListener('fc:themechange', onTheme);
-
-  let raf = 0;
-  let running = false;
-  let destroyed = false;
-
-  // Pointer state in normalised scene coords (-1..1).
-  let targetX = 0;
-  let targetY = 0;
-  let curX = 0;
-  let curY = 0;
-
-  /** @type {{x:number,y:number,r0:number,r1:number,t0:number,alpha:number}[]} */
-  const ripples = [];
-  let lastMove = -Infinity;
-
-  /* ------------------------------------------------------------- canvas size */
-  let cssW = 0;
-  let cssH = 0;
-  function sizeCanvas() {
-    // Measure the scene, not the canvas: the canvas is a child of the tilted
-    // card, so its own getBoundingClientRect() returns the projected (skewed)
-    // box. The scene is untransformed, so it gives the true layout size.
-    const rect = scene.getBoundingClientRect();
-    if (!rect.width || !rect.height) return false;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    cssW = rect.width;
-    cssH = rect.height;
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-    cortex.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return true;
-  }
-
-  /* ------------------------------------------------------------------ events */
-  function onPointerMove(event) {
-    const rect = scene.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const px = event.clientX - rect.left;
-    const py = event.clientY - rect.top;
-
-    targetX = (px / rect.width) * 2 - 1;
-    targetY = (py / rect.height) * 2 - 1;
-
-    const now = performance.now();
-    if (now - lastMove >= MOVE_THROTTLE_MS) {
-      lastMove = now;
-      spawnRipple(px, py);
-    }
-    start();
-  }
-
-  function onPointerLeave() {
-    // Let the card settle flat rather than snapping.
-    targetX = 0;
-    targetY = 0;
-    start();
-  }
-
-  function spawnRipple(x, y) {
-    if (ripples.length >= MAX_RIPPLES) ripples.shift();
-    // Radius scales with the element so a wide hero gets proportionally wide rings.
-    ripples.push({
-      x,
-      y,
-      r0: 6,
-      r1: Math.max(54, Math.min(cssW, cssH) * 0.34),
-      t0: performance.now(),
-      alpha: ripplePalette.alpha,
-    });
-  }
-
-  /* -------------------------------------------------------------------- loop */
-  function frame(now) {
-    if (destroyed) return;
-
-    // Lerp toward the pointer so rotation has weight instead of snapping.
-    curX += (targetX - curX) * 0.09;
-    curY += (targetY - curY) * 0.09;
-
-    const rotY = curX * TILT_DEG;
-    const rotX = -curY * TILT_DEG;
-    card.style.transform = `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
-    // Move the sheen with the pointer. --mx/--my are read by CSS.
-    card.style.setProperty('--mx', `${((curX + 1) / 2) * 100}%`);
-    card.style.setProperty('--my', `${((curY + 1) / 2) * 100}%`);
-
-    // Paint ripples.
-    cortex.clearRect(0, 0, cssW, cssH);
-    const alive = paintRipples(cortex, ripples, now, Math.min(cssW, cssH) * 0.34);
-
-    // Drop dead ripples so the array cannot grow without bound.
-    for (let i = ripples.length - 1; i >= 0; i -= 1) {
-      if (now - ripples[i].t0 >= RIPPLE_LIFE) ripples.splice(i, 1);
-    }
-
-    // Keep the frame alive while anything is still animating.
-    const settling = Math.abs(targetX - curX) > 0.001 || Math.abs(targetY - curY) > 0.001;
-    // An off-screen card still costs fill time. IntersectionObserver below
-    // stops the loop entirely once the hero leaves the viewport; this is the
-    // cheap guard for the frame already in flight.
-    if (alive === 0 && !settling) {
-      // Finish flat and stop; a permanent rAF loop would burn battery.
-      card.style.transform = 'rotateX(0deg) rotateY(0deg)';
-      running = false;
-      return;
-    }
-    raf = window.requestAnimationFrame(frame);
-  }
-
-  function start() {
-    if (running || destroyed) return;
-    if (!sizeCanvas()) return;
-    running = true;
-    raf = window.requestAnimationFrame(frame);
-  }
-
-  /* -------------------------------------------------------------- visibility */
-  // Stop everything when the page is hidden or the home screen is replaced.
-  function onVisibility() {
-    if (document.visibilityState === 'hidden') {
-      running = false;
-      window.cancelAnimationFrame(raf);
-    }
-  }
-
-  const resizeObserver = window.ResizeObserver ? new ResizeObserver(() => sizeCanvas()) : null;
-  resizeObserver?.observe(scene);
-
-  /*
-   * Stop animating once the hero card scrolls out of view.
-   *
-   * The loop already stops when a nudge settles, but a pointer that rests over
-   * the card while the user scrolls down to the feature cards keeps spawning
-   * ripples — and every one of those frames is drawn into a canvas nobody can
-   * see. On a long marketing page that is the difference between idle and a
-   * laptop fan during reading. `visible` gates the pointer handler so no new
-   * ripple is created off-screen either.
-   */
-  let visible = true;
-  const intersection = window.IntersectionObserver
-    ? new IntersectionObserver((entries) => {
-      visible = entries.some((entry) => entry.isIntersecting);
-      if (!visible) {
-        running = false;
-        window.cancelAnimationFrame(raf);
-      }
-    }, { threshold: 0 })
-    : null;
-  intersection?.observe(scene);
-
-  // Replaces onPointerMove on the scene: same work, but only while on screen.
-  function onScenePointerMove(event) {
-    if (!visible) return;
-    onPointerMove(event);
-  }
-
-  scene.addEventListener('pointermove', onScenePointerMove, { passive: true });
-  scene.addEventListener('pointerleave', onPointerLeave, { passive: true });
-  document.addEventListener('visibilitychange', onVisibility);
-  sizeCanvas();
-
-  // Chips and pins work independently of the tilt, so they are wired here rather
-  // than inside the animation loop.
-  const selection = initHeroSelection(root);
-
-  return {
-    destroy() {
-      destroyed = true;
-      running = false;
-      window.cancelAnimationFrame(raf);
-      scene.removeEventListener('pointermove', onScenePointerMove);
-      intersection?.disconnect();
-      scene.removeEventListener('pointerleave', onPointerLeave);
-      document.removeEventListener('visibilitychange', onVisibility);
-      resizeObserver?.disconnect();
-      selection?.destroy();
-    },
-    tilt: true,
-    ripple: true,
-    selection,
-  };
-}
-
 /**
  * Water that follows the cursor across the whole marketing page, not just the
- * hero card. Separate from initHeroPreview because it has a different job:
- * no tilt, no card, and it must keep working while the page scrolls.
+ * hero. Separate from the diorama because it has a different job: no tilt, no
+ * model, and it must keep working while the page scrolls.
  *
  * The canvas is position:fixed, so pointer coordinates from the viewport map
  * straight onto it — no getBoundingClientRect needed, and scrolling cannot
@@ -513,7 +295,7 @@ export function initPageRipple(root = document) {
   let cssW = 0;
   let cssH = 0;
   function sizeCanvas() {
-    /*
+    /**
      * Capped at 1x, not 2x.
      *
      * This canvas covers the viewport and is repainted every frame while a
@@ -619,6 +401,6 @@ if (typeof document !== 'undefined' && !window.__fcHeroInit) {
   window.__fcHeroInit = true;
   // Kept on window so a page can stop the effect (and so tests can assert on the
   // live instance instead of booting a second one against the same DOM).
-  window.__fcHeroApi = initHeroPreview(document);
+  window.__fcHeroSelection = initHeroSelection(document);
   window.__fcPageRippleApi = initPageRipple(document);
 }
