@@ -1,18 +1,17 @@
 /**
- * Hero diorama — selection, and the water that runs under the whole page.
+ * Hero hologram — selection, and the water that runs under the whole page.
  *
- * This module used to own the card's 3D tilt and a ripple painter as well. Both
- * are gone, and the reasons are worth keeping because they were measured:
+ * This module used to own the card's own tilt and a ripple painter as well.
+ * Both are gone, and the reasons are worth keeping because they were measured:
  *
- *   · The card no longer tilts to follow the cursor. It has a camera now
- *     (diorama.js) with real damping and two detents, and a parallax lean on
- *     top of that made the model feel weightless — it was two systems writing
- *     the same transform, which is how you get a scene that jitters when you
- *     drag while moving the mouse.
+ *   · The card no longer tilts to follow the cursor. It has a depth parallax
+ *     now (tilt.js) that moves three separate planes by different amounts,
+ *     which is what reads as a hologram. A second system writing the same
+ *     transform on top of that is how you get a scene that jitters when the
+ *     mouse moves while a card animates.
  *   · The canvas ripple inside the card is gone with the card's painter. The
- *     diorama's water is CSS (the river's sheen and the lake's specular) and
- *     it is lit by the sun rig, so it follows the time of day rather than a
- *     fixed gradient.
+ *     hologram's ripples are CSS rings that spread across the map face at an
+ *     angle, so they lie in the projection instead of on top of it.
  *   · The page-wide ripple stayed. It is the one glow that reads as part of
  *     the page rather than part of the model, and it is now cheap: stroke
  *     annuli, 8 rings, 90ms apart, 1x pixel ratio. See paintRipples below.
@@ -135,10 +134,10 @@ function initHeroSelection(root) {
   const caption = card.querySelector('[data-hero-caption]');
   const chips = [...card.querySelectorAll('[data-hero-member]')];
   const pins = [...card.querySelectorAll('[data-hero-jump]')];
-  /* The diorama's pins are a third way in to the same selection. They are
-     their own attribute (not data-hero-jump) because "jump" means "marker on
-     the phone screen". Kept even though the radar that used to hold them is
-     gone, so a future pin layer has a name to use. */
+  /* The glass cards are the primary way in to the selection. The phone's three
+     pins use a separate attribute (data-hero-jump) because "jump" means
+     "marker on the phone screen", and the two must not be confused: a card is a
+     person, a pin is a place they are standing. */
   const blips = [...card.querySelectorAll('[data-hero-blip]')];
   if (!chips.length && !pins.length && !blips.length) return null;
 
