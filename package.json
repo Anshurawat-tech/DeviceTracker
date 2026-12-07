@@ -24,6 +24,7 @@
     "check:css": "node tools/check-css.mjs",
     "check:theme": "node tools/check-theme.mjs",
     "icons": "node scripts/build-icons.mjs",
+    "hologram": "node tools/build-hologram.mjs",
     "diag:map": "node tools/diag-map.mjs",
     "verify:postgres": "node tools/verify-postgres-handler.mjs"
   },
