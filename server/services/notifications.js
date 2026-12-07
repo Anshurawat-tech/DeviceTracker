@@ -32,7 +32,7 @@ import { logger } from '../lib/logger.js';
 const E164 = /^\+[1-9]\d{6,14}$/;
 
 /** Providers whose messages a real phone can receive. */
-const REAL_PROVIDERS = new Set(['twilio', 'textbelt']);
+const REAL_PROVIDERS = new Set(['twilio', 'textbelt', 'textbee']);
 
 /** Textbelt answers 200 with `success:false` for a bad key or empty quota. */
 const TEXTBELT_ERRORS = {
@@ -48,6 +48,8 @@ const TEXTBELT_ERRORS = {
 export function smsConfigured() {
   const p = config.notifications.provider;
   if (!REAL_PROVIDERS.has(p)) return false;
+  // textbee and textbelt both authenticate with a single key.
+  if (p === 'textbee' || p === 'textbelt') return Boolean(config.notifications.apiKey);
   if (p === 'twilio') {
     return Boolean(
       config.notifications.accountSid
@@ -130,6 +132,51 @@ async function sendViaTextbelt({ to, body: text }) {
   return { ok: false, error: detail, retryable };
 }
 
+/**
+ * textbee — SMS through an Android phone you own.
+ *
+ * The free plan is the reason this provider exists here: 300 messages a month,
+ * 50 a day, one device, any destination country, and — unlike every other free
+ * tier — your own message text. No DLT registration, because the message goes
+ * out as person-to-person SMS from a real SIM rather than through a commercial
+ * gateway; no rented number, because the sender *is* the phone.
+ *
+ * The trade is that the phone must stay on and online. textbee queues while it
+ * is offline, which is the right behaviour for a family app: a message sent
+ * while the phone is asleep arrives when it wakes, rather than being lost.
+ */
+async function sendViaTextbee({ to, body: text }) {
+  const { textbeeBaseUrl, textbeeDeviceId, apiKey, timeoutMs } = config.notifications;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${textbeeBaseUrl}/gateway/send-sms`, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey },
+      body: JSON.stringify({
+        recipients: [to],
+        message: text,
+        ...(textbeeDeviceId ? { deviceId: textbeeDeviceId } : {}),
+      }),
+    });
+    const payload = await res.json().catch(() => null);
+    // textbee nests its result: { data: { success, message, smsBatchId } }.
+    const data = payload?.data ?? payload ?? {};
+    // 200 means "queued to the phone", not "delivered". That is still the most
+    // this API can promise, so a batch id is what counts as a send.
+    if (res.ok && data.success !== false && (data.smsBatchId || res.status === 200)) {
+      return { ok: true, id: data.smsBatchId || null };
+    }
+    // 429 is a used-up daily/monthly/batch allowance: nothing was sent, and it
+    // is worth retrying tomorrow, not in a second.
+    const retryable = res.status === 429 || res.status >= 500;
+    return { ok: false, error: data.message || `HTTP ${res.status}`, retryable };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /* ------------------------------------------------------------------- public */
 
 /**
@@ -154,7 +201,9 @@ export async function sendSms({ to, body }) {
   try {
     const result = provider === 'twilio'
       ? await sendViaTwilio({ to, body: text })
-      : await sendViaTextbelt({ to, body: text });
+      : provider === 'textbee'
+        ? await sendViaTextbee({ to, body: text })
+        : await sendViaTextbelt({ to, body: text });
     if (result.ok) {
       logger.info('notification.sms_sent', { provider, to: maskPhone(to) });
       return { status: 'sent', to, provider, id: result.id || null };

@@ -237,11 +237,24 @@ export const config = {
    * screen, away from the browser it came from — a relative link is no use.
    */
   notifications: {
+    /**
+     * Four providers. `textbee` is the free one and the recommended default
+     * for a family app: it sends through your own Android phone and SIM, with
+     * no DLT registration, no rented number and no per-message fee.
+     *
+     * It is also the only free option that sends a *custom* message body. The
+     * Twilio trial refuses anything but its own templates, and Textbelt's
+     * terms forbid life-safety use entirely, so neither can carry an SOS.
+     */
     provider: (process.env.NOTIFY_PROVIDER || 'none').toLowerCase(),
     apiKey: process.env.NOTIFY_API_KEY || '',
     apiKeySid: process.env.NOTIFY_API_KEY_SID || '',
     accountSid: process.env.NOTIFY_ACCOUNT_SID || '',
     from: process.env.NOTIFY_FROM || '',
+    // textbee: base URL and an optional device id. Without deviceId it uses
+    // the default phone on the account, which is what a one-phone setup wants.
+    textbeeBaseUrl: (process.env.NOTIFY_TEXTBEE_URL || 'https://api.textbee.dev/api/v1').replace(/\/$/, ''),
+    textbeeDeviceId: process.env.NOTIFY_TEXTBEE_DEVICE_ID || '',
     // Twilio caps a message at 1600 characters and bills per 160-char
     // segment. 480 is three segments: enough for an SOS with a custom note,
     // short enough that nobody pays for a small essay.
@@ -361,8 +374,8 @@ export function validateConfig() {
   // would tell a person their family had been texted when nothing was sent.
   // Fail at boot instead, where the message is easy to act on.
   const notify = config.notifications;
-  if (!['none', 'twilio', 'textbelt'].includes(notify.provider)) {
-    problems.push('NOTIFY_PROVIDER must be one of none, twilio, textbelt.');
+  if (!['none', 'twilio', 'textbelt', 'textbee'].includes(notify.provider)) {
+    problems.push('NOTIFY_PROVIDER must be one of none, twilio, textbelt, textbee.');
   } else if (notify.provider === 'twilio') {
     if (!notify.accountSid) problems.push('NOTIFY_ACCOUNT_SID is required when NOTIFY_PROVIDER=twilio.');
     if (!notify.apiKey) problems.push('NOTIFY_API_KEY is required when NOTIFY_PROVIDER=twilio (the auth token or an API key secret).');
@@ -370,6 +383,8 @@ export function validateConfig() {
     else if (!/^\+[1-9]\d{6,14}$/.test(notify.from)) problems.push('NOTIFY_FROM must be an E.164 number, e.g. +14155238886.');
   } else if (notify.provider === 'textbelt') {
     if (!notify.apiKey) problems.push('NOTIFY_API_KEY is required when NOTIFY_PROVIDER=textbelt.');
+  } else if (notify.provider === 'textbee') {
+    if (!notify.apiKey) problems.push('NOTIFY_API_KEY is required when NOTIFY_PROVIDER=textbee (the key from your textbee dashboard).');
   }
   // Twilio's REST path is built from the account SID, so a wrong-shaped value
   // produces a 404 that reads like a permissions error.
