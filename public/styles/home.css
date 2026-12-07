@@ -810,32 +810,88 @@
 }
 
 /* feature cards */
-.home-features { display: grid; gap: 14px; }
-.home-feature {
-  padding: 24px 22px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--surface-2);
-  transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+/* Horizontal cards: icon in its own column, title and body stacked beside it.
+ *
+ * The vertical version these replace had three problems that only show up with
+ * nine cards rather than six. Every card was stretched to the tallest in its
+ * row while its text stayed top-aligned, so a three-line card carried ~100px of
+ * empty underside. Nine identical full-height boxes at one per column read as a
+ * wall. And the body line ran the full card width, past a comfortable measure.
+ *
+ * Putting the icon in a grid column fixes all three at once: rows no longer
+ * need equal heights to look intentional, the text starts at a predictable
+ * left edge, and the copy column is narrower by construction. Nine cards now
+ * occupy roughly the vertical space six did.
+ *
+ * Colours are tokens only — tools/check-theme.mjs fails the build on a literal
+ * hex outside a token block, which is the check that caught a hard-coded trail
+ * colour earlier. */
+.home-features {
+  display: grid;
+  gap: 14px;
+  /* minmax(0, 1fr) rather than 1fr: a long unbroken word in one card would
+     otherwise push its column wider than the other and break the alignment. */
+  grid-template-columns: minmax(0, 1fr);
 }
-.home-feature:hover { border-color: var(--border-strong); transform: translateY(-2px); }
-/* A soft tinted tile rather than an outlined chip: the outlined version read
-   as a button you were supposed to press, and six of them in a grid read as six
-   buttons. This is decoration, so it loses the border and the affordance. */
+.home-feature {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 14px;
+  align-content: start;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  /* A surface, not an outline. --surface-2 sits within a few points of the
+     page background, so the flat fill plus a 1px border read as a wireframe. */
+  background: linear-gradient(180deg, var(--surface), var(--surface-2));
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--dur) var(--ease),
+              transform var(--dur) var(--ease),
+              box-shadow var(--dur) var(--ease);
+}
+/* A soft tinted tile rather than an outlined chip: the outlined version read as
+   a button you were supposed to press. Decoration, so no border, no affordance.
+   Pinned to the first two rows so it stays level with the title however tall
+   the body copy gets. */
 .home-feature-icon {
+  grid-row: 1 / span 2;
   display: inline-grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-bottom: 14px;
-  border-radius: 13px;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  border-radius: 12px;
   background: var(--accent-soft);
   color: var(--accent);
   border: 0;
 }
-.home-feature-icon .icon { width: 22px; height: 22px; stroke-width: 2; }
-.home-feature h3 { margin: 0 0 6px; font-size: 0.97rem; letter-spacing: -0.01em; }
-.home-feature p { margin: 0; color: var(--text-2); font-size: 0.88rem; line-height: 1.55; }
+.home-feature-icon .icon { width: 20px; height: 20px; stroke-width: 2; }
+.home-feature h3 {
+  margin: 1px 0 5px;
+  font-size: 0.95rem;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.012em;
+}
+.home-feature p {
+  margin: 0;
+  /* Stops the ~62-character line the full-width card produced. */
+  max-width: 46ch;
+  color: var(--text-2);
+  font-size: 0.845rem;
+  line-height: 1.52;
+  text-wrap: pretty;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Lift on hover, but only where a pointer makes hovering meaningful. */
+  @media (hover: hover) {
+    .home-feature:hover {
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow);
+      transform: translateY(-2px);
+    }
+  }
+}
 
 /* ------------------------------------------------------------- screen tour */
 /* Six cards, each naming a screen. The header carries an icon tile and the
@@ -1027,7 +1083,7 @@ body.on-home { background: var(--bg); }
   .home-cta { flex-direction: row; justify-content: center; max-width: none; }
   .home-cta .btn { flex: 0 0 auto; }
   .home-steps { grid-template-columns: repeat(3, 1fr); }
-  .home-features { grid-template-columns: repeat(2, 1fr); }
+  .home-features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-tour { grid-template-columns: repeat(2, 1fr); }
   .home-included { grid-template-columns: repeat(3, 1fr); }
   .home-footer-inner { flex-direction: row; justify-content: space-between; text-align: left; }
@@ -1037,7 +1093,6 @@ body.on-home { background: var(--bg); }
   .home-nav { display: flex; }
   .home-hero { padding: 68px 0 22px; }
   .home-section { padding: 74px 0; }
-  .home-features { grid-template-columns: repeat(3, 1fr); }
   .home-tour { grid-template-columns: repeat(3, 1fr); }
   .home-cta-card { padding: 48px 40px; }
 }
