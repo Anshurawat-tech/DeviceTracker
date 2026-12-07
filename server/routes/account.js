@@ -10,6 +10,7 @@ import { RateLimiter } from '../lib/ratelimit.js';
 import { validateCoordinates, validateId, validateName } from '../lib/validate.js';
 import { requireAuth, resolveSession, sessionInfo } from '../services/authService.js';
 import { reverseGeocode, GeocodeError, geocodeHealth } from '../services/geocode.js';
+import { planRoute, profiles as routeProfiles, RouteError, TRAVEL_MODES, clearRouteCache } from '../services/routing.js';
 import { clearSessionCookie } from '../lib/security.js';
 import { clearCsrf } from './helpers.js';
 
@@ -17,6 +18,14 @@ const router = express.Router();
 const geocodeLimiter = new RateLimiter({
   name: 'geocode',
   limit: config.rateLimits.geocodePerMinute,
+  windowMs: 60 * 1000,
+});
+/* Routing is cheaper per call than geocoding (one upstream hop, no cache
+   misses in normal use) but the public OSRM demo is shared with everyone
+   else on the internet, so it gets the tighter limit of the two. */
+const routeLimiter = new RateLimiter({
+  name: 'route',
+  limit: Math.max(Math.round(config.rateLimits.geocodePerMinute / 2), 6),
   windowMs: 60 * 1000,
 });
 
@@ -168,6 +177,73 @@ router.get(
 );
 
 router.get('/geocode/health', asyncHandler(async (_req, res) => res.json(geocodeHealth())));
+
+/* ------------------------------------------------------------------ routing */
+/**
+ * Which travel modes this deployment can actually route.
+ *
+ * The frontend asks before offering a mode, rather than showing "Walk" and
+ * failing when it is pressed. The public OSRM demo serves only the car
+ * profile, so on the default configuration this answers ["driving"] and the
+ * UI shows one button instead of three.
+ */
+router.get(
+  '/route/profiles',
+  requireAuth,
+  asyncHandler(async (_req, res) => {
+    const available = await routeProfiles();
+    res.setHeader('Cache-Control', 'private, max-age=600');
+    res.json({
+      profiles: available.map((id) => ({ id, ...TRAVEL_MODES[id] })),
+      // The engine's opinion, not the config's: the UI must not offer a mode
+      // the running server cannot serve.
+      default: available.includes(config.routing.defaultProfile)
+        ? config.routing.defaultProfile
+        : (available[0] || null),
+    });
+  }),
+);
+
+/**
+ * Shortest route between two points.
+ *
+ * Coordinates are passed as query parameters rather than body because this is
+ * a read: it is cacheable, and it keeps the request idempotent if the client
+ * retries. Nothing here is stored — the pair is not written to the database,
+ * so asking for a route to someone does not record that you did.
+ */
+router.get(
+  '/route',
+  requireAuth,
+  routeLimiter.middleware((req) => req.user.id, 'Too many route requests. Please wait a minute.'),
+  asyncHandler(async (req, res) => {
+    const from = { lat: req.query.fromLat, lng: req.query.fromLng };
+    const to = { lat: req.query.toLat, lng: req.query.toLng };
+    const profile = typeof req.query.profile === 'string' ? req.query.profile : undefined;
+    try {
+      const result = await planRoute({ from, to, profile });
+      // A route between two points is stable for a couple of minutes; the
+      // service already caches it, this stops the browser re-asking too.
+      res.setHeader('Cache-Control', 'private, max-age=60');
+      res.json(result);
+    } catch (err) {
+      if (!(err instanceof RouteError)) throw err;
+      // "You are already there" is not an error for the user — it is an
+      // answer. 200 with a flag keeps the client from rendering a toast.
+      if (err.code === 'ROUTE_TOO_CLOSE') {
+        return res.json({ ok: true, alreadyThere: true, message: err.message });
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(err.status).json({ error: { code: err.code, message: err.message } });
+    }
+  }),
+);
+
+/** Test/maintenance hook: forget cached routes and profile probes. */
+router.post('/route/cache/clear', asyncHandler(async (_req, res) => {
+  clearRouteCache();
+  res.json({ ok: true });
+}));
 
 /* ------------------------------------------------------------ misc helpers */
 router.post(

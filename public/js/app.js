@@ -13,6 +13,10 @@ import * as data from './data.js';
 import * as geo from './geo.js';
 import * as realtime from './realtime.js';
 import * as maps from './maps.js';
+import { bindDrawer, closeDrawer, toggleDrawer } from './drawer.js';
+import {
+  showRoute, clearRoute, routePanelHtml, activeRoute,
+} from './route-ui.js';
 import * as views from './views.js';
 import { installPWA } from './install.js';
 import { initTheme, setTheme, currentTheme, THEME_META } from './theme.js';
@@ -462,8 +466,9 @@ function switchView(name, { force = false } = {}) {
   $$('.view').forEach((el) => { el.hidden = el.id !== `view-${name}`; });
   $$('.nav-item').forEach((el) => el.classList.toggle('active', el.dataset.nav === name));
   $$('.bottom-nav button').forEach((el) => el.classList.toggle('active', el.dataset.nav === name));
-  $('#sidebar')?.classList.remove('open');
-  $('#btn-sidebar')?.setAttribute('aria-expanded', 'false');
+  // Arriving at a destination must also release the scroll lock and the scrim,
+  // not just slide the panel out of view.
+  closeDrawer(document);
 
   renderCurrentView();
   const url = new URL(window.location.href);
@@ -616,10 +621,11 @@ function bindGlobalActions() {
     await handleAction(actionEl.dataset.action, actionEl, event);
   });
 
-  $('#btn-sidebar')?.addEventListener('click', () => {
-    const sidebar = $('#sidebar');
-    sidebar?.classList.toggle('open');
-    $('#btn-sidebar')?.setAttribute('aria-expanded', String(sidebar?.classList.contains('open')));
+  // The drawer owns its own state (see drawer.js). Binding it here means the
+  // header button, the delegated action, the scrim, Esc and the swipe all agree
+  // instead of each keeping its own copy of "is it open".
+  bindDrawer(document, window, {
+    isMobile: () => window.matchMedia('(max-width: 1023px)').matches,
   });
 
   window.addEventListener('fc:unauthorized', () => {
@@ -734,6 +740,8 @@ async function handleAction(action, el, event) {
       case 'edit-permissions': return openMemberPermissionsModal(el.dataset.member);
       case 'member-details': return openMemberDetails(el.dataset.member);
       case 'focus-member': return focusMember(el.dataset.member);
+      case 'show-route': return await routeToMember(el.dataset.member);
+      case 'clear-route': return clearActiveRoute();
       case 'sos': return openSosModal();
       case 'resolve-alert': return await resolveAlert(el.dataset.alert);
       case 'add-contact': return openAddContactModal();
@@ -774,7 +782,7 @@ async function handleAction(action, el, event) {
       case 'check-updates': return await checkUpdates(el);
       case 'map-fullscreen': return toggleFullscreen();
       case 'toggle-sidebar': {
-        $('#sidebar')?.classList.toggle('open');
+        toggleDrawer(document);
         return;
       }
       default: return undefined;
@@ -1260,6 +1268,41 @@ function openMemberDetails(memberId) {
     },
   });
   if (loc) data.reverseGeocode(member.id, loc.latitude, loc.longitude);
+}
+
+/**
+ * Render the active route into the panel host on the map card.
+ *
+ * Kept as a function because three things call it: the Directions action, the
+ * Clear button, and a map mode switch (a route drawn on Leaflet does not exist
+ * on MapLibre until it is re-drawn).
+ */
+function syncRoutePanel() {
+  const host = document.getElementById('route-panel-host');
+  if (!host) return;
+  const route = activeRoute();
+  host.innerHTML = route ? routePanelHtml(route) : '';
+  host.hidden = !route;
+}
+
+/** Ask for a route to a member and show it on the map. */
+async function routeToMember(memberId) {
+  // Routing happens on the map, so get there first — a route summary on the
+  // Dashboard would describe a line the user cannot see.
+  if (currentView !== 'map') {
+    switchView('map');
+    await new Promise((r) => setTimeout(r, 420));
+  }
+  const route = await showRoute(memberId, {
+    onDraw: (r) => { maps.drawRoute(r); syncRoutePanel(); },
+    onClear: () => { maps.clearDrawnRoute(); syncRoutePanel(); },
+  });
+  if (route) syncRoutePanel();
+  return route;
+}
+
+function clearActiveRoute() {
+  clearRoute({ onClear: () => { maps.clearDrawnRoute(); syncRoutePanel(); } });
 }
 
 function focusMember(memberId) {
