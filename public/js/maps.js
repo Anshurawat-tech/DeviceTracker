@@ -16,6 +16,8 @@ import {
 } from './route-ui.js';
 
 let leafletMap = null;
+// Kept apart from the route so both can be on the map at once.
+let drawnTrail = { leaflet: null, maplibre: false };
 let tileLayers = {};
 let maplibreMap = null;
 let currentMode = 'street';
@@ -127,7 +129,7 @@ function buildCard() {
           <span><span class="legend-dot" style="background:#3b82f6"></span>Member</span>
           <span><span class="legend-dot" style="background:#8b5cf6"></span>Host</span>
           <span class="legend-sep" aria-hidden="true"></span>
-          <span><span class="legend-dot" style="background:#b8703a"></span>Path</span>
+          <span><span class="legend-dot" style="background:var(--trail)"></span>24h path</span>
           <span><span class="legend-dot" style="background:#e4dfa8"></span>Campus</span>
           <span><span class="legend-dot" style="background:#f3dcc9"></span>Shops</span>
         </div>
@@ -583,6 +585,101 @@ export function drawRoute(route) {
   if (!leafletMap || !window.L) return false;
   drawnRoute.leaflet = drawLeafletRoute(window.L, leafletMap, route);
   return Boolean(drawnRoute.leaflet);
+}
+
+/* --------------------------------------------------------------- trail */
+
+/**
+ * Draw a member's last 24 hours.
+ *
+ * Deliberately a separate layer from the route, with its own colour and weight,
+ * because the two answer different questions and can be on screen together:
+ * the route is where you are going, the trail is where someone has been.
+ *
+ * The line is drawn faint before the markers. A trail that is too confident
+ * reads as a surveyed path; this one is a set of GPS fixes 8 seconds apart,
+ * sometimes hundreds of metres apart, and it should look like a hint.
+ */
+/**
+ * The trail colour, read from the active theme.
+ *
+ * The line is drawn by Leaflet/MapLibre as SVG, not CSS, so it cannot inherit a
+ * custom property. Reading it from the document keeps the drawn path and the
+ * panel's dot the same colour in every theme — a hard-coded hex here would be
+ * the one element that ignored the theme.
+ */
+function trailColor() {
+  try {
+    const v = getComputedStyle(document.documentElement).getPropertyValue('--trail').trim();
+    if (v) return v;
+  } catch { /* server-side render or very old browser */ }
+  return '#c99ae0';
+}
+
+export function drawTrail(trail) {
+  clearDrawnTrail();
+  if (!trail || !Array.isArray(trail.points) || trail.points.length === 0) return false;
+  const latlngs = trail.points.map((p) => [p.latitude, p.longitude]);
+
+  if (currentMode === '3d') {
+    if (!maplibreMap) return false;
+    drawnTrail.maplibre = drawMapLibreTrail(maplibreMap, latlngs);
+    return drawnTrail.maplibre;
+  }
+  if (!leafletMap || !window.L) return false;
+  const L = window.L;
+  const group = L.layerGroup();
+  const color = trailColor();
+
+  if (latlngs.length > 1) {
+    L.polyline(latlngs, {
+      color, weight: 3, opacity: 0.55, lineJoin: 'round', lineCap: 'round',
+    }).addTo(group);
+  }
+  // Start and end are the two facts worth reading at a glance.
+  const [first, last] = [latlngs[0], latlngs[latlngs.length - 1]];
+  L.circleMarker(first, {
+    radius: 5, color, weight: 2, fillColor: '#0b0b0f', fillOpacity: 1,
+  }).bindTooltip('Start of the last 24 hours').addTo(group);
+  L.circleMarker(last, {
+    radius: 6, color, weight: 2, fillColor: color, fillOpacity: 0.9,
+  }).bindTooltip('Most recent point').addTo(group);
+
+  group.addTo(leafletMap);
+  drawnTrail.leaflet = group;
+  return true;
+}
+
+export function clearDrawnTrail() {
+  if (leafletMap && drawnTrail.leaflet) {
+    try { leafletMap.removeLayer(drawnTrail.leaflet); } catch { /* already gone */ }
+  }
+  if (maplibreMap && drawnTrail.maplibre) {
+    try {
+      if (maplibreMap.getLayer('fc-trail-line')) maplibreMap.removeLayer('fc-trail-line');
+      if (maplibreMap.getSource('fc-trail')) maplibreMap.removeSource('fc-trail');
+    } catch { /* style reloaded */ }
+  }
+  drawnTrail = { leaflet: null, maplibre: false };
+}
+
+function drawMapLibreTrail(map, latlngs) {
+  const coords = latlngs.map(([lat, lng]) => [lng, lat]);
+  const geojson = coords.length > 1
+    ? { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } }
+    : { type: 'Feature', geometry: { type: 'Point', coordinates: coords[0] } };
+  if (map.getSource('fc-trail')) {
+    map.getSource('fc-trail').setData(geojson);
+    return true;
+  }
+  map.addSource('fc-trail', { type: 'geojson', data: geojson });
+  map.addLayer({
+    id: 'fc-trail-line',
+    type: 'line',
+    source: 'fc-trail',
+    paint: { 'line-color': trailColor(), 'line-width': 3, 'line-opacity': 0.55 },
+  });
+  return true;
 }
 
 export function clearDrawnRoute() {

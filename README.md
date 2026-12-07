@@ -464,8 +464,34 @@ Errors always look like this:
 | --- | --- | --- |
 | `POST` | `/api/location` | Upload a position. `{latitude, longitude, accuracy?, heading?, speed?}` |
 | `GET` | `/api/locations` | Only the coordinates this viewer may see, plus `hidden[]` reasons |
-| `DELETE` | `/api/location` | Stop sharing and delete my stored coordinates |
+| `GET` | `/api/locations/history?memberId=` | A member's last 24 hours, oldest first, plus a summary |
+| `DELETE` | `/api/location` | Stop sharing and delete my stored coordinates *and* my trail |
 | `GET` | `/api/geocode/reverse?lat=&lng=` | Cached reverse geocode |
+
+#### The 24-hour trail
+
+Every accepted upload is also appended to `location_history`, which is what the
+map draws when someone taps **24h** on a member card. The rules are deliberate:
+
+- **A point is kept only if it is ≥20 m from the last one, or ≥5 minutes have
+  passed.** A fixed phone reports its position every 8 seconds; without this the
+  table would hold ten thousand near-identical rows a day and the drawn line
+  would be a scribble. The 5-minute floor means a stationary person still leaves
+  proof of being somewhere.
+- **Nothing older than 24 hours is kept.** The window is enforced on write *and*
+  on read, so a table nobody is uploading to still cannot drift past a day. There
+  is no cron job to trust — a schedule that silently stopped would turn a
+  clear privacy promise into an unlogged retention of months.
+- **Visibility is the live pin's.** `locationVisibility()` decides both. If the
+  host hid their position, a member turned sharing off, or the viewer is pending
+  or revoked, the trail is invisible with the same reason code. History is more
+  revealing than a single fix, so anything that hides the pin must hide this.
+- **Revoke and remove erase it.** A revoked member's trail is deleted rather than
+  left to age out; a re-approved member starts with a clean one.
+- **`DELETE /api/location` clears it**, because "stop sharing" that leaves a day
+  of movement readable is not stopping.
+- Responses are `Cache-Control: no-store`, and at most 2,000 points are returned
+  per read, with `truncated: true` rather than a silently partial line.
 
 ### Safety & account
 

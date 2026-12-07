@@ -227,6 +227,13 @@ export function memberCard(member, { manageable = false } = {}) {
   // "where are they" versus "how do I get to them".
   const dirs = directionsButton(member, loc);
   if (dirs) actions.push(dirs);
+  // History is offered whenever the live pin is: same permission gate on the
+  // server decides whether it actually returns anything. Showing it for "no
+  // live location" members too would promise a trail that the server will
+  // refuse, so it follows the pin.
+  if (loc) {
+    actions.push(`<button class="btn btn-sm btn-outline${state.trailMemberId === member.id ? ' active' : ''}" type="button" data-action="toggle-trail" data-member="${esc(member.id)}" title="Where ${esc(member.isSelf ? 'you have' : `${member.name} has`)} moved in the last 24 hours">${icon('clock')} 24h</button>`);
+  }
   actions.push(`<button class="btn btn-sm btn-ghost" type="button" data-action="member-details" data-member="${esc(member.id)}">${icon('info')} Details</button>`);
   if (manageable && !member.isSelf && member.role !== 'host') {
     actions.push(`<button class="btn btn-sm btn-ghost" type="button" data-action="edit-permissions" data-member="${esc(member.id)}">${icon('key')} Access</button>`);

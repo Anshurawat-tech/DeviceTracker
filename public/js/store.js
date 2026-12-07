@@ -9,6 +9,7 @@ export const state = {
   familyId: null,
   families: [],
   locations: new Map(), // memberId -> location object
+  trailMemberId: null, // member whose 24h journey is currently drawn, if any
   addresses: new Map(), // memberId -> reverse geocode result
   onlineUserIds: new Set(),
   wsStatus: 'offline', // connecting | online | reconnecting | offline

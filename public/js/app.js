@@ -1,7 +1,7 @@
 /** FamilyCircle frontend controller: boot, auth, routing, actions, realtime wiring. */
 import { icon } from './icons.js';
 import {
-  state, setState, myMember, activeFamily, visibleMembers,
+  state, setState, myMember, memberById, activeFamily, visibleMembers,
 } from './store.js';
 import {
   esc, toast, toastSuccess, toastError, toastWarn, openModal, closeModal, confirmModal, copyText,
@@ -468,6 +468,14 @@ function switchView(name, { force = false } = {}) {
   if (currentView !== name && (currentView === 'map' || currentView === 'overview')) {
     // the map card detaches itself when reattached below
   }
+  // Leaving the map takes the trail with it: a path that stays drawn while the
+  // user reads the Members list is one that no longer has a legend, a name or an
+  // obvious way to dismiss it.
+  if (name !== 'map' && state.trailMemberId) {
+    state.trailMemberId = null;
+    maps.clearDrawnTrail();
+    syncTrailPanel();
+  }
   currentView = name;
   state.view = name;
 
@@ -749,6 +757,7 @@ async function handleAction(action, el, event) {
       case 'member-details': return openMemberDetails(el.dataset.member);
       case 'focus-member': return focusMember(el.dataset.member);
       case 'show-route': return await routeToMember(el.dataset.member);
+      case 'toggle-trail': return await toggleMemberTrail(el.dataset.member);
       case 'clear-route': return clearActiveRoute();
       case 'sos': return openSosModal();
       case 'resolve-alert': return await resolveAlert(el.dataset.alert);
@@ -1311,6 +1320,91 @@ async function routeToMember(memberId) {
 
 function clearActiveRoute() {
   clearRoute({ onClear: () => { maps.clearDrawnRoute(); syncRoutePanel(); } });
+}
+
+/**
+ * Show or hide a member's last 24 hours.
+ *
+ * Toggling rather than always-on, for two reasons. A trail is a lot of ink on a
+ * map that is mostly read at a glance, and a trail is the most sensitive thing
+ * this app draws — it is not just where someone is, it is everywhere they went.
+ * The server decides whether a viewer may see it; this only controls display.
+ *
+ * The trail is cleared before refetching so that switching between members can
+ * never leave one person's path visible next to another person's pin.
+ */
+async function toggleMemberTrail(memberId) {
+  if (state.trailMemberId === memberId) {
+    state.trailMemberId = null;
+    maps.clearDrawnTrail();
+    syncTrailPanel();
+    return;
+  }
+  if (currentView !== 'map') {
+    switchView('map');
+    await new Promise((r) => setTimeout(r, 420));
+  }
+  maps.clearDrawnTrail();
+  state.trailMemberId = memberId;
+  syncTrailPanel();
+  let trail;
+  try {
+    trail = await data.loadHistory(memberId);
+  } catch (err) {
+    state.trailMemberId = null;
+    maps.clearDrawnTrail();
+    syncTrailPanel();
+    toastError(err?.message || 'Could not load that journey.');
+    return;
+  }
+  if (state.trailMemberId !== memberId) return; // user switched or closed it
+  const points = trail?.points || [];
+  if (!points.length) {
+    state.trailMemberId = null;
+    syncTrailPanel();
+    toastWarn(trail?.reason === 'sharing_off'
+      ? 'That member is not sharing their location, so there is no journey to show.'
+      : 'No movement recorded for that member in the last 24 hours.');
+    return;
+  }
+  maps.drawTrail(trail);
+  syncTrailPanel(trail);
+}
+
+function syncTrailPanel(trail) {
+  const el = $('#trail-panel');
+  if (!el) return;
+  if (!state.trailMemberId) {
+    el.hidden = true;
+    el.innerHTML = '';
+    $$('[data-action="toggle-trail"]').forEach((b) => b.classList.remove('active'));
+    return;
+  }
+  const member = memberById(state.trailMemberId);
+  const name = member?.name || 'Member';
+  const points = trail?.points || [];
+  const bits = [];
+  if (points.length) {
+    bits.push(`${points.length} point${points.length === 1 ? '' : 's'}`);
+    if (trail.summary?.distanceMeters) {
+      const km = trail.summary.distanceMeters / 1000;
+      bits.push(`${km < 10 ? km.toFixed(1) : Math.round(km)}&nbsp;km travelled`);
+    }
+    if (trail.truncated) bits.push('newest only');
+  } else {
+    bits.push('loading…');
+  }
+  el.hidden = false;
+  el.innerHTML = `<div class="trail-head">
+      <span class="trail-dot" aria-hidden="true"></span>
+      <strong>${esc(name)}</strong>
+      <span class="muted">last 24 hours</span>
+      <button class="btn btn-sm btn-ghost trail-close" type="button" data-action="toggle-trail" data-member="${esc(state.trailMemberId)}" aria-label="Hide the journey">${icon('x')}</button>
+    </div>
+    <div class="trail-meta">${bits.join(' · ')}</div>`;
+  $$('[data-action="toggle-trail"]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.member === state.trailMemberId);
+  });
 }
 
 function focusMember(memberId) {

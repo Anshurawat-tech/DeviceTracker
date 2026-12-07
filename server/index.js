@@ -7,6 +7,7 @@ import { createApp } from './app.js';
 import { createRealtimeHub } from './realtime.js';
 import { purgeExpiredSessions } from './services/authService.js';
 import { purgeGeocodeCache } from './services/geocode.js';
+import { sweepExpired as sweepLocationHistory } from './services/locationHistory.js';
 
 async function main() {
   validateConfig();
@@ -16,11 +17,21 @@ async function main() {
   const realtime = createRealtimeHub(server);
   app.set('realtime', realtime);
 
-  // Periodic maintenance (sessions, geocode cache).
+  /*
+   * Periodic maintenance (sessions, geocode cache, location trail).
+   *
+   * The location sweep is a backstop, not the mechanism: the trail is trimmed
+   * on every write and every read, so the 24-hour promise holds even if this
+   * timer never fires. It exists so a table nobody is reading still gets
+   * cleaned. On Vercel there is no long-lived process at all, which is exactly
+   * why the trimming does not depend on this.
+   */
   const maintenance = setInterval(async () => {
     try {
       await purgeExpiredSessions();
       await purgeGeocodeCache();
+      const removed = await sweepLocationHistory();
+      if (removed > 0) logger.debug('location_history.swept', { removed });
     } catch (err) {
       logger.warn('maintenance.failed', { error: err.message });
     }
