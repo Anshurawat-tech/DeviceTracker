@@ -1,10 +1,19 @@
 /**
- * The 3D hero preview: tilt + water ripple.
+ * The hero diorama: camera, sun path, selection, and the page-wide water.
  *
  * This is the one interactive thing on the marketing page, and every failure
- * mode is silent — a missing id, a thrown error in the rAF loop, or an effect
- * that keeps running on a hidden page all look identical to a user: "it just
- * doesn't move". These tests drive the real module and pin those behaviours.
+ * mode is silent — a missing id, a thrown error in the rAF loop, a sun that
+ * never leaves its seed value, or a camera that keeps animating on a hidden
+ * page all look identical to a user: "it just doesn't move". These tests drive
+ * the real modules and pin the behaviours rather than the markup.
+ *
+ * Three of them are worth calling out because they encode bugs that were
+ * already fixed once:
+ *
+ *   · the ripple is painted as stroked annuli at 1x, never gradient discs at
+ *     2x — that was the scroll lag
+ *   · the page ripple ignores touch, so a tap does not leave a ring behind
+ *   · the loop always stops, so no rAF runs forever on a marketing page
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,6 +25,9 @@ import { JSDOM } from 'jsdom';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 const source = fs.readFileSync(path.join(ROOT, 'public/js/hero.js'), 'utf8');
+const dioramaSrc = fs.readFileSync(path.join(ROOT, 'public/js/diorama.js'), 'utf8');
+const sunSrc = fs.readFileSync(path.join(ROOT, 'public/js/sun.js'), 'utf8');
+const css = fs.readFileSync(path.join(ROOT, 'public/styles/home.css'), 'utf8');
 const RECT = { width: 800, height: 450, left: 0, top: 0, right: 800, bottom: 450, x: 0, y: 0 };
 // A plain parse of the page, used by tests that only inspect structure.
 const page = new JSDOM(html).window.document;
@@ -28,15 +40,11 @@ function harness({ reducedMotion = false } = {}) {
   const strokes = [];
   const paints = [];
 
-  // getContext() returns a new object per call, so the hero card and the page
-  // surface get independent contexts. Sharing one would let the hero's
-  // clearRect() wipe the page's rings every frame — a bug real canvases cannot
-  // have, so the harness must not invent it. `fills` is captured in closure,
-  // which is what lets the assertions see paint activity from either surface.
-  // The painter was rewritten from filled gradient discs to stroked annuli to
-  // cut per-frame fill cost (see paintRipples in hero.js). The double therefore
-  // has to record strokeStyle and stroke() as well as fillStyle/fill(), or it
-  // reports "nothing painted" for a canvas that is painting correctly.
+  // getContext() returns a new object per call, so the page surface gets its own
+  // context. `fills`/`strokes` are captured in closure, which is what lets the
+  // assertions see paint activity from either surface. The painter strokes
+  // annuli rather than filling gradient discs, so the double has to record
+  // strokeStyle/stroke() or it reports "nothing painted" for a working canvas.
   window.HTMLCanvasElement.prototype.getContext = () => ({
     setTransform() {}, clearRect() {}, beginPath() {}, arc() {}, fill() {},
     stroke() { paints.push('stroke'); },
@@ -57,129 +65,127 @@ function harness({ reducedMotion = false } = {}) {
     addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
   });
   window.devicePixelRatio = 2;
+  window.IntersectionObserver = class { observe() {} disconnect() {} };
 
-  // Evaluating the module body defines initHeroPreview (and may self-init); the
-  // factory then hands back the function so the test controls when a second
-  // instance starts. Building the API object requires calling it.
   const factory = new window.Function(
     'window', 'document', 'performance', 'ResizeObserver',
-    `${source.replace(/^export /gm, '')}; return initHeroPreview;`,
+    `${source.replace(/^export /gm, '')}; return { initPageRipple, initHeroSelection };`,
   );
-  const initHeroPreview = factory(
+  const mod = factory(
     window, window.document, window.performance,
     class { observe() {} disconnect() {} },
   );
-  // The self-init at the bottom of the module already ran with the same DOM;
-  // it is guarded by window.__fcHeroInit, so this is the instance under test.
-  const api = window.__fcHeroApi || initHeroPreview(window.document);
+  // The self-init at the bottom of the module already ran with the same DOM.
+  const ripple = window.__fcPageRippleApi || mod.initPageRipple(window.document);
   const doc = window.document;
   const pump = (n = 40) => {
     let t = 0;
     for (let i = 0; i < n && frames.length; i += 1) { t += 16; frames.shift()(t); }
   };
-  const move = (x, y) => doc.getElementById('hero-3d')
+  const move = (x, y, target = 'home-screen') => doc.getElementById(target)
     .dispatchEvent(new window.MouseEvent('pointermove', { clientX: x, clientY: y, bubbles: true }));
-  return { dom, window, doc, api, fills, strokes, paints, frames, pump, move };
+  return { dom, window, doc, ripple, fills, strokes, paints, frames, pump, move, mod };
 }
 
-test('the preview markup exists and is decorative', () => {
-  for (const id of ['hero-3d', 'hero-3d-card', 'hero-ripple']) {
-    assert.match(html, new RegExp(`id="${id}"`), `missing #${id}`);
+/**
+ * Boot diorama.js in a jsdom realm with manual rAF.
+ *
+ * The camera is the interesting half of this feature, and every one of its
+ * behaviours (damping, detents, clamping, stopping) is a number, not a pixel —
+ * so this drives the real class rather than asserting on the stylesheet.
+ */
+function cameraHarness({ reducedMotion = false } = {}) {
+  const dom = new JSDOM(html, { url: 'http://localhost/', pretendToBeVisual: true });
+  const { window } = dom;
+  const frames = [];
+  window.requestAnimationFrame = (cb) => { frames.push(cb); return frames.length; };
+  window.cancelAnimationFrame = () => {};
+  window.matchMedia = () => ({
+    matches: reducedMotion,
+    addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
+  });
+  window.Element.prototype.getBoundingClientRect = () => RECT;
+  window.IntersectionObserver = class { observe() {} disconnect() {} };
+  const factory = new window.Function(
+    'window', 'document',
+    `${dioramaSrc.replace(/^export /gm, '')}; return { initDiorama, Damped };`,
+  );
+  const mod = factory(window, window.document);
+  const api = mod.initDiorama(window.document);
+  const doc = window.document;
+  const card = doc.getElementById('hero-3d-card');
+  const scene = doc.getElementById('hero-3d');
+  const pump = (n = 400) => {
+    let t = 0;
+    for (let i = 0; i < n && frames.length; i += 1) { t += 16; frames.shift()(t); }
+  };
+  const pointer = (type, x, y, target = scene) => {
+    const ev = new window.MouseEvent(type, { clientX: x, clientY: y, bubbles: true, button: 0 });
+    target.dispatchEvent(ev);
+    return ev;
+  };
+  return { dom, window, doc, api, card, scene, frames, pump, pointer, Damped: mod.Damped };
+}
+
+/* ------------------------------------------------------------------ markup */
+
+test('the diorama is built from the parts the style depends on', () => {
+  const d = new JSDOM(html).window.document;
+  for (const id of ['hero-3d', 'hero-3d-card']) {
+    assert.ok(d.getElementById(id), `missing #${id}`);
   }
-  // The whole preview is aria-hidden: screen readers get the three steps instead.
-  const preview = html.split('class="home-preview"')[1];
-  assert.ok(preview.includes('aria-hidden="true"'), 'the 3D preview is not marked decorative');
-});
-
-test('pointer movement tilts the card toward the cursor', () => {
-  const h = harness();
-  assert.ok(h.api, 'hero did not initialise');
-  assert.equal(h.api.tilt, true);
-
-  h.move(700, 120); // right of centre, above centre
-  h.pump();
-  const transform = h.doc.getElementById('hero-3d-card').style.transform;
-  assert.match(transform, /rotateX\(-?[\d.]+deg\) rotateY\(-?[\d.]+deg\)/);
-  // The card must lean TOWARD the pointer, not away from it. Both signs are easy
-  // to get backwards, so pin the geometry rather than just "non-zero":
-  //   · pointer right  -> +rotateY swings the right edge away, i.e. toward it
-  //   · pointer above  -> curY is negative; -curY gives +rotateX, which tips the
-  //     top edge away, again toward the pointer
-  const rotY = Number(transform.match(/rotateY\((-?[\d.]+)deg\)/)[1]);
-  assert.ok(rotY > 0, `expected a positive rotateY for a rightward pointer, got ${rotY}`);
-  const rotX = Number(transform.match(/rotateX\((-?[\d.]+)deg\)/)[1]);
-  assert.ok(rotX > 0, `expected a positive rotateX for an upward pointer, got ${rotX}`);
-});
-
-test('the sheen follows the pointer', () => {
-  const h = harness();
-  h.move(700, 120);
-  h.pump();
-  const card = h.doc.getElementById('hero-3d-card');
-  assert.notEqual(card.style.getPropertyValue('--mx'), '');
-  assert.notEqual(card.style.getPropertyValue('--my'), '');
-});
-
-test('moving the pointer paints ripples', () => {
-  const h = harness();
-  h.move(650, 140);
-  h.pump();
-  // Rings are stroked annuli now, not filled gradients — see the paint-cost test
-  // below for why. Either kind of paint counts as "something was drawn".
-  assert.ok(h.strokes.length + h.fills.length > 0, 'no ripple was painted');
-});
-
-test('the canvas is sized in device pixels, capped at 2x', () => {
-  const h = harness();
-  h.move(400, 200);
-  const canvas = h.doc.getElementById('hero-ripple');
-  assert.equal(canvas.width, 1600);
-  assert.equal(canvas.height, 900);
-});
-
-test('the card settles flat and the loop stops, so no rAF runs forever', () => {
-  const h = harness();
-  h.move(700, 120);
-  h.pump();
-  h.move(400, 225); // back to centre
-  h.pump(200);
-  const card = h.doc.getElementById('hero-3d-card');
-  assert.equal(card.style.transform, 'rotateX(0deg) rotateY(0deg)');
-  assert.equal(h.frames.length, 0, 'the animation loop kept scheduling frames after settling');
-});
-
-test('reduced motion disables the effect entirely', () => {
-  const h = harness({ reducedMotion: true });
-  assert.equal(h.api.ripple, false);
-  assert.equal(h.api.tilt, false);
-  assert.equal(h.doc.getElementById('hero-ripple').hidden, true);
-  h.move(700, 120);
-  assert.equal(h.frames.length, 0, 'a rAF frame was scheduled despite reduced-motion');
-  assert.equal(h.doc.getElementById('hero-3d-card').style.transform, '');
-});
-
-// Regression: the canvas used to be a sibling stacked BEHIND an opaque card that
-// covered the same box, so every ring was painted out of sight. jsdom cannot see
-// paint order, so assert the structure that makes the water visible instead.
-test('the ripple canvas is inside the card, not painted out behind it', () => {
-  const canvas = page.getElementById('hero-ripple');
-  const card = page.getElementById('hero-3d-card');
-  assert.equal(canvas.parentElement, card, 'the ripple canvas must be a child of the card so it shares its plane');
-  // The canvas is z-index 0 inside the card; the chips must come after it in
-  // document order (and carry a higher z-index) so rings never cover the HUD.
-  const chips = card.querySelectorAll('.home-chip');
-  assert.ok(chips.length >= 3, 'expected the three HUD chips');
-  for (const chip of chips) {
-    assert.ok(
-      canvas.compareDocumentPosition(chip) & 4,
-      'each chip must follow the canvas in document order so it paints on top',
-    );
+  // The physical model: a board with a paper edge, terrain, buildings, water.
+  for (const sel of ['.dio-board', '.dio-plinth', '.dio-plate', '.dio-park', '.dio-river',
+    '.dio-lake', '.dio-town', '.dio-landmark', '.dio-breadcrumb']) {
+    assert.ok(d.querySelector(sel), `${sel} is missing`);
   }
-  const css = fs.readFileSync(path.join(ROOT, 'public/styles/home.css'), 'utf8');
-  const rule = css.match(/\.home-ripple\s*\{([^}]*)\}/);
-  assert.ok(rule, '.home-ripple rule is missing');
-  assert.match(rule[1], /pointer-events:\s*none/, 'the canvas must not eat pointer events meant for the scene');
+  assert.ok(d.querySelectorAll('.dio-house').length >= 8, 'the town is too sparse to read as a town');
+  assert.ok(d.querySelectorAll('.dio-tree').length >= 4, 'no trees anywhere on the board');
+
+  // Two axes: the board turns with the camera, the buildings keep north.
+  const board = d.querySelector('.dio-board');
+  assert.equal(board.getAttribute('data-tilt'), '', 'the board has no data-tilt hook');
+  for (const sel of ['.dio-terrain', '.dio-town', '.dio-breadcrumb', '.dio-pins']) {
+    assert.ok(d.querySelector(`${sel}[data-orbit]`), `${sel} does not orbit with the compass`);
+  }
+
+  // The gimbal is two real controls, not a picture.
+  const dial = d.querySelector('[data-gimbal-dial]');
+  assert.ok(dial, 'the gimbal dial is missing');
+  assert.equal(dial.getAttribute('role'), 'slider');
+  assert.equal(dial.getAttribute('tabindex'), '0', 'the dial cannot be reached by keyboard');
+  assert.ok(d.querySelector('[data-gimbal-tilt]'), 'the tilt control is missing');
 });
+
+test('nothing decorative is exposed to a screen reader, and the pins are buttons', () => {
+  const d = new JSDOM(html).window.document;
+  const board = d.querySelector('.dio-board');
+  assert.equal(board.getAttribute('aria-hidden'), 'true',
+    'the model is decoration; the facts live in the pins and the phone');
+
+  const pins = [...d.querySelectorAll('[data-hero-member]')];
+  assert.equal(pins.length, 3, `expected 3 pins, found ${pins.length}`);
+  for (const pin of pins) {
+    assert.equal(pin.tagName, 'BUTTON', `${pin.className} is not a button`);
+    assert.ok(pin.getAttribute('aria-pressed') !== null, 'a pin is missing aria-pressed');
+  }
+  const wrapper = d.querySelector('.home-preview');
+  assert.equal(wrapper.getAttribute('aria-hidden'), null,
+    'the preview is aria-hidden, so its buttons are unreachable');
+});
+
+test('the gimbal is above the board in the stacking order', () => {
+  // It sits at z-index 6 inside the card; the board is at 1. If this inverts,
+  // the control is unclickable and looks like it is "not working".
+  const gimbal = css.match(/\.dio-gimbal \{([^}]*)\}/);
+  assert.ok(gimbal, '.dio-gimbal rule is missing');
+  const z = Number(gimbal[1].match(/z-index:\s*(\d+)/)[1]);
+  const stage = css.match(/\.dio-stage \{([^}]*)\}/);
+  const stageZ = Number(stage[1].match(/z-index:\s*(\d+)/)[1]);
+  assert.ok(z > stageZ, `the gimbal (${z}) is buried under the board (${stageZ})`);
+});
+
+/* ------------------------------------------------------- the page's water */
 
 test('a page-wide canvas spans the site, not just the hero box', () => {
   const canvas = page.getElementById('page-ripple');
@@ -190,7 +196,6 @@ test('a page-wide canvas spans the site, not just the hero box', () => {
     'the page ripple must not be nested inside the hero card');
   assert.equal(canvas.getAttribute('aria-hidden'), 'true', 'decoration must not reach a screen reader');
 
-  const css = fs.readFileSync(path.join(ROOT, 'public/styles/home.css'), 'utf8');
   const rule = css.match(/\.home-page-ripple\s*\{([^}]*)\}/);
   assert.ok(rule, '.home-page-ripple rule is missing');
   assert.match(rule[1], /position:\s*fixed/, 'the ripple must follow the cursor while the page scrolls');
@@ -200,137 +205,239 @@ test('a page-wide canvas spans the site, not just the hero box', () => {
 
 test('page ripple spawns rings from raw viewport coordinates and settles', () => {
   const h = harness();
-  assert.ok(h.window.__fcPageRippleApi, 'page ripple did not initialise');
-  const before = h.fills.length;
-
-  // Two moves in the same millisecond: the first is inside the throttle window
-  // opened by whatever ran before it, the second is not. The page surface reads
-  // raw viewport coords, so no getBoundingClientRect is involved.
-  const section = h.doc.getElementById('home-screen');
-  section.dispatchEvent(new h.window.MouseEvent('pointermove', { clientX: 300, clientY: 850, bubbles: true }));
-  section.dispatchEvent(new h.window.MouseEvent('pointermove', { clientX: 320, clientY: 900, bubbles: true }));
-
-  assert.ok(h.frames.length > 0, 'no frame was scheduled for the page surface');
+  h.move(650, 140);
   h.pump();
-  const after = h.strokes.length + h.fills.length;
-  assert.ok(after > before, 'no ring was painted for the page surface');
+  assert.ok(h.strokes.length + h.fills.length > 0, 'no ripple was painted');
+  // The loop must stop when the rings have faded: a permanent rAF on a
+  // marketing page is a laptop fan at idle.
+  h.pump(400);
+  assert.equal(h.frames.length, 0, 'the animation loop kept scheduling frames after settling');
 });
 
-/**
- * The lag fix, pinned by cost rather than by appearance.
- *
- * The page ripple used to fill a radial-gradient disc per ripple on a
- * full-viewport canvas, up to fourteen at a time, sized to DPR 2. On a 1920x1080
- * screen that is ~32 MB of blended pixels per frame at 60fps, and it is what
- * made scrolling stutter. Rings are now stroked annuli on a DPR-1 canvas.
- *
- * Both halves of that are load-bearing: dropping the gradient without capping
- * the resolution still pays for 4x the pixels, and capping the resolution while
- * filling discs still blends a screenful per ring.
- */
 test('the page ripple is painted cheaply enough to scroll smoothly', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'public/js/hero.js'), 'utf8');
-
-  // The painter must not allocate a gradient per ripple any more.
-  const painter = src.slice(src.indexOf('function paintRipples'), src.indexOf('const HERO_MEMBERS'));
+  // The painter must not allocate a gradient per ripple.
+  const painter = source.slice(source.indexOf('function paintRipples'), source.indexOf('const HERO_MEMBERS'));
   assert.ok(painter.length > 200, 'paintRipples is defined');
   assert.doesNotMatch(painter, /createRadialGradient/, 'the painter allocates a gradient per ring again');
   assert.match(painter, /\.stroke\(\)/, 'rings are stroked, not filled');
 
-  // The full-viewport canvas must stay at 1x; the small hero card may use 2x.
-  const sizers = [...src.matchAll(/const dpr = Math\.min\(window\.devicePixelRatio \|\| 1, (\d)\)/g)].map((m) => m[1]);
-  assert.equal(sizers.length, 2, 'expected exactly one cap for each canvas');
-  assert.deepEqual(sizers.sort(), ['1', '2'], 'the page canvas must be capped at 1x');
+  // The full-viewport canvas must stay at 1x. There is exactly one sizer left,
+  // because the in-card canvas went with the diorama.
+  const sizers = [...source.matchAll(/const dpr = Math\.min\(window\.devicePixelRatio \|\| 1, (\d)\)/g)].map((m) => m[1]);
+  assert.deepEqual(sizers, ['1'], 'the page canvas must be capped at 1x, and it is the only canvas');
 
-  // Spawn budget: fewer live rings and a slower spawn rate than the original
-  // 14 rings / 42ms.
-  const maxRings = Number(src.match(/const MAX_RIPPLES = (\d+);/)[1]);
-  const throttle = Number(src.match(/const MOVE_THROTTLE_MS = (\d+);/)[1]);
+  const maxRings = Number(source.match(/const MAX_RIPPLES = (\d+);/)[1]);
+  const throttle = Number(source.match(/const MOVE_THROTTLE_MS = (\d+);/)[1]);
   assert.ok(maxRings <= 8, `${maxRings} live rings is too many for a full-screen canvas`);
   assert.ok(throttle >= 90, `${throttle}ms between spawns reintroduces the stutter`);
 });
 
-test('the hero card stops animating when it scrolls out of view', () => {
-  // A pointer resting over the card while the user reads further down used to
-  // keep spawning ripples into an off-screen canvas.
-  const src = fs.readFileSync(path.join(ROOT, 'public/js/hero.js'), 'utf8');
-  assert.match(src, /new IntersectionObserver/, 'nothing stops the loop off-screen');
-  assert.match(src, /if \(!visible\) return;/, 'the pointer handler still spawns ripples off-screen');
-});
-
-// The ripple is painted on a fixed, full-viewport canvas at z-index -1. If any
-// section painted an opaque background above it, the effect would be invisible
-// below the hero — exactly the bug the user reported. Pin the layering.
-test('the page ripple layer stays behind copy but above the page fill', () => {
-  const css = fs.readFileSync(path.join(ROOT, 'public/styles/home.css'), 'utf8');
-  const homeRule = css.match(/\.home\s*\{([^}]*)\}/);
-  assert.ok(homeRule, '.home rule is missing');
-  // Without a stacking context on .home, z-index:-1 would escape behind the
-  // page background and vanish entirely.
-  assert.match(homeRule[1], /position:\s*relative/, '.home must establish position');
-  assert.match(homeRule[1], /z-index:\s*1/, '.home must establish a stacking context');
-
-  const rule = css.match(/\.home-page-ripple\s*\{([^}]*)\}/)[1];
-  assert.match(rule, /position:\s*fixed/);
-  assert.match(rule, /z-index:\s*-1/);
-
-  // The hero canvas must remain scoped to its card, not become a second overlay.
-  const heroRule = css.match(/\.home-ripple\s*\{([^}]*)\}/)[1];
-  assert.match(heroRule, /position:\s*absolute/, 'the hero ripple must not cover the page');
-});
-
 test('page ripple ignores touch pointers so a tap does not leave a ring behind', () => {
   const h = harness();
-  const before = h.fills.length;
+  const before = h.fills.length + h.strokes.length;
   const ev = new h.window.MouseEvent('pointermove', { clientX: 100, clientY: 100, bubbles: true });
   Object.defineProperty(ev, 'pointerType', { value: 'touch' });
   h.doc.getElementById('home-screen').dispatchEvent(ev);
   h.pump();
-  assert.equal(h.fills.length, before, 'a touch pointer spawned a page ripple');
+  assert.equal(h.fills.length + h.strokes.length, before, 'a touch pointer spawned a page ripple');
 });
 
-test('hero.js is cached by the service worker for offline use', () => {
-  const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-  assert.match(sw, /'\/js\/hero\.js'/, 'hero.js is missing from the SW shell assets');
+test('reduced motion drops the page water', () => {
+  const h = harness({ reducedMotion: true });
+  assert.equal(h.ripple.ripple, false);
+  assert.equal(h.doc.getElementById('page-ripple').hidden, true);
+  h.move(700, 120);
+  assert.equal(h.frames.length, 0, 'a rAF frame was scheduled despite reduced-motion');
 });
 
-test('hero.js is loaded as a module, not inline (CSP forbids inline script)', () => {
-  assert.match(html, /<script type="module" src="\/js\/hero\.js">/);
-  assert.ok(!/<script>(?![^]*?<\/script>\s*<\/body>)/.test(html), 'index.html gained an inline script');
+/* ------------------------------------------------------------- the camera */
+
+test('dragging the board orbits it, and releasing lets it coast', () => {
+  const c = cameraHarness();
+  c.pointer('pointerdown', 400, 300);
+  c.pointer('pointermove', 300, 300); // 100px left
+  c.pump(60);
+  const orbit = c.api.orbit;
+  assert.ok(orbit.value > 5, `the board did not orbit (orbit=${orbit.value})`);
+  // Releasing mid-drag leaves velocity behind, so a flick keeps drifting.
+  c.pointer('pointerup', 300, 300);
+  const atRelease = orbit.value;
+  c.pump(120);
+  assert.ok(Math.abs(orbit.value) >= Math.abs(atRelease),
+    'the camera snapped back instead of coasting to a stop');
 });
 
-/* ------------------------------------------------- interactive member picking
-   The chips and pins are the only place the preview does something back. The
-   failure mode is the same as the tilt's — nothing throws, it just stops
-   responding — so drive the real handlers and read the rendered state. */
+test('the camera is clamped so the back of the board is never shown', () => {
+  const c = cameraHarness();
+  c.pointer('pointerdown', 400, 300);
+  for (let i = 0; i < 12; i += 1) c.pointer('pointermove', 400 - i * 80, 300);
+  c.pump(400);
+  assert.ok(c.api.orbit.value >= -46.01 && c.api.orbit.value <= 46.01,
+    `orbit escaped its clamp: ${c.api.orbit.value}`);
+  assert.ok(c.api.pitch.value >= -6.01 && c.api.pitch.value <= 52.01,
+    `pitch escaped its clamp: ${c.api.pitch.value}`);
+});
 
-test('the chips and pins are focusable buttons, not decoration', () => {
-  const d = new JSDOM(html).window.document;
-  const chips = [...d.querySelectorAll('[data-hero-member]')];
-  const pins = [...d.querySelectorAll('[data-hero-jump]')];
-  assert.equal(chips.length, 3, `expected 3 chips, found ${chips.length}`);
-  assert.equal(pins.length, 3, `expected 3 pins, found ${pins.length}`);
-  // aria-hidden on the wrapper would hide these from assistive tech while
-  // leaving them tabbable, which is the worst of both.
-  for (const el of [...chips, ...pins]) {
-    assert.equal(el.tagName, 'BUTTON', `${el.className} is not a button`);
+test('the tilt control snaps between plan and diorama with an overshoot', () => {
+  const c = cameraHarness();
+  const btn = c.doc.querySelector('[data-gimbal-tilt]');
+  // Starts at the diorama detent.
+  assert.ok(c.api.pitch.value > 30, `expected the diorama pitch, got ${c.api.pitch.value}`);
+  btn.dispatchEvent(new c.window.MouseEvent('click', { bubbles: true }));
+  // Sample every frame while it travels: a detent that only eases in has no
+  // "click". The spring must pass *through* the stop and come back.
+  const seen = [];
+  let frames = 0;
+  for (let i = 0; i < 300 && c.frames.length; i += 1) {
+    seen.push(c.api.pitch.value);
+    c.frames.shift()(i * 16);
+    frames += 1;
   }
-  const wrapper = d.querySelector('.home-preview');
-  assert.equal(wrapper.getAttribute('aria-hidden'), null,
-    'the preview is aria-hidden, so its buttons are unreachable');
-  for (const chip of chips) {
-    assert.ok(chip.getAttribute('aria-pressed') !== null,
-      'a chip is missing aria-pressed');
-  }
+  const min = Math.min(...seen);
+
+  // It must overshoot — that is the "click" — but by a *weighted mechanism*
+  // amount. The first spring here was underdamped enough to throw the camera
+  // 17 degrees past the stop, which reads as a broken toy; the band below is
+  // the difference between a detent and a bounce, and it is not a matter of
+  // taste that a test can skip.
+  const overshoot = -min;
+  assert.ok(overshoot > 0.5, `the spring never overshot the plan stop (${overshoot.toFixed(2)}°)`);
+  assert.ok(overshoot < 5, `the detent overshoots by ${overshoot.toFixed(1)}° — that is a bounce, not a stop`);
+  // And it seats quickly. 368ms in a browser (16.7ms frames); the epsilon
+  // costs a few extra frames at the tail, which is why the budget is generous
+  // past the felt duration rather than tight around it. A second would wobble.
+  assert.ok(frames * 16 < 1000, `the camera took ${frames * 16}ms to seat`);
+  c.pump(400);
+  assert.equal(Math.round(c.api.pitch.value), 0, 'the camera did not settle on the plan detent');
+  assert.equal(c.doc.querySelector('[data-gimbal-label]').textContent, 'Plan');
 });
 
-test('hovering a chip previews that member on the mini map', () => {
+test('the camera writes one transform and stops', () => {
+  const c = cameraHarness();
+  // At rest, nothing is scheduled.
+  assert.equal(c.frames.length, 0, 'the camera scheduled a frame before anyone asked it to move');
+  c.pointer('pointermove', 500, 300);
+  c.pump(600);
+  assert.equal(c.frames.length, 0, 'the loop kept scheduling frames after the camera settled');
+  const transform = css.match(/\.dio-board \{([^}]*)\}/)[1];
+  assert.match(transform, /rotateX\(calc\(var\(--tilt-x/, 'the board does not read the camera transform');
+});
+
+test('the camera dial is a keyboard control', () => {
+  const c = cameraHarness();
+  const dial = c.doc.querySelector('[data-gimbal-dial]');
+  dial.dispatchEvent(new c.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  c.pump(200);
+  assert.ok(c.api.orbit.value > 0, 'the dial ignored the arrow keys');
+  assert.equal(dial.getAttribute('aria-valuenow'), String(Math.round(c.api.orbit.value)),
+    'the slider does not report its value');
+});
+
+test('reduced motion leaves the model still and the pins live', () => {
+  const c = cameraHarness({ reducedMotion: true });
+  assert.equal(c.api.camera, false);
+  c.pointer('pointerdown', 400, 300);
+  c.pointer('pointermove', 200, 300);
+  c.pump(60);
+  assert.equal(c.frames.length, 0, 'the camera moved under reduced motion');
+  // The pointer-events rules must keep the pins clickable on a still board.
+  const small = css.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/);
+  assert.match(small[1], /\.dio-board \{[^}]*pointer-events: none/,
+    'a still board still swallows the page scroll');
+  assert.match(small[1], /\.dio-pin \{ pointer-events: auto/,
+    'reduced motion made the pins unclickable');
+});
+
+test('the Damped spring settles instead of approaching forever', () => {
+  const c = cameraHarness();
+  const D = c.Damped;
+  const d = new D(0).to(100);
+  let steps = 0;
+  while (d.step() && steps < 1000) steps += 1;
+  assert.ok(steps < 200, `the spring took ${steps} frames to settle`);
+  assert.equal(d.value, 100, 'the spring stopped short of its target');
+});
+
+/* ---------------------------------------------------------------- the sun */
+
+test('the sun follows the visitor\'s local clock, not a fixed mood', () => {
+  const dom = new JSDOM('<div id="x"></div>', { url: 'http://localhost/' });
+  const factory = new dom.window.Function(
+    'window', 'document', `${sunSrc.replace(/^export /gm, '')}; return { sunAt, applySun, sunLabel };`,
+  );
+  const sun = factory(dom.window, dom.window.document);
+
+  const noon = sun.sunAt(12);
+  const evening = sun.sunAt(17.5);
+  const night = sun.sunAt(23);
+
+  // Midday: high, neutral, short shadows.
+  assert.ok(noon.lift > 0.8, `the sun is not overhead at noon (lift ${noon.lift})`);
+  assert.ok(noon.shade < 0.3, `shadows are long at noon (${noon.shade})`);
+
+  // Golden hour: low, warm, long shadows. This is the brief's centrepiece.
+  assert.ok(evening.shade > noon.shade * 2, 'the evening shadow is not longer than midday');
+  assert.ok(evening.warmth > 0.8, `the evening light is not warm (${evening.warmth})`);
+
+  // Night: the scene dims rather than going black.
+  assert.ok(night.key < noon.key * 0.6, 'midnight is as bright as noon');
+  assert.ok(night.dim > 0.5, 'the scene is not pulled down at night');
+
+  // It has to be continuous: a jump at a keyframe boundary would flicker.
+  let worst = 0;
+  let prev = sun.sunAt(0).lift;
+  for (let h = 0.05; h <= 24; h += 0.05) {
+    const now = sun.sunAt(h).lift;
+    worst = Math.max(worst, Math.abs(now - prev));
+    prev = now;
+  }
+  assert.ok(worst < 0.05, `the light jumps between hours (max step ${worst.toFixed(3)})`);
+
+  // And the words match the light.
+  assert.equal(sun.sunLabel(12), 'midday');
+  assert.equal(sun.sunLabel(17.5), 'golden hour');
+  assert.equal(sun.sunLabel(23), 'lamp light');
+
+  // applySun is what actually reaches the DOM.
+  const el = dom.window.document.getElementById('x');
+  sun.applySun(el, 17.5);
+  assert.equal(el.style.getPropertyValue('--dia-light-a'), `${evening.angle}deg`);
+  assert.equal(el.style.getPropertyValue('--dia-shade'), String(evening.shade));
+  assert.ok(el.getAttribute('data-sun'), 'no data-sun flag, so night styling cannot apply');
+});
+
+test('the sun rig is a real token in every theme', () => {
+  // check-theme enforces parity; this pins the six the renderer actually reads.
+  const app = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
+  for (const name of ['--dia-light-a', '--dia-lift', '--dia-warmth', '--dia-key', '--dia-dim', '--dia-shade']) {
+    const hits = app.match(new RegExp(`\\${name}:`, 'g')) || [];
+    assert.equal(hits.length, 3, `${name} must be seeded in all three themes, found ${hits.length}`);
+  }
+  // The sun height is folded into brightness() on the roof pitch; the shade
+  // token is multiplied into every drop-shadow offset.
+  assert.match(css, /var\(--dia-lift/, 'nothing in the diorama reads the sun height');
+  assert.match(css, /var\(--dia-shade/, 'nothing lengthens a shadow with the sun');
+});
+
+test('sun.js never polls faster than once a minute of real time', () => {
+  // An interval of 16ms would be a per-frame loop for a value that changes
+  // once a minute. 30000 is the chosen cadence.
+  // The callback body contains commas, so anchor on the closing `}, NNNNN)`.
+  const match = sunSrc.match(/setInterval\([\s\S]*?\},\s*(\d+)\)/);
+  assert.ok(match, 'sun.js has no interval');
+  assert.ok(Number(match[1]) >= 30000, `the sun polls every ${match[1]}ms`);
+  assert.doesNotMatch(sunSrc, /requestAnimationFrame/, 'the sun is animating; it should only tick');
+});
+
+/* ------------------------------------------------- interactive selection */
+
+test('hovering a pin previews that member everywhere', () => {
   const h = harness();
   const card = h.doc.getElementById('hero-3d-card');
-  const chip = card.querySelector('[data-hero-member="aarav"]');
+  const pin = card.querySelector('[data-hero-member="aarav"]');
   assert.equal(card.dataset.heroFocus, 'priya', 'unexpected initial selection');
 
-  chip.dispatchEvent(new h.window.MouseEvent('pointerenter', { bubbles: true }));
+  pin.dispatchEvent(new h.window.MouseEvent('pointerenter', { bubbles: true }));
   assert.equal(card.dataset.heroFocus, 'aarav', 'hover did not move the selection');
   assert.equal(card.querySelector('[data-hero-readout] b').textContent, 'Aarav');
   assert.match(card.querySelector('[data-hero-caption]').textContent, /Aarav is sharing from School/);
@@ -338,31 +445,30 @@ test('hovering a chip previews that member on the mini map', () => {
     'the Aarav pin is not marked active');
 });
 
-test('leaving a chip restores the committed choice', () => {
+test('leaving a pin restores the committed choice', () => {
   const h = harness();
   const card = h.doc.getElementById('hero-3d-card');
-  const chip = card.querySelector('[data-hero-member="dev"]');
+  const pin = card.querySelector('[data-hero-member="dev"]');
 
-  chip.dispatchEvent(new h.window.MouseEvent('pointerenter', { bubbles: true }));
+  pin.dispatchEvent(new h.window.MouseEvent('pointerenter', { bubbles: true }));
   assert.equal(card.dataset.heroFocus, 'dev');
-  chip.dispatchEvent(new h.window.MouseEvent('pointerleave', { bubbles: true }));
+  pin.dispatchEvent(new h.window.MouseEvent('pointerleave', { bubbles: true }));
   assert.equal(card.dataset.heroFocus, 'priya', 'hover leaked into the committed state');
 });
 
-test('clicking a chip commits it, and the styles follow', () => {
+test('clicking a pin commits it, and the styles follow', () => {
   const h = harness();
   const card = h.doc.getElementById('hero-3d-card');
-  const chip = card.querySelector('[data-hero-member="dev"]');
+  const pin = card.querySelector('[data-hero-member="dev"]');
 
-  chip.dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
+  pin.dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
   assert.equal(card.dataset.heroFocus, 'dev');
-  assert.equal(chip.getAttribute('aria-pressed'), 'true');
+  assert.equal(pin.getAttribute('aria-pressed'), 'true');
   assert.equal(card.querySelector('[data-hero-member="priya"]').getAttribute('aria-pressed'), 'false');
-  assert.ok(chip.classList.contains('is-active'));
-  assert.ok(card.classList.contains('is-poked'), 'the card did not acknowledge the click');
+  assert.ok(pin.classList.contains('is-active'));
 
   // Mousing away must not undo a click.
-  chip.dispatchEvent(new h.window.MouseEvent('pointerleave', { bubbles: true }));
+  pin.dispatchEvent(new h.window.MouseEvent('pointerleave', { bubbles: true }));
   assert.equal(card.dataset.heroFocus, 'dev', 'the committed choice was lost on leave');
 });
 
@@ -387,7 +493,6 @@ test('the readout and caption are seeded, not blank, before any interaction', ()
 
 test('reduced motion keeps the picking, drops the motion', () => {
   const h = harness({ reducedMotion: true });
-  assert.equal(h.api.tilt, false);
   const card = h.doc.getElementById('hero-3d-card');
   card.querySelector('[data-hero-member="dev"]')
     .dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
@@ -395,61 +500,59 @@ test('reduced motion keeps the picking, drops the motion', () => {
     'reduced-motion users lost the member picking');
 });
 
-/* The card's middle used to be empty. The radar blips are what fills it, and
-   they are a second selector — not decoration. These fail if the blips go back
-   to being spans, or if the middle is emptied out again. */
-
-test('the card has selectable radar blips in its empty middle', () => {
+test('the phone screen keeps its three pins and the inlined globe', () => {
   const d = new JSDOM(html).window.document;
-  const blips = [...d.querySelectorAll('[data-hero-blip]')];
-  assert.equal(blips.length, 3, `expected 3 blips, found ${blips.length}`);
-  for (const blip of blips) {
-    assert.equal(blip.tagName, 'BUTTON', `${blip.className} is not a button`);
-    assert.ok(blip.getAttribute('aria-label'), 'a blip has no accessible name');
+  assert.equal(d.querySelectorAll('[data-hero-jump]').length, 3, 'the phone lost a pin');
+  // The globe must stay inline: an <img> cannot see theme tokens.
+  assert.ok(d.querySelector('.home-phone-globe path'), 'the hero globe is no longer inlined');
+});
+
+/* ------------------------------------------------------ physical materials */
+
+test('the model is lit by tokens rather than a filter chain', () => {
+  // A filter over the whole card re-rasterises the scene on the GPU; a token
+  // swap is a style recalc on a handful of elements.
+  const card = css.match(/\.home-3d \{([^}]*)\}/)[1];
+  assert.doesNotMatch(card, /filter:\s*(brightness|saturate|hue-rotate)/,
+    'the card is being lit with a filter chain again');
+  assert.match(css, /var\(--dia-key/, 'nothing reads the key light strength');
+});
+
+test('the clay, felt and water materials come from the theme, not literals', () => {
+  // check-theme enforces this too; pinning it here means a regression names the
+  // material that broke rather than a line number.
+  for (const token of ['--dia-paper', '--dia-clay', '--dia-sage', '--dia-water', '--dia-wood']) {
+    assert.ok(css.includes(`var(${token}`), `${token} is defined but never used`);
   }
-  // The radar layer must not be aria-hidden: it holds the buttons.
-  assert.equal(d.querySelector('.home-layer-radar').getAttribute('aria-hidden'), null,
-    'the radar is aria-hidden, so its blips are unreachable');
-  // Each blip needs a visible tag to answer "who is that".
-  for (const tag of d.querySelectorAll('.home-blip-tag')) {
-    assert.ok(tag.textContent.trim(), 'a blip tag is empty');
-  }
+  const plate = css.match(/\.dio-plate \{([^}]*)\}/)[1];
+  assert.match(plate, /var\(--dia-paper\)/, 'the board is not paper-coloured');
 });
 
-test('clicking a radar blip selects that member everywhere', () => {
-  const h = harness();
-  const card = h.doc.getElementById('hero-3d-card');
-  card.querySelector('[data-hero-blip="dev"]')
-    .dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
-  assert.equal(card.dataset.heroFocus, 'dev');
-  assert.equal(card.querySelector('[data-hero-readout] b').textContent, 'Dev');
-  assert.equal(card.querySelector('[data-hero-acc]').textContent, '±12 m');
-  assert.ok(card.querySelector('.home-phone-pin.p3').classList.contains('is-active'),
-    'the phone pin did not follow the blip');
-  assert.ok(card.querySelector('[data-hero-member="dev"]').classList.contains('is-active'),
-    'the chip did not follow the blip');
-  assert.equal(card.querySelector('[data-hero-blip="dev"]').getAttribute('aria-pressed'), 'true');
-});
-
-test('hovering a blip previews, leaving restores, clicking commits', () => {
-  const h = harness();
-  const card = h.doc.getElementById('hero-3d-card');
-  const blip = card.querySelector('[data-hero-blip="aarav"]');
-  blip.dispatchEvent(new h.window.MouseEvent('pointerenter', { bubbles: true }));
-  assert.equal(card.dataset.heroFocus, 'aarav');
-  blip.dispatchEvent(new h.window.MouseEvent('pointerleave', { bubbles: true }));
-  assert.equal(card.dataset.heroFocus, 'priya', 'hover leaked into the committed state');
-  blip.dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
-  blip.dispatchEvent(new h.window.MouseEvent('pointerleave', { bubbles: true }));
-  assert.equal(card.dataset.heroFocus, 'aarav', 'the committed blip was lost on leave');
-});
-
-test('the radar and route layers are present and decorative only', () => {
+test('the board has a visible paper edge from the camera angles it allows', () => {
+  // The edge is what makes it read as a solid object. All four faces of the
+  // plinth and three of the plate must exist, because the camera can orbit far
+  // enough to expose every side.
   const d = new JSDOM(html).window.document;
-  for (const sel of ['.home-layer-radar', '.home-radar-sweep', '.home-radar-ring-1',
-    '.home-radar-ring-3', '.home-layer-route', '.home-route-line']) {
-    assert.ok(d.querySelector(sel), `${sel} is missing`);
+  const faces = [...d.querySelectorAll('.dio-plinth-face')].map((el) => el.className);
+  for (const dir of ['n', 'e', 's', 'w']) {
+    assert.ok(faces.some((c) => c.includes(dir)), `the plinth has no ${dir} face`);
   }
-  assert.equal(d.querySelector('.home-radar-sweep').getAttribute('aria-hidden'), 'true');
-  assert.equal(d.querySelector('.home-layer-route').getAttribute('aria-hidden'), 'true');
+  // And its thickness is driven by the camera, so it thickens as you look from
+  // the side.
+  assert.match(css, /--plate-edge/, 'the plate edge does not react to the camera');
+  assert.match(dioramaSrc, /--plate-edge/, 'nothing ever writes the plate edge');
+});
+
+test('hero.js is cached by the service worker, and so are the new modules', () => {
+  const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+  for (const asset of ['/js/hero.js', '/js/diorama.js', '/js/sun.js']) {
+    assert.match(sw, new RegExp(`'${asset.replace(/\//g, '\\/')}'`), `${asset} is missing from the SW shell`);
+  }
+});
+
+test('the modules are loaded as modules, not inline (CSP forbids inline script)', () => {
+  assert.match(html, /<script type="module" src="\/js\/hero\.js">/);
+  assert.match(html, /<script type="module" src="\/js\/diorama\.js">/);
+  assert.match(html, /<script type="module" src="\/js\/sun\.js">/);
+  assert.ok(!/<script>(?![^]*?<\/script>\s*<\/body>)/.test(html), 'index.html gained an inline script');
 });

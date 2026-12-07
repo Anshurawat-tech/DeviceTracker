@@ -98,14 +98,25 @@ test('full-height layout survives a browser without dvh', () => {
 });
 
 test('the landing hero simplifies on a phone instead of shrinking', () => {
-  // At 360px the hero was a 3D card, a phone, three floating chips, a glow and
-  // a ripple in ~350px. Shrinking them still collided, so they are removed.
+  // At 360px the hero was a 3D card, a phone, three floating chips and a ripple
+  // in ~350px. Shrinking them still collided, so the scene simplifies instead.
+  //
+  // The diorama keeps the model — it is the whole subject — but drops the two
+  // things that need a cursor: drag-to-orbit (which fights a full-height hero's
+  // scroll) and the gimbal puck (whose 54px dial is a quarter of a phone's
+  // width). The pins stay live, so it is still something you can poke.
   const small = home.match(/@media \(max-width: 620px\) \{([\s\S]*?)\n\}/);
   assert.ok(small, 'there is no phone breakpoint for the hero');
-  assert.match(small[1], /\.home-chip \{ display: none; \}/,
-    'the floating chips still crowd the hero on a phone');
   assert.match(small[1], /\.home-3d \{[^}]*transform: none/,
     'the hero card is still tilted 3D at phone width, which clips its corners');
+  assert.match(small[1], /\.dio-board \{ pointer-events: none/,
+    'drag-to-orbit still eats the phone scroll gesture');
+  assert.match(small[1], /\.dio-pin \{ pointer-events: auto/,
+    'turning off board dragging also turned off the pins');
+  assert.match(small[1], /\.dio-gimbal \{ display: none/,
+    'the 54px gimbal is still crowding a 360px hero');
+  assert.match(small[1], /\.dio-pin-head \{[^}]*width: 24px/,
+    'the pins are still 20px tap targets on a phone');
 });
 
 test('the access matrix is usable at phone width', () => {
