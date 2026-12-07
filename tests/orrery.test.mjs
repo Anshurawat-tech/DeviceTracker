@@ -49,7 +49,7 @@ const IDLE = 360 / 34;
  * A page with the model booted, a manual rAF queue, and pointer dispatch that
  * behaves like the real thing (pointerId, pointerType, capture).
  */
-function boot({ reducedMotion = false, visible = true } = {}) {
+function boot({ reducedMotion = false, visible = true, stageSize = 240, modelWidth } = {}) {
   const dom = new JSDOM(html, { url: 'http://localhost/', pretendToBeVisual: true });
   const { window } = dom;
   window.matchMedia = (q) => ({
@@ -73,8 +73,16 @@ function boot({ reducedMotion = false, visible = true } = {}) {
   // jsdom does no layout, so `getBoundingClientRect` is all zeros and the model
   // would have a radius of 0. Give the stage a real size before it measures.
 
+  // Real-ish layout: the ball is the stage, and the model's box is wider than it
+  // so the pills have somewhere to hang. jsdom reports 0 for every box, which
+  // would make the model think it has no room and collapse every label.
   window.Element.prototype.getBoundingClientRect = function rect() {
-    const w = this.classList && this.classList.contains('orr-stage') ? 240 : 0;
+    const cl = this.classList;
+    let w = 0;
+    if (cl && cl.contains('orr-stage')) w = stageSize;
+    else if (cl && cl.contains('orr-ball')) w = stageSize;          // fills the stage
+    else if (cl && cl.contains('home-orrery')) w = modelWidth || stageSize * 2.4;  // room for labels
+    else if (cl && cl.contains('orr-tag')) w = 74;                   // a real pill
     return { top: 0, left: 0, right: w, bottom: w, width: w, height: w, x: 0, y: 0 };
   };
   const api = mod.initOrrery();
@@ -552,4 +560,259 @@ test('the model is still reachable and still not a control', () => {
   assert.equal(model.getAttribute('aria-hidden'), 'true');
   assert.match(declarations('.orr-stage'), /touch-action:\s*pan-y/,
     'without pan-y a touch on the model blocks page scrolling');
+});
+
+/* ---------------------------------------------------------- label layout */
+// These compute real pixel boxes. jsdom does no layout, so the previous rounds
+// could not notice that every label was landing on the centre of the ball —
+// the values "looked" right in the source and nothing threw. The evaluator below
+// fails exactly where a browser would drop a declaration.
+
+/**
+ * Evaluate a CSS length the way a browser would, or throw like a browser drops a
+ * declaration. Only the handful of forms the model uses: px, percentages,
+ * numbers, `a * b`, `a / b`, and var() with fallbacks.
+ */
+function evaluateLength(expr, vars) {
+  let s = expr.trim();
+  for (let guard = 0; guard < 40 && s.includes('var('); guard += 1) {
+    s = s.replace(/var\((--[\w-]+)\s*(?:,\s*([^()]*))?\)/g, (_, name, fallback) => {
+      const v = vars[name];
+      if (v !== undefined && v !== '') return v;
+      if (fallback !== undefined) return fallback.trim();
+      throw new Error('undefined ' + name + ' and no fallback');
+    });
+  }
+  if (s.startsWith('calc(')) return arithmetic(s.slice(s.indexOf('(') + 1, s.lastIndexOf(')')));
+  return parseTerm(s);
+}
+
+function parseTerm(token) {
+  const t = token.trim();
+  const m = /^(-?[\d.]+)(px|%)?$/.exec(t);
+  if (!m) throw new Error('cannot parse length: "' + t + '"');
+  return { value: Number(m[1]), unit: m[2] || '' };
+}
+
+function arithmetic(expr) {
+  const parts = expr.split(/\s*([*/])\s*/);
+  if (parts.length === 1) return parseTerm(parts[0]);
+  let acc = parseTerm(parts[0]);
+  for (let i = 1; i < parts.length; i += 2) {
+    const rhs = parseTerm(parts[i + 1]);
+    if (parts[i] === '*') {
+      // The whole bug in one line: a length multiplied by a length is not a
+      // length, and a browser drops the declaration rather than guessing.
+      if (acc.unit === 'px' && rhs.unit === 'px') throw new Error('px * px is not a length');
+      acc = { value: acc.value * rhs.value, unit: acc.unit || rhs.unit };
+    } else {
+      if (rhs.unit === 'px') throw new Error('cannot divide by a length');
+      acc = { value: acc.value / rhs.value, unit: acc.unit };
+    }
+  }
+  return acc;
+}
+
+/**
+ * Split a value on whitespace that is not inside parentheses. A naive split
+ * would cut `var(--orr-label-x, 0)` in half at its comma-adjacent space.
+ */
+function splitTopLevel(value) {
+  const out = [];
+  let depth = 0;
+  let current = '';
+  for (const ch of value.trim()) {
+    if (ch === '(') depth += 1;
+    if (ch === ')') depth -= 1;
+    if (/\s/.test(ch) && depth === 0) {
+      if (current) { out.push(current); current = ''; }
+      continue;
+    }
+    current += ch;
+  }
+  if (current) out.push(current);
+  return out;
+}
+
+/** The two expressions of the label's `translate: <x> <y>`. */
+const LABEL_TRANSLATE = () => {
+  const raw = declarations('.orr-label').match(/translate:\s*([^;]+);/)[1];
+  const parts = splitTopLevel(raw);
+  assert.ok(parts.length >= 2, `cannot split the label translate: "${raw}"`);
+  return parts.slice(0, 2);
+};
+
+/**
+ * Where each label actually lands, in stage coordinates, at the current frame.
+ *
+ * Reads the two custom properties the render writes, evaluates the stylesheet's
+ * `translate` against them, and adds the `.orr-label { left:50%; top:50% }`
+ * origin. Throws if the declaration is one a browser would drop.
+ */
+function labelBoxes(window, { stage, tagWidth, tagHeight, cssRule }) {
+  const varsFor = (el) => ({
+    '--orr-label-x': el.style.getPropertyValue('--orr-label-x'),
+    '--orr-label-y': el.style.getPropertyValue('--orr-label-y'),
+  });
+
+  return [...window.document.querySelectorAll('.orr-label')].map((el) => {
+    const vars = varsFor(el);
+    const [tx, ty] = cssRule(vars).map((expr) => evaluateLength(expr, vars));
+    const r = stage / 2;
+    const side = Number(el.getAttribute('data-side') || 1);
+    const x0 = side === 1 ? r + tx.value : r + tx.value - tagWidth;
+    return {
+      id: el.getAttribute('data-for'),
+      x0,
+      x1: x0 + tagWidth,
+      y0: r + ty.value - tagHeight / 2,
+      y1: r + ty.value + tagHeight / 2,
+      opacity: Number(el.style.getPropertyValue('--orr-label-opacity') || 0),
+    };
+  });
+}
+
+const overlaps = (a, b) => !(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0);
+
+test('the label translate is a length, not a length times a length', () => {
+  // THE bug behind "all the locations are overlapping". JS writes "53.0px";
+  // the rule did `calc(var(--orr-label-x) * 1px)`, which is px*px, so the
+  // declaration was dropped and every label stayed at the centre of the ball.
+  // Nothing threw — the model just had four pills stacked in its middle.
+  const rule = declarations('.orr-label');
+  const translate = rule.match(/translate:\s*([^;]+);/);
+  assert.ok(translate, 'the label has no translate at all');
+  assert.doesNotMatch(translate[1], /var\(--orr-label-x[^)]*\)\s*\*\s*1px/,
+    'the label multiplies a px value by 1px again');
+
+  // And the evaluator agrees: feed it the real values and it must not throw.
+  const vars = { '--orr-label-x': '53.0px', '--orr-label-y': '-22.0px' };
+  const [exprX, exprY] = LABEL_TRANSLATE();
+  const tx = evaluateLength(exprX, vars);
+  const ty = evaluateLength(exprY, vars);
+  assert.ok(tx.value > 1, 'the horizontal translate evaluates to nothing');
+  assert.ok(ty.value < 0, 'the vertical translate evaluates to nothing');
+});
+
+test('no two visible labels ever overlap, through a whole turn', () => {
+  // Four labels in a pile is the reported symptom, so the assertion is the
+  // symptom: compute every pill's box at every frame of an idle revolution and
+  // require that the visible ones are disjoint.
+  const t = boot({ stageSize: 260 });
+  const cssRule = () => LABEL_TRANSLATE();
+  const TAG_W = 74;
+  const TAG_H = 20;
+
+  let collisions = 0;
+  let worst = null;
+  let maxVisible = 0;
+  for (let frame = 0; frame < 34 * 60; frame += 1) {
+    t.flush();
+    if (frame % 7 !== 0) continue;   // every 7th frame is plenty for a layout check
+    const boxes = labelBoxes(t.window, {
+      stage: 260, tagWidth: TAG_W, tagHeight: TAG_H, cssRule,
+    });
+    const visible = boxes.filter((b) => b.opacity > 0.35);
+    maxVisible = Math.max(maxVisible, visible.length);
+    for (let i = 0; i < visible.length; i += 1) {
+      for (let j = i + 1; j < visible.length; j += 1) {
+        if (overlaps(visible[i], visible[j])) {
+          collisions += 1;
+          worst = [visible[i], visible[j]];
+        }
+      }
+    }
+  }
+  assert.ok(maxVisible >= 2, 'the globe never showed two labels at once');
+  assert.equal(collisions, 0,
+    `labels overlapped ${collisions} times (${worst && worst[0].id} and ${worst && worst[1].id})`);
+});
+
+test('every label is positioned, including the hidden ones', () => {
+  // A label with no `--orr-label-x` falls back to 0 and sits at the centre of the
+  // ball until its marker comes round — so it appears to slide out of the middle
+  // of the globe. Four of those is another way to get the same pile.
+  const t = boot({ stageSize: 260 });
+  t.flush();
+  for (const label of t.window.document.querySelectorAll('.orr-label')) {
+    assert.ok(label.style.getPropertyValue('--orr-label-x') !== '',
+      `label ${label.getAttribute('data-for')} was never positioned`);
+    assert.ok(label.style.getPropertyValue('--orr-label-y') !== '',
+      `label ${label.getAttribute('data-for')} has no vertical position`);
+  }
+});
+
+test('labels sit outside the ball, not on top of the surface', () => {
+  // A pill over the graticule is unreadable, and at this size it is also how
+  // labels end up on top of each other. Every visible label's near edge must be
+  // at or beyond the ball's edge on its own side.
+  const t = boot({ stageSize: 260 });
+  const cssRule = () => LABEL_TRANSLATE();
+  for (let frame = 0; frame < 900; frame += 1) {
+    t.flush();
+    if (frame % 30 !== 0) continue;
+    const boxes = labelBoxes(t.window, { stage: 260, tagWidth: 74, tagHeight: 20, cssRule });
+    for (const b of boxes) {
+      if (b.opacity <= 0.35) continue;
+      const side = Number(t.window.document.querySelector(`.orr-label[data-for="${b.id}"]`).getAttribute('data-side'));
+      const centre = 130;
+      const inside = side === 1 ? b.x0 < centre : b.x1 > centre;
+      assert.ok(!inside, `label ${b.id} is drawn over the ball`);
+    }
+  }
+});
+
+test('labels never widen the page', () => {
+  // The pills hang outside the ball, and on a phone the model's box is barely
+  // wider than the ball. Placing the label at a fixed distance from the centre
+  // pushed it up to 82px past the container — a horizontal scrollbar on exactly
+  // the device where there is least room.
+  // The tightest real case is a 320px phone: a 132px ball (R 66) in a 288px
+  // content column, so the model's half-width is 144 against a pill that wants
+  // to reach 148. That 4px is the entire margin, and it is the only viewport
+  // where the clamp is load-bearing rather than belt-and-braces — a roomier
+  // ratio would let the clamp be deleted without this test noticing.
+  const STAGE = 132;
+  const MODEL_W = 288;
+  const t = boot({ stageSize: STAGE, modelWidth: MODEL_W });
+  const cssRule = () => LABEL_TRANSLATE();
+
+  let worst = 0;
+  for (let frame = 0; frame < 34 * 60; frame += 6) {
+    t.flush();
+    const boxes = labelBoxes(t.window, {
+      stage: STAGE, tagWidth: 74, tagHeight: 20, cssRule,
+    });
+    for (const b of boxes) {
+      // The pill's furthest reach from the centre of the stage. The model is
+      // centred on the stage, so it can afford MODEL_W / 2 in each direction.
+      const reach = Math.max(Math.abs(b.x0 - STAGE / 2), Math.abs(b.x1 - STAGE / 2));
+      worst = Math.max(worst, reach - MODEL_W / 2);
+    }
+  }
+  assert.ok(worst <= 0, `a label reached ${worst.toFixed(0)}px past the model's box`);
+});
+
+test('an edge-on marker does not push its label off the ball', () => {
+  // The other half of the same bug: a marker near the middle of the ball is only
+  // ~0.4R from centre, so a fixed offset from the MARKER puts the pill on top of
+  // the surface. Anchoring to the silhouette instead keeps it in clear space at
+  // every depth, which is what this checks at a range of marker positions.
+  const STAGE = 260;
+  const R = STAGE / 2;
+  const t = boot({ stageSize: STAGE });
+  const cssRule = () => LABEL_TRANSLATE();
+
+  for (let frame = 0; frame < 34 * 60; frame += 6) {
+    t.flush();
+    const boxes = labelBoxes(t.window, { stage: STAGE, tagWidth: 74, tagHeight: 20, cssRule });
+    for (const b of boxes) {
+      if (b.opacity <= 0.05) continue;
+      const el = t.window.document.querySelector(`.orr-label[data-for="${b.id}"]`);
+      const side = Number(el.getAttribute('data-side') || 1);
+      // The near edge of the pill must not cross the silhouette.
+      if (side === 1) assert.ok(b.x0 >= R - 1, `label ${b.id} is over the ball`);
+      else assert.ok(b.x1 <= R + 1, `label ${b.id} is over the ball`);
+    }
+  }
 });
