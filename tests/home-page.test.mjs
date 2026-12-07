@@ -88,6 +88,61 @@ test('the class used by each new block is styled', () => {
   assert.match(homeCss, /\.home-included \{ grid-template-columns: repeat\(3, 1fr\); \}/);
 });
 
+test('feature cards keep the horizontal layout that fixed the dead space', () => {
+  /**
+   * These cards were vertical once: icon above text, stretched to the tallest
+   * card in the row, text top-aligned. With nine of them that left ~100px of
+   * empty underside on the short ones and read as a wall of boxes.
+   *
+   * The fix is that the icon occupies a grid *column*, which is what removes
+   * the need for equal heights to look deliberate. Reverting any one of these
+   * properties brings the problem back without breaking anything visible, so
+   * they are pinned together.
+   */
+  const ruleOf = (sel) => {
+    const re = new RegExp(`(?:^|\\n)\\${sel.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`);
+    const m = homeCss.match(re);
+    return m ? m[1] : '';
+  };
+
+  const card = ruleOf('.home-feature');
+  assert.match(card, /display:\s*grid/, 'the card is a grid of icon + text');
+  assert.match(card, /grid-template-columns:\s*40px/, 'the icon has its own column');
+
+  const icon = ruleOf('.home-feature-icon');
+  assert.match(icon, /grid-row:\s*1\s*\/\s*span\s*2/, 'the icon spans the title and body rows');
+  assert.match(icon, /margin:\s*0/, 'no vertical margin — the grid row provides the offset');
+
+  const body = ruleOf('.home-feature p');
+  assert.match(body, /max-width:\s*46ch/, 'the line length stays readable');
+
+  // Nine cards at three per row is what made the wall. Two wider columns.
+  const wide = homeCss.slice(homeCss.indexOf('@media (min-width: 900px)'));
+  assert.ok(!wide.includes('.home-features'), 'no three-column override at the wide breakpoint');
+
+  // Colours must stay tokens; check:theme enforces this too, but a literal here
+  // is the specific mistake that is easy to make when hand-tuning a gradient.
+  for (const [name, block] of Object.entries({ card, icon })) {
+    assert.doesNotMatch(block, /#[0-9a-f]{3,8}\b/i, `${name} hard-codes a colour`);
+  }
+});
+
+test('every feature card has the same child order', () => {
+  // The grid places the icon with grid-row/grid-column, so a card with its
+  // icon or body in a different order would place its text in the icon column.
+  const grid = home.slice(home.indexOf('class="home-features"'), home.indexOf('id="home-included"'));
+  const cards = grid.split('<article class="home-feature">').slice(1);
+  assert.equal(cards.length, 9);
+  for (const card of cards) {
+    // Lookahead for a tag delimiter, not \b: the span's class attribute ends in a
+    // quote, so there is no word boundary between it and ">".
+    const order = [...card.matchAll(/<(span class="home-feature-icon"|h3|p)(?=[\s>])/g)]
+      .map((m) => m[1].split(' ')[0]);
+    assert.deepEqual(order.slice(0, 3), ['span', 'h3', 'p'],
+      `unexpected child order in a feature card: ${order.join(', ')}`);
+  }
+});
+
 test('no block is marked as the alternate background twice in a row', () => {
   // Two adjacent .home-section-alt bands read as one giant block and lose the
   // separation the alternating background exists to create.
