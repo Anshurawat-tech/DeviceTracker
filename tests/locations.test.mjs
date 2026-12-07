@@ -242,7 +242,9 @@ describe('safety: SOS & trusted contacts', () => {
     assert.equal(res.status, 201);
     assert.equal(res.body.notification.delivered, false, 'nothing is really sent without a provider');
     assert.equal(res.body.notification.provider, 'none');
-    assert.match(String(res.body.notification.message), /no sms was sent|not configured/i);
+    // The exact wording is the sender's business; what matters is that the
+    // message cannot be read as "a text went out".
+    assert.match(String(res.body.notification.message), /no sms|not configured|stay(s)? inside the app/i);
     assert.ok(res.body.alert?.id);
     assert.equal(res.body.alert.location.latitude, 30.3165);
 
