@@ -220,11 +220,42 @@ export const config = {
     cacheTtlSeconds: Math.max(int(process.env.ROUTING_CACHE_TTL_SECONDS, 120), 10),
   },
 
+  /**
+   * Outbound SMS for SOS alerts and family join requests.
+   *
+   * `provider` decides everything. `none` is the default and keeps the app
+   * entirely local: alerts land in the app and no phone buzzes. Twilio and
+   * Textbelt are the two real senders.
+   *
+   * Twilio needs three values, which is why `accountSid` is separate from
+   * `apiKey`: `apiKey` is the secret, and `apiKeySid` says which kind of
+   * secret it is. Left blank, the console auth token is used, which is how
+   * most people start. Setting both to an API key/SID pair lets a deployment
+   * run on a key scoped to messages:create rather than the account token.
+   *
+   * `appUrl` is baked into every message because an SMS is read on a lock
+   * screen, away from the browser it came from — a relative link is no use.
+   */
   notifications: {
     provider: (process.env.NOTIFY_PROVIDER || 'none').toLowerCase(),
     apiKey: process.env.NOTIFY_API_KEY || '',
+    apiKeySid: process.env.NOTIFY_API_KEY_SID || '',
+    accountSid: process.env.NOTIFY_ACCOUNT_SID || '',
     from: process.env.NOTIFY_FROM || '',
+    // Twilio caps a message at 1600 characters and bills per 160-char
+    // segment. 480 is three segments: enough for an SOS with a custom note,
+    // short enough that nobody pays for a small essay.
+    maxLength: Math.max(int(process.env.NOTIFY_MAX_LENGTH, 480), 40),
+    timeoutMs: Math.max(int(process.env.NOTIFY_TIMEOUT_MS, 8000), 1000),
+    // If the app's public address is not known from ALLOWED_ORIGINS, this is
+    // what gets pasted into the SMS. Empty means messages carry no link.
+    appUrl: (process.env.NOTIFY_APP_URL || process.env.APP_ORIGIN || '').replace(/\/$/, ''),
+    // Addresses that always get an SOS, even with no family joined — a
+    // last-resort channel when the phone that raised it has no family yet.
     sosRecipients: (process.env.NOTIFY_SOS_RECIPIENTS || '').split(',').map((s) => s.trim()).filter(Boolean),
+    // Join requests are opt-in: they are not emergencies, and an SMS per
+    // stranger who mistypes an invite code is a way to burn credit.
+    notifyJoinRequests: bool(process.env.NOTIFY_JOIN_REQUESTS, true),
   },
 
   demoMode: bool(process.env.DEMO_MODE, false),
@@ -325,6 +356,28 @@ export function validateConfig() {
   }
   if (!['scrypt', 'pbkdf2'].includes(config.passwordAlgo)) {
     problems.push('PASSWORD_HASH_ALGO must be scrypt or pbkdf2.');
+  }
+  // A provider that is named but cannot work is worse than no provider: the UI
+  // would tell a person their family had been texted when nothing was sent.
+  // Fail at boot instead, where the message is easy to act on.
+  const notify = config.notifications;
+  if (!['none', 'twilio', 'textbelt'].includes(notify.provider)) {
+    problems.push('NOTIFY_PROVIDER must be one of none, twilio, textbelt.');
+  } else if (notify.provider === 'twilio') {
+    if (!notify.accountSid) problems.push('NOTIFY_ACCOUNT_SID is required when NOTIFY_PROVIDER=twilio.');
+    if (!notify.apiKey) problems.push('NOTIFY_API_KEY is required when NOTIFY_PROVIDER=twilio (the auth token or an API key secret).');
+    if (!notify.from) problems.push('NOTIFY_FROM is required when NOTIFY_PROVIDER=twilio (the sender number, in E.164).');
+    else if (!/^\+[1-9]\d{6,14}$/.test(notify.from)) problems.push('NOTIFY_FROM must be an E.164 number, e.g. +14155238886.');
+  } else if (notify.provider === 'textbelt') {
+    if (!notify.apiKey) problems.push('NOTIFY_API_KEY is required when NOTIFY_PROVIDER=textbelt.');
+  }
+  // Twilio's REST path is built from the account SID, so a wrong-shaped value
+  // produces a 404 that reads like a permissions error.
+  if (notify.accountSid && !/^AC[0-9a-f]{32}$/i.test(notify.accountSid)) {
+    problems.push('NOTIFY_ACCOUNT_SID must look like AC followed by 32 hex characters.');
+  }
+  if (notify.notifyJoinRequests && notify.provider !== 'none' && !notify.appUrl) {
+    problems.push('NOTIFY_APP_URL (or APP_ORIGIN) must be set when SMS is enabled, so messages carry a working link.');
   }
   if (problems.length) {
     const err = new Error(`Invalid configuration:\n - ${problems.join('\n - ')}`);

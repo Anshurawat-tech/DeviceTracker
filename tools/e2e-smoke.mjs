@@ -211,7 +211,9 @@ async function main() {
   const sos = await host.post('/api/safety/sos', { latitude: 30.3165, longitude: 78.0322, message: 'Need help' });
   check('SOS creates an alert', sos.status === 201, `status ${sos.status}`);
   check('no real SMS is sent without a provider', sos.body?.notification?.delivered === false);
-  check('SOS explains demo mode', /demo|not configured/i.test(String(sos.body?.notification?.message)));
+  // The wording may change; the promise that counts is that the message cannot
+  // be read as "your family was texted" when no provider is set.
+  check('SOS says where the alert went', /no sms|not configured|inside the app/i.test(String(sos.body?.notification?.message)));
   const alerts = await host.get('/api/safety/alerts');
   check('alert appears in the alert list', (alerts.body?.alerts?.length ?? 0) >= 1);
 

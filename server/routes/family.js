@@ -1,14 +1,35 @@
 /** Family server routes: create, join, state, members, approvals, permissions, settings. */
 import express from 'express';
+import { config } from '../config.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { asyncHandler } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { validateFamilyName, validateId } from '../lib/validate.js';
 import * as familyService from '../services/familyService.js';
+import * as alertRecipients from '../services/alertRecipients.js';
+import { appLink, joinMessage, sendSmsBatch, smsConfigured } from '../services/notifications.js';
 import { requireAuth } from '../services/authService.js';
 
 const router = express.Router();
 router.use(requireAuth);
+
+/**
+ * Does the host want a text about a stranger asking to join?
+ *
+ * Only the host can approve, so only the host is told, and never about their
+ * own request. Returns whether an SMS actually went out, for the response the
+ * requester sees.
+ */
+async function notifyHostOfJoinRequest({ familyId, userId, userName, familyName }) {
+  if (!config.notifications.notifyJoinRequests || !smsConfigured()) return false;
+
+  const recipients = await alertRecipients.joinRequestRecipients({ familyId, userId });
+  if (recipients.length === 0) return false;
+
+  const text = joinMessage({ name: userName, familyName, appUrl: appLink('members') });
+  const result = await sendSmsBatch({ recipients, body: text });
+  return result.sent > 0;
+}
 
 /* ------------------------------------------------------------------ create */
 router.post(
@@ -37,8 +58,28 @@ router.post(
       inviteCodeInput: req.body?.inviteCode,
     });
     logger.info('family.join_requested', { familyId: result.familyId, userId: req.user.id });
+
+    /*
+     * Tell the host, but never let it cost them the request.
+     *
+     * The in-app pending badge is the source of truth and is already written at
+     * this point. The SMS is a convenience on top; if the provider is down or
+     * the host has no number, the request still stands. So this is deliberately
+     * not awaited into the response path's failure cases.
+     */
+    const notified = await notifyHostOfJoinRequest({
+      familyId: result.familyId,
+      userId: req.user.id,
+      userName: req.user.name,
+      familyName: result.familyName,
+    }).catch((err) => {
+      logger.warn('notification.join_request_failed', { familyId: result.familyId, err: err.message });
+      return false;
+    });
+
     res.status(201).json({
       ...result,
+      notified,
       message: 'Request sent. The host must approve you before you can see live locations.',
     });
   }),

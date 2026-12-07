@@ -28,6 +28,14 @@ let currentView = 'overview';
 let geoUnsub = null;
 let tickTimer = null;
 let contactsCache = null;
+/**
+ * What the server says about SMS, from the trusted-contacts payload.
+ *
+ * The safety screen used to assert "no SMS is sent" unconditionally. That was
+ * true when nothing could send one; now it is only true when the server has no
+ * provider, so the copy has to come from the server.
+ */
+let smsCache = null;
 let contactsError = null;
 let sessionsCache = null;
 let sessionsError = null;
@@ -502,7 +510,7 @@ function renderCurrentView() {
       views.renderMembers($('#members-content'));
       break;
     case 'safety':
-      views.renderSafety($('#safety-content'), { contacts: contactsCache, contactsError });
+      views.renderSafety($('#safety-content'), { contacts: contactsCache, contactsError, sms: smsCache });
       break;
     case 'permissions':
       views.renderPermissions($('#permissions-content'));
@@ -805,7 +813,7 @@ async function doLogout() {
   geo.stopWatch();
   realtime.disconnect();
   await data.logout();
-  contactsCache = null; sessionsCache = null; healthCache = null;
+  contactsCache = null; sessionsCache = null; healthCache = null; smsCache = null;
   closeModal();
   showAuth();
   $('#login-password').value = '';
@@ -1340,7 +1348,9 @@ function openSosModal() {
         <input class="input" id="sos-message" maxlength="200" placeholder="e.g. Need help near the market" />
       </div>
       ${!pos ? `<div class="alert alert-warn" style="text-align:left">${icon('info')}<div>No location yet — press “Send location with alert” to attach coordinates (this asks for permission once).</div></div>` : ''}
-      <div class="alert alert-warn" style="text-align:left">${icon('alert-triangle')}<div>Demo mode: an in-app alert is sent. No SMS is delivered unless a notification provider is configured on the server.</div></div>
+      <div class="alert alert-warn" style="text-align:left">${icon('alert-triangle')}<div>${smsCache?.configured
+        ? 'Your family is alerted in the app, and approved members plus your trusted contacts get a text message.'
+        : 'Your family is alerted in the app. No text message is sent because the server has no SMS provider configured.'}</div></div>
     </div>`,
     actions: [
       { label: 'Cancel', value: 'cancel', variant: 'btn-ghost' },
@@ -1416,6 +1426,10 @@ async function loadContacts() {
   try {
     const result = await data.loadContacts();
     contactsCache = result.contacts || [];
+    smsCache = {
+      configured: Boolean(result.notificationsConfigured),
+      message: result.notificationsMessage || null,
+    };
     contactsError = null;
   } catch (err) {
     contactsError = err.message;

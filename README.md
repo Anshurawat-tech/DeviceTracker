@@ -132,11 +132,54 @@ can point them at your own tile server. The service worker caches tiles cache-fi
 last-known positions.
 
 ### Safety
-- **SOS** creates a real alert visible to the whole family (live-pushed). It sends **no SMS**
-  unless you configure a notification provider — until then it shows a demo confirmation and
-  says so explicitly.
+- **SOS** creates a real alert visible to the whole family (live-pushed). With an SMS
+  provider configured it **also texts every approved family member and the sender's own
+  trusted contacts** — see [SMS notifications](#sms-notifications) below. Without one, it
+  says plainly that the alert stayed in the app.
 - Trusted contacts (encrypted phone numbers, up to 10).
 - Alert history with resolve.
+
+#### SMS notifications
+
+Off by default. Nothing is sent and nothing is billed until you set `NOTIFY_PROVIDER`.
+
+```bash
+# Twilio — real delivery
+NOTIFY_PROVIDER=twilio
+NOTIFY_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+NOTIFY_API_KEY=<auth token, or an API key secret starting with SK>
+NOTIFY_FROM=+14155238886          # your sender number, E.164
+NOTIFY_APP_URL=https://your-app.example
+
+# or Textbelt — one key, shared sender, small free quota
+NOTIFY_PROVIDER=textbelt
+NOTIFY_API_KEY=<textbelt key>
+NOTIFY_APP_URL=https://your-app.example
+```
+
+What gets sent, and to whom:
+
+| Event | Recipients |
+| --- | --- |
+| SOS raised | Approved family members (except the raiser), plus the raiser's own trusted contacts |
+| Join request | The family host only — the one person who can approve it |
+
+Guarantees worth knowing, because they are the point of the feature:
+
+- **A number is texted once per event**, even if that person is both a member and a saved contact.
+- **A bad number never blocks the others.** If one of five phones is malformed, four still ring.
+- **"Sent" means a provider returned a message id.** Textbelt answers `200` with
+  `success:false` for a bad key or an empty quota; that is reported as a failure, not a delivery.
+- **A missing credential is not a silent failure.** `NOTIFY_PROVIDER=twilio` without a key
+  fails at boot rather than at the moment someone presses SOS.
+- **Phone numbers are masked in logs** (`+91••••••3210`).
+
+An SMS is read on a lock screen with no browser context, so every message carries an
+absolute link built from `NOTIFY_APP_URL` and opens the app on the right tab.
+
+`NOTIFY_JOIN_REQUESTS=false` keeps join requests in-app only. `NOTIFY_SOS_RECIPIENTS`
+adds comma-separated numbers that always receive an SOS, as a last resort for a family
+with no numbers on file.
 
 ### Dashboard
 Dark navy interface with six sections — **Overview, Live map, Members, Safety, Permissions,

@@ -528,7 +528,7 @@ export function renderMembers(root) {
 }
 
 /* ---------------------------------------------------------------- safety */
-export function renderSafety(root, { contacts = null, contactsError = null } = {}) {
+export function renderSafety(root, { contacts = null, contactsError = null, sms = null } = {}) {
   const fs = state.familyState;
   const me = myMember();
   const alerts = state.alerts || [];
@@ -547,10 +547,12 @@ export function renderSafety(root, { contacts = null, contactsError = null } = {
             </button>
             <div class="grow">
               <strong class="small">Hold nothing back — tell your family instantly.</strong>
-              <p class="tiny muted" style="margin-top:4px">${canSos ? 'You will be asked to confirm before anything is sent. No real SMS is sent unless a notification provider is configured.' : 'Join an approved family server to enable SOS.'}</p>
+              <p class="tiny muted" style="margin-top:4px">${canSos ? `You will be asked to confirm before anything is sent. ${sms?.configured ? 'Approved members and your trusted contacts get a text message.' : 'No SMS provider is set up, so the alert stays inside the app.'}` : 'Join an approved family server to enable SOS.'}</p>
             </div>
           </div>
-          <div class="alert alert-info">${icon('info')}<div>Demo mode: SOS shows an in-app confirmation to your family. Connect a notification provider (Twilio/Textbelt) via environment variables for real SMS.</div></div>
+          ${sms?.configured
+            ? `<div class="alert alert-success">${icon('check-circle')}<div>${esc(sms.message || 'SMS is enabled.')} Every raised SOS texts approved family members and your trusted contacts.</div></div>`
+            : `<div class="alert alert-info">${icon('info')}<div>Alerts stay inside the app. Set NOTIFY_PROVIDER to twilio or textbelt on the server to also send real SMS.</div></div>`}
         </div>
       </div>
       <div class="card">
