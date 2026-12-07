@@ -201,9 +201,27 @@ test('a plane below the middle tips its top away, one above tips it toward you',
   at(t, faqCentre - 450 + 420);          // FAQ well above the middle
   assert.ok(tiltOf('home-faq') < 0, `a plane above the middle must tip negative (got ${tiltOf('home-faq')})`);
 
-  at(t, faqCentre - 450);                // and flat when centred
-  const heroNow = tiltOf('home');
-  assert.ok(heroNow < 0, `the hero, now far above, must tip negative (got ${heroNow})`);
+  // Both signs at one scroll position: the hero is the topmost plane and can
+  // never be below the middle, so the positive case comes from the next section
+  // down. At scroll 300 the middle of the viewport is at 750; the hero's centre
+  // is 360 (above) and How-it-works' is 1080 (below). Both are inside the
+  // 558px range, so both are written.
+  at(t, 300);
+  const heroHigh = tiltOf('home');
+  const howLow = tiltOf('home-how');
+  assert.ok(heroHigh < 0, `a plane above the middle must tip negative (got ${heroHigh})`);
+  assert.ok(howLow > 0, `a plane below the middle must tip positive (got ${howLow})`);
+  assert.ok(Math.abs(heroHigh) <= 8.51 && Math.abs(howLow) <= 8.51, 'tilt escaped its clamp');
+
+  // Past one full range the plane is off screen, and depth.js stops writing to
+  // it rather than doing four setProperty calls per frame on something nobody
+  // can see. Nothing is cleared, so the last value is whatever it had while
+  // visible — `--depth-on` on the stage is what zeroes it out at rest.
+  at(t, 450 + 700);
+  assert.equal(t.stageEl.style.getPropertyValue('--depth-on'), '1',
+    'the stage stopped applying the written transforms');
+  const skipped = t.planes.filter((p) => tiltOf(p.id) !== 0 && Math.abs(tiltOf(p.id)) > 8.51);
+  assert.equal(skipped.length, 0, 'a plane was tilted past its clamp');
 
   // Bring the FAQ to the middle: it must flatten.
   at(t, faq.offsetTop + 360 - 450);
@@ -244,16 +262,32 @@ test('the reading position is held flat through the middle of the pass', async (
 test('planes recede, shrink and veiling at the edge of their pass', async () => {
   const t = stage();
   await t.reveal();
-  at(t, 0);
+  // Sample a plane inside its pass, not past the end of it. Beyond one tilt
+  // range the plane is off screen and depth.js stops writing to it — see the
+  // skip in paint(). The stack here is seven 720px boxes, so the FAQ centre
+  // sits at 3960 and the middle of the viewport is scroll + 450. An earlier
+  // version of this test assumed a 630px centre (the real page's layout) and so
+  // sampled a plane that was already off screen and correctly left flat.
   const faq = t.planes.find((p) => p.id === 'home-faq');
-  const z = Number(faq.style.getPropertyValue('--p-z'));
+  const faqCentre = faq.offsetTop + faq.offsetHeight / 2;
+  const zAt = (y) => {
+    at(t, y);
+    return Number(t.planes.find((p) => p.id === 'home-faq').style.getPropertyValue('--p-z'));
+  };
+
+  const farY = faqCentre - 450 - 420;    // 420px below the middle, dist ~0.75
+  const z = zAt(farY);
   const scale = Number(faq.style.getPropertyValue('--p-scale'));
   const veil = Number(faq.style.getPropertyValue('--p-veil'));
 
-  assert.ok(z < -80, `a distant plane must recede (got ${z}px)`);
-  assert.ok(scale < 0.99, `a distant plane must shrink (got ${scale})`);
-  assert.ok(veil < 0.85, `a distant plane must veil (got ${veil})`);
+  assert.ok(z < -40, `a plane away from the middle must recede (got ${z}px)`);
+  assert.ok(scale < 0.99, `a plane away from the middle must shrink (got ${scale})`);
+  assert.ok(veil < 0.95, `a plane away from the middle must veil (got ${veil})`);
   assert.ok(veil > 0.5, `the veil must not black the plane out (got ${veil})`);
+
+  // Closer to the middle the recede relaxes. (Numerically smaller magnitude.)
+  const nearZ = zAt(faqCentre - 450 - 200);
+  assert.ok(nearZ > z, 'a plane nearer the middle must recede less than one further out');
 });
 
 test('the camera rises as the page is scrolled, and never past its budget', async () => {
