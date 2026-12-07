@@ -234,6 +234,18 @@ async function loadModule(file) {
 window.__fcImport = loadModule;
 
 let bootError = null;
+// Load the marketing page's own modules first, in the order index.html requests
+// them. They were previously not loaded at all, so a failure in hero.js or
+// depth.js could never surface here — the tool reported "boots cleanly" for a
+// page that would have thrown in a browser.
+for (const mod of ['hero.js', 'tilt.js', 'depth.js']) {
+  try {
+    await loadModule(mod);
+  } catch (err) {
+    bootError = bootError || err;
+    errors.push(`${mod}: ${err.message}`);
+  }
+}
 try {
   await loadModule('app.js');
 } catch (err) {
@@ -268,6 +280,28 @@ check('marketing home page is shown to a signed-out visitor at /',
 check('sign-in form is not the first thing a visitor sees', Boolean(auth) && auth.hasAttribute('hidden'));
 check('dashboard stays hidden while signed out', !!app && (app.hasAttribute('hidden') || /is-hidden/.test(app.className)));
 check('no uncaught errors during boot', errors.length === 0, errors.slice(0, 2).join(' | '));
+
+/* ------------------------------------------- the page is a room once shown */
+// depth.js arms itself off the same `hidden` toggle that shows this page, and
+// its whole failure mode is silence: if the re-arm never happens the marketing
+// page simply renders flat, with no error to notice. This drives the real boot
+// path rather than a harness, so a regression in the boot order (showScreen()
+// hiding/unhiding #home-screen differently) is caught here.
+{
+  const stage = doc.querySelector('#home-screen .home-stage');
+  check('the marketing page has a depth stage', Boolean(stage));
+  if (stage) {
+    // boot() is async (config + /auth/me), so the page may have been revealed
+    // after the fixed 1500ms settle above. Give the stage a beat to arm, then
+    // read it — asserting straight after load tested the timing, not the code.
+    await new Promise((r) => setTimeout(r, 300));
+    check('the depth stage switches itself on when the page is shown',
+      stage.style.getPropertyValue('--depth-on') === '1',
+      `--depth-on="${stage.style.getPropertyValue('--depth-on')}"`);
+    const plane = doc.querySelector('#home-screen [data-depth-plane]');
+    check('sections are mounted on depth planes', Boolean(plane));
+  }
+}
 
 // The home page's primary CTA has to reach the sign-in form — otherwise the
 // link -> website -> app path the user asked for dead-ends on a marketing page.
