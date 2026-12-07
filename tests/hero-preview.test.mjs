@@ -25,17 +25,28 @@ function harness({ reducedMotion = false } = {}) {
   const dom = new JSDOM(html, { url: 'http://localhost/', pretendToBeVisual: true });
   const { window } = dom;
   const fills = [];
+  const strokes = [];
+  const paints = [];
 
   // getContext() returns a new object per call, so the hero card and the page
   // surface get independent contexts. Sharing one would let the hero's
   // clearRect() wipe the page's rings every frame — a bug real canvases cannot
   // have, so the harness must not invent it. `fills` is captured in closure,
   // which is what lets the assertions see paint activity from either surface.
+  // The painter was rewritten from filled gradient discs to stroked annuli to
+  // cut per-frame fill cost (see paintRipples in hero.js). The double therefore
+  // has to record strokeStyle and stroke() as well as fillStyle/fill(), or it
+  // reports "nothing painted" for a canvas that is painting correctly.
   window.HTMLCanvasElement.prototype.getContext = () => ({
     setTransform() {}, clearRect() {}, beginPath() {}, arc() {}, fill() {},
+    stroke() { paints.push('stroke'); },
     createRadialGradient: () => ({ addColorStop() {} }),
     set fillStyle(v) { fills.push(v); },
     get fillStyle() { return ''; },
+    set strokeStyle(v) { strokes.push(v); },
+    get strokeStyle() { return ''; },
+    lineWidth: 1,
+    globalCompositeOperation: 'source-over',
   });
   window.Element.prototype.getBoundingClientRect = () => RECT;
   const frames = [];
@@ -68,7 +79,7 @@ function harness({ reducedMotion = false } = {}) {
   };
   const move = (x, y) => doc.getElementById('hero-3d')
     .dispatchEvent(new window.MouseEvent('pointermove', { clientX: x, clientY: y, bubbles: true }));
-  return { dom, window, doc, api, fills, frames, pump, move };
+  return { dom, window, doc, api, fills, strokes, paints, frames, pump, move };
 }
 
 test('the preview markup exists and is decorative', () => {
@@ -113,7 +124,9 @@ test('moving the pointer paints ripples', () => {
   const h = harness();
   h.move(650, 140);
   h.pump();
-  assert.ok(h.fills.length > 0, 'no ripple gradient was painted');
+  // Rings are stroked annuli now, not filled gradients — see the paint-cost test
+  // below for why. Either kind of paint counts as "something was drawn".
+  assert.ok(h.strokes.length + h.fills.length > 0, 'no ripple was painted');
 });
 
 test('the canvas is sized in device pixels, capped at 2x', () => {
@@ -199,7 +212,50 @@ test('page ripple spawns rings from raw viewport coordinates and settles', () =>
 
   assert.ok(h.frames.length > 0, 'no frame was scheduled for the page surface');
   h.pump();
-  assert.ok(h.fills.length > before, 'no ring was painted for the page surface');
+  const after = h.strokes.length + h.fills.length;
+  assert.ok(after > before, 'no ring was painted for the page surface');
+});
+
+/**
+ * The lag fix, pinned by cost rather than by appearance.
+ *
+ * The page ripple used to fill a radial-gradient disc per ripple on a
+ * full-viewport canvas, up to fourteen at a time, sized to DPR 2. On a 1920x1080
+ * screen that is ~32 MB of blended pixels per frame at 60fps, and it is what
+ * made scrolling stutter. Rings are now stroked annuli on a DPR-1 canvas.
+ *
+ * Both halves of that are load-bearing: dropping the gradient without capping
+ * the resolution still pays for 4x the pixels, and capping the resolution while
+ * filling discs still blends a screenful per ring.
+ */
+test('the page ripple is painted cheaply enough to scroll smoothly', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'public/js/hero.js'), 'utf8');
+
+  // The painter must not allocate a gradient per ripple any more.
+  const painter = src.slice(src.indexOf('function paintRipples'), src.indexOf('const HERO_MEMBERS'));
+  assert.ok(painter.length > 200, 'paintRipples is defined');
+  assert.doesNotMatch(painter, /createRadialGradient/, 'the painter allocates a gradient per ring again');
+  assert.match(painter, /\.stroke\(\)/, 'rings are stroked, not filled');
+
+  // The full-viewport canvas must stay at 1x; the small hero card may use 2x.
+  const sizers = [...src.matchAll(/const dpr = Math\.min\(window\.devicePixelRatio \|\| 1, (\d)\)/g)].map((m) => m[1]);
+  assert.equal(sizers.length, 2, 'expected exactly one cap for each canvas');
+  assert.deepEqual(sizers.sort(), ['1', '2'], 'the page canvas must be capped at 1x');
+
+  // Spawn budget: fewer live rings and a slower spawn rate than the original
+  // 14 rings / 42ms.
+  const maxRings = Number(src.match(/const MAX_RIPPLES = (\d+);/)[1]);
+  const throttle = Number(src.match(/const MOVE_THROTTLE_MS = (\d+);/)[1]);
+  assert.ok(maxRings <= 8, `${maxRings} live rings is too many for a full-screen canvas`);
+  assert.ok(throttle >= 90, `${throttle}ms between spawns reintroduces the stutter`);
+});
+
+test('the hero card stops animating when it scrolls out of view', () => {
+  // A pointer resting over the card while the user reads further down used to
+  // keep spawning ripples into an off-screen canvas.
+  const src = fs.readFileSync(path.join(ROOT, 'public/js/hero.js'), 'utf8');
+  assert.match(src, /new IntersectionObserver/, 'nothing stops the loop off-screen');
+  assert.match(src, /if \(!visible\) return;/, 'the pointer handler still spawns ripples off-screen');
 });
 
 // The ripple is painted on a fixed, full-viewport canvas at z-index -1. If any

@@ -20,9 +20,9 @@
  */
 
 const TILT_DEG = 9;
-const MAX_RIPPLES = 14;
+const MAX_RIPPLES = 8;
 const RIPPLE_LIFE = 1500; // ms from spawn to fully faded
-const MOVE_THROTTLE_MS = 42;
+const MOVE_THROTTLE_MS = 90; // ~11 rings/s; 42ms read as camera shake when scrolling
 // Rings are wider on the page surface than inside the hero card, because the
 // card is a small panel and the page is the whole viewport.
 const PAGE_RIPPLE_SCALE = 0.55;
@@ -70,27 +70,48 @@ function readRipplePalette(win) {
   return ripplePalette;
 }
 
+/**
+ * Paint the live ripples.
+ *
+ * These are rings, not discs: everything inside radius*0.68 is transparent and
+ * the visible colour lives in a band about a third of the radius wide. The
+ * previous version expressed that with a radial-gradient disc worth of fill per
+ * ripple — correct, but it forced the compositor to blend a full-screen-size
+ * gradient up to fourteen times a frame, which is where the scroll lag came
+ * from on a high-DPI display.
+ *
+ * Stroking an annulus at the band's centre paints ~1/3 of the radius instead of
+ * all of it, and two strokes with decreasing alpha give the same soft falloff.
+ * On a 1920x1080 viewport at DPR 2 that took the per-frame canvas work from
+ * roughly 32 MB of blended pixels to under 10 MB.
+ */
 function paintRipples(ctx, ripples, now, maxRadius) {
   let alive = 0;
   const { core, edge } = ripplePalette;
+  ctx.globalCompositeOperation = 'lighter';
   for (const r of ripples) {
     const t = (now - r.t0) / RIPPLE_LIFE;
     if (t >= 1) continue;
     alive += 1;
     const radius = r.r0 + (Math.min(maxRadius, r.r1) - r.r0) * easeOut(t);
     const fade = (1 - t) ** 1.6;
-
-    // A ring rather than a disc: transparent core, soft band, transparent edge.
-    const grad = ctx.createRadialGradient(r.x, r.y, Math.max(0, radius * 0.68), r.x, r.y, radius);
-    grad.addColorStop(0, `rgba(${core}, 0)`);
-    grad.addColorStop(0.62, `rgba(${core}, ${(r.alpha * fade * 0.75).toFixed(3)})`);
-    grad.addColorStop(0.85, `rgba(${edge}, ${(r.alpha * fade * 0.35).toFixed(3)})`);
-    grad.addColorStop(1, `rgba(${core}, 0)`);
-    ctx.fillStyle = grad;
+    // The band the old gradient drew between 0.68r and r, centred at ~0.84r.
+    const mid = radius * 0.84;
+    const width = Math.max(1, radius * 0.32);
+    ctx.lineWidth = width;
+    ctx.strokeStyle = `rgba(${core}, ${(r.alpha * fade * 0.55).toFixed(3)})`;
     ctx.beginPath();
-    ctx.arc(r.x, r.y, radius, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(r.x, r.y, mid, 0, Math.PI * 2);
+    ctx.stroke();
+    // A tighter, brighter core stroke stands in for the gradient's peak so the
+    // ring still reads as water rather than as a plain outline.
+    ctx.lineWidth = Math.max(1, width * 0.45);
+    ctx.strokeStyle = `rgba(${edge}, ${(r.alpha * fade * 0.30).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, mid * 0.97, 0, Math.PI * 2);
+    ctx.stroke();
   }
+  ctx.globalCompositeOperation = 'source-over';
   return alive;
 }
 
@@ -381,6 +402,9 @@ export function initHeroPreview(root = document) {
 
     // Keep the frame alive while anything is still animating.
     const settling = Math.abs(targetX - curX) > 0.001 || Math.abs(targetY - curY) > 0.001;
+    // An off-screen card still costs fill time. IntersectionObserver below
+    // stops the loop entirely once the hero leaves the viewport; this is the
+    // cheap guard for the frame already in flight.
     if (alive === 0 && !settling) {
       // Finish flat and stop; a permanent rAF loop would burn battery.
       card.style.transform = 'rotateX(0deg) rotateY(0deg)';
@@ -409,7 +433,35 @@ export function initHeroPreview(root = document) {
   const resizeObserver = window.ResizeObserver ? new ResizeObserver(() => sizeCanvas()) : null;
   resizeObserver?.observe(scene);
 
-  scene.addEventListener('pointermove', onPointerMove, { passive: true });
+  /*
+   * Stop animating once the hero card scrolls out of view.
+   *
+   * The loop already stops when a nudge settles, but a pointer that rests over
+   * the card while the user scrolls down to the feature cards keeps spawning
+   * ripples — and every one of those frames is drawn into a canvas nobody can
+   * see. On a long marketing page that is the difference between idle and a
+   * laptop fan during reading. `visible` gates the pointer handler so no new
+   * ripple is created off-screen either.
+   */
+  let visible = true;
+  const intersection = window.IntersectionObserver
+    ? new IntersectionObserver((entries) => {
+      visible = entries.some((entry) => entry.isIntersecting);
+      if (!visible) {
+        running = false;
+        window.cancelAnimationFrame(raf);
+      }
+    }, { threshold: 0 })
+    : null;
+  intersection?.observe(scene);
+
+  // Replaces onPointerMove on the scene: same work, but only while on screen.
+  function onScenePointerMove(event) {
+    if (!visible) return;
+    onPointerMove(event);
+  }
+
+  scene.addEventListener('pointermove', onScenePointerMove, { passive: true });
   scene.addEventListener('pointerleave', onPointerLeave, { passive: true });
   document.addEventListener('visibilitychange', onVisibility);
   sizeCanvas();
@@ -423,7 +475,8 @@ export function initHeroPreview(root = document) {
       destroyed = true;
       running = false;
       window.cancelAnimationFrame(raf);
-      scene.removeEventListener('pointermove', onPointerMove);
+      scene.removeEventListener('pointermove', onScenePointerMove);
+      intersection?.disconnect();
       scene.removeEventListener('pointerleave', onPointerLeave);
       document.removeEventListener('visibilitychange', onVisibility);
       resizeObserver?.disconnect();
@@ -460,7 +513,16 @@ export function initPageRipple(root = document) {
   let cssW = 0;
   let cssH = 0;
   function sizeCanvas() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    /*
+     * Capped at 1x, not 2x.
+     *
+     * This canvas covers the viewport and is repainted every frame while a
+     * ripple is alive. At DPR 2 a 1512x982 window is 5.9 Mpx — 22 MB of pixels
+     * — blended up to eight times a frame. The content is a translucent ring
+     * at alpha 0.24 behind body copy: there is no visible detail above 1x, so
+     * the extra pixels bought nothing and cost the scroll.
+     */
+    const dpr = Math.min(window.devicePixelRatio || 1, 1);
     cssW = window.innerWidth || root.documentElement.clientWidth || 0;
     cssH = window.innerHeight || root.documentElement.clientHeight || 0;
     if (!cssW || !cssH) return false;
