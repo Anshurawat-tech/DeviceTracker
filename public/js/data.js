@@ -1,7 +1,7 @@
 /** Data layer: all REST calls, state hydration, geocoding cache, sharing controls. */
 import { api, setCsrfToken, ApiError } from './api.js';
 import { state, setState, activeFamily, myMember, setBusy } from './store.js';
-import { toastError, toastSuccess, toastWarn } from './ui.js';
+import { toastError, toastWarn } from './ui.js';
 
 /* ------------------------------------------------------------------ config */
 export async function loadConfig() {

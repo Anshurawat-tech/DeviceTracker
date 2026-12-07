@@ -362,12 +362,12 @@ test('the sign-in card carries a bubble cluster above the heading', () => {
 });
 
 test('every theme defines the bubble material', () => {
-  // The layer is built from four gradient stops plus a specular, a rim and a
-  // ring. A theme missing any of them inherits Midnight's glass on a light
-  // ground, which reads as grey smudges rather than bubbles.
+  // The layer is built from four gradient stops plus two speculars, a rim and
+  // the scanner ring. A theme missing any of them inherits Midnight's glass on
+  // a light ground, which reads as grey smudges rather than bubbles.
   const css = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
   const needed = ['--bubble-core', '--bubble-mid', '--bubble-fill', '--bubble-edge',
-    '--bubble-spec', '--bubble-rim', '--bubble-ring'];
+    '--bubble-spec', '--bubble-spec-2', '--bubble-rim', '--bubble-scan-glow'];
 
   for (const m of css.matchAll(/^(:root|\[data-theme='([a-z-]+)'\])\s*\{([\s\S]*?)^\}/gm)) {
     const name = m[2] || 'midnight';

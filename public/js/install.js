@@ -24,10 +24,3 @@ export async function installPWA() {
     return 'error';
   }
 }
-
-export function isStandalone() {
-  const standalone = typeof window.matchMedia === 'function'
-    ? window.matchMedia('(display-mode: standalone)').matches
-    : false;
-  return standalone || window.navigator.standalone === true;
-}

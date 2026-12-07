@@ -4,8 +4,8 @@ import {
 } from './store.js';
 import { THEMES, THEME_META, currentTheme } from './theme.js';
 import {
-  avatar, esc, firstName, greetingFor, relativeTime, clockTime, fullDate, formatCoord,
-  formatAccuracy, formatAge, statusBadge, emptyState, describeHiddenReason, toneFor, initials,
+  avatar, esc, firstName, greetingFor, relativeTime, formatCoord,
+  formatAccuracy, statusBadge, emptyState, describeHiddenReason, toneFor, initials,
 } from './ui.js';
 import { icon } from './icons.js';
 import { attachMap, updateMapData } from './maps.js';

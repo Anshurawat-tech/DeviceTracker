@@ -31,10 +31,6 @@ export function getCsrfToken() {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
-export function clearCsrfToken() {
-  csrfToken = null;
-}
-
 function buildUrl(path, query) {
   const url = new URL(path, window.location.origin);
   if (query) {

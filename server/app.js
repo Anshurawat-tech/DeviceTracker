@@ -13,7 +13,6 @@ import {
   parseCookies,
   requestId,
   securityHeaders,
-  verifyCsrf,
 } from './lib/security.js';
 import { requireAuth } from './services/authService.js';
 import authRoutes from './routes/auth.js';

@@ -59,10 +59,6 @@ export function setDrawer(doc, open) {
   return open;
 }
 
-export function openDrawer(doc) {
-  return setDrawer(doc, true);
-}
-
 export function closeDrawer(doc) {
   return setDrawer(doc, false);
 }

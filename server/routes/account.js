@@ -1,6 +1,5 @@
 /** Account routes: profile, sessions/devices, geocode proxy, app config. */
 import express from 'express';
-import crypto from 'node:crypto';
 import { config } from '../config.js';
 import * as db from '../lib/db.js';
 import { badRequest, notFound } from '../lib/errors.js';

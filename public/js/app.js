@@ -1,13 +1,13 @@
 /** FamilyCircle frontend controller: boot, auth, routing, actions, realtime wiring. */
 import { icon } from './icons.js';
 import {
-  state, setState, subscribe, myMember, activeFamily, visibleMembers,
+  state, setState, myMember, activeFamily, visibleMembers,
 } from './store.js';
 import {
   esc, toast, toastSuccess, toastError, toastWarn, openModal, closeModal, confirmModal, copyText,
   clientPhoneError, clientPasswordError, passwordStrength, strengthLabel, setFieldError, clearFieldErrors,
   setButtonLoading, relativeTime, fullDate, formatCoord, formatAccuracy, avatar, statusBadge,
-  initials, toneFor, emptyState, describeHiddenReason, debounce, firstName,
+  initials, toneFor, describeHiddenReason, debounce,
 } from './ui.js';
 import * as data from './data.js';
 import * as geo from './geo.js';

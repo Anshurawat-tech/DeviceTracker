@@ -7,7 +7,7 @@ import { badRequest, conflict, unauthorized, tooMany } from '../lib/errors.js';
 import { asyncHandler } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { RateLimiter } from '../lib/ratelimit.js';
-import { clearSessionCookie, serializeCookie, setSessionCookie } from '../lib/security.js';
+import { clearSessionCookie, setSessionCookie } from '../lib/security.js';
 import { normalizePhone, validateName, validatePassword } from '../lib/validate.js';
 import { createSession, destroyAllSessionsForUser, destroySession, requireAuth, sessionInfo } from '../services/authService.js';
 import { clearCsrf, setCsrfCookie } from './helpers.js';
