@@ -191,928 +191,644 @@
 .home-points li { display: inline-flex; align-items: center; gap: 6px; }
 .home-points .icon { color: var(--green); }
 
-/* --------------------------------------------------------- 3D hero preview
-   A real 3D scene, not a flat mock: the wrapper sets perspective, the card
-   holds a little rotateX, and each layer inside carries its own translateZ.
-   Rotating the card therefore moves the chips and the phone by different
-   amounts, which is what sells the depth. hero.js drives the rotation from the
-   pointer; with reduced-motion it simply never runs and the card sits still. */
+/* ------------------------------------------------------ holographic panel
+   The brief this implements: a light table. A dark slate desk with a
+   projection floating above it, glass panels curved around the map, and three
+   depth planes that separate under parallax.
 
+   Three decisions make it read as a hologram instead of a glowing picture:
+
+     1. The projection is *not* flat on the card. It sits inside a shared
+        perspective and the planes are offset in Z, so the pointer moves each
+        one by a different amount. Separation is the illusion; bloom is not.
+     2. Nothing is pure neon. The light is warm white, amber and sky — the
+        colours a real projector throws — and the accent is used sparingly
+        enough that it still means "this one".
+     3. The glass is frosted, not transparent. A translucent panel you can read
+        text through is the VisionOS trick; a fully clear one turns every label
+        into mush the moment a bright line passes behind it.
+   ========================================================================== */
+
+/* The scene sets the perspective that the three planes share. Its height is
+   fixed by aspect ratio rather than content: every plane is absolutely
+   positioned inside it, so there is nothing to push it open. */
 .home-preview { margin: 40px auto 0; max-width: 900px; }
-
 .home-scene {
   position: relative;
   aspect-ratio: 16 / 9;
   min-height: 220px;
-  perspective: 1100px;
+  perspective: 1200px;
   perspective-origin: 50% 45%;
   /* The whole area is interactive; tell touch browsers vertical scroll still wins. */
   touch-action: pan-y;
 }
 
-/* Ripple canvas is the card's water surface: a child of .home-3d, stacked above
-   its opaque background but below the grid layer (z 1) and the chips (z 2+), so
-   the rings stay visible without ever covering the HUD text. */
-.home-ripple {
-  position: absolute; inset: 0; width: 100%; height: 100%;
-  pointer-events: none; z-index: 0; display: block;
-}
-
-/* The card is the studio table, not the model. It holds the scene still: a
-   dark, matte surface with the light pooling on it, so the pale paper board
-   has something to sit on. The acrylic rim is a 1px top/left catch-light and a
-   soft ambient-occlusion shadow beneath — the two cues that separate a sheet
-   of glass from a picture of one. */
+/* The desk. Brushed slate, a hairline of light where the projector meets it,
+   and a soft pool of scattered light so the projection has something to cast
+   into. */
 .home-3d {
+  /* Pointer parallax, -1..1 per axis, written by tilt.js. --hgo-lift is the
+     fraction of the travel the projection has floated up from the desk (0 at
+     the bottom of its arc, 1 at the top), which is what makes it hover rather
+     than sit: the desk beam strengthens as it lifts. */
+  --hgo-px: 0;
+  --hgo-py: 0;
+  --hgo-lift: 0.5;
   position: absolute; inset: 0;
   transform-style: preserve-3d;
   transform: rotateX(0deg) rotateY(0deg);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xl);
   background:
-    radial-gradient(70% 50% at 50% 6%, rgba(var(--accent-rgb), 0.16), transparent 70%),
-    linear-gradient(168deg, var(--surface-2) 0%, var(--bg-2) 46%, var(--bg) 100%);
+    radial-gradient(80% 60% at 50% 8%, var(--holo-sheen), transparent 62%),
+    linear-gradient(168deg, var(--holo-desk-2) 0%, var(--holo-desk) 52%, var(--bg) 100%);
   box-shadow:
     0 40px 90px -40px rgba(var(--shadow-rgb), 0.95),
-    inset 0 1px 0 var(--dia-rim),
-    inset 1px 0 0 var(--dia-rim-side);
+    inset 0 1px 0 var(--holo-edge),
+    inset 1px 0 0 var(--holo-edge-side);
   overflow: hidden;
-  /* Only the transform is promoted. Promoting the shadows and the inner layers
-     as well costs GPU memory on a phone for no measurable gain. */
   will-change: transform;
 }
 
-/* Light spill on the table, tinted by the sun. Sits above the card background
-   and below the board, so the model casts into it rather than on top of it. */
-.dio-surface {
-  position: absolute; inset: 0; z-index: 0; pointer-events: none;
-  background:
-    radial-gradient(46% 34% at 50% 12%, rgba(var(--accent-rgb), 0.20), transparent 72%),
-    radial-gradient(60% 40% at 50% 96%, var(--dia-occlusion), transparent 70%);
-  opacity: calc(var(--dia-key, 1) * 0.9);
-}
-
-/* ------------------------------------------------------------- the stage */
-/* The stage is the box that gets the perspective. Keeping it separate from the
-   card means the card can hold its border and background without also being
-   the thing that warps. */
-.dio-stage {
-  position: absolute; inset: 0; z-index: 1;
-  perspective: 1250px;
-  perspective-origin: 50% 38%;
-  pointer-events: none;
-}
-
-/* The board. Everything on it turns together. */
-.dio-board {
-  /* Camera state. diorama.js overwrites these on the first frame and on every
-     frame after a drag; the values here are the resting three-quarter view, so
-     a still frame before any interaction is already composed. */
-  --tilt-x: 34deg;
-  --tilt-y: 0deg;
-  --orbit: 0deg;
-  --plate-edge: 24px;
-  --plinth-edge: 37px;
-  position: absolute;
-  left: 50%; top: 50%;
-  width: 78%; height: 68%;
-  margin: -34% 0 0 -39%;
-  transform-style: preserve-3d;
-  transform:
-    rotateX(calc(var(--tilt-x, 0deg) * -1))
-    rotateZ(calc(var(--tilt-y, 0deg) * 0.16));
-  cursor: grab;
-  pointer-events: auto;
-  touch-action: pan-y;
-}
-.dio-board.is-dragging { cursor: grabbing; }
-
-/* The plinth: the thick base the town is mounted on. Four faces so the paper
-   edge is visible from every angle the camera can reach. */
-.dio-plinth { position: absolute; inset: 0; transform-style: preserve-3d; }
-.dio-plinth-face {
-  position: absolute;
-  background: linear-gradient(180deg, var(--dia-paper-2), var(--dia-sand));
-  box-shadow: inset 0 1px 0 var(--dia-rim);
-}
-.dio-plinth-face.n { left: 0; right: 0; top: 0; height: var(--plinth-edge, 18px); transform: translateY(calc(var(--plinth-edge, 18px) * -1)); transform-origin: bottom; }
-.dio-plinth-face.s { left: 0; right: 0; bottom: 0; height: var(--plinth-edge, 18px); }
-.dio-plinth-face.e { top: 0; bottom: 0; right: 0; width: var(--plinth-edge, 18px); }
-.dio-plinth-face.w { top: 0; bottom: 0; left: 0; width: var(--plinth-edge, 18px); }
-
-/* The plate is the printed top surface. Hairlines etched into it are what
-   make it read as a drawing rendered in three dimensions rather than a
-   screenshot of a map. */
-.dio-plate {
-  /* written by diorama.js alongside --tilt-x; declared here so the plate is
-     still a solid slab in a stylesheet-only render */
-  --plate-edge: 24px;
+.hgo-desk { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+/* Brushed metal: a 3px repeating gradient at very low contrast. At higher
+   contrast it reads as a corduroy texture; at this level it only shows up
+   where the light strip crosses it, which is what "brushed" means. */
+.hgo-desk-grain {
   position: absolute; inset: 0;
-  border-radius: 4px;
-  background:
-    radial-gradient(120% 90% at 50% 0%, var(--dia-paper) 0%, var(--dia-paper-2) 100%);
-  box-shadow:
-    inset 0 0 0 1px var(--dia-line),
-    inset 0 2px 6px var(--dia-lip),
-    0 calc(var(--dia-shade, 0.34) * 26px) calc(var(--dia-shade, 0.34) * 34px) var(--dia-occlusion);
-  overflow: hidden;
-  transform-style: preserve-3d;
+  background: repeating-linear-gradient(180deg,
+    var(--holo-grain) 0 1px, transparent 1px 3px);
+  opacity: 0.9;
 }
-.dio-plate-face {
-  position: absolute; pointer-events: none;
-  background: linear-gradient(180deg, var(--dia-paper-2), var(--dia-sand));
-}
-.dio-plate-face.s {
-  left: 0; right: 0; bottom: calc(var(--plate-edge, 12px) * -1);
-  height: var(--plate-edge, 12px);
-  border-radius: 0 0 3px 3px;
-  box-shadow: inset 0 -1px 0 var(--dia-line);
-}
-.dio-plate-face.e, .dio-plate-face.w {
-  top: 0; bottom: calc(var(--plate-edge, 12px) * -1);
-  width: var(--plate-edge, 12px);
-  background: linear-gradient(180deg, var(--dia-paper-2), var(--dia-sand));
-}
-.dio-plate-face.e { right: calc(var(--plate-edge, 12px) * -1); }
-.dio-plate-face.w { left: calc(var(--plate-edge, 12px) * -1); }
-
-/* Grid lines printed on the board, not glowing on a screen. */
-.dio-gridline {
-  --gx: 50%;
-  position: absolute; top: 0; bottom: 0; width: 1px;
-  left: var(--gx);
-  background: linear-gradient(180deg, transparent, var(--dia-line) 20%, var(--dia-line) 80%, transparent);
-  opacity: 0.28;
+/* The light strip under the glass: the projector's own spill on the desk. */
+.hgo-desk-beam {
+  position: absolute; left: 8%; right: 8%; top: 50%; height: 34%;
+  translate: 0 -50%;
+  background: radial-gradient(ellipse at 50% 50%, var(--holo-spill), transparent 68%);
+  filter: blur(22px);
+  opacity: calc(0.55 + var(--hgo-lift, 0) * 0.45);
 }
 
-/* Roads are recessed: a darker wash with a light bottom lip, which is how a
-   groove in card reads under a raking light. */
-.dio-road {
-  position: absolute; background: var(--dia-slate); opacity: 0.9;
-  box-shadow: 0 1px 0 var(--dia-lip), inset 0 2px 3px var(--dia-groove);
-}
-.dio-road.r1 { left: -2%; right: -2%; top: 42%; height: 9px; transform: rotate(-3deg); }
-.dio-road.r2 { left: 33%; top: -2%; bottom: -2%; width: 7px; transform: rotate(2deg); }
-.dio-road.r3 { left: -2%; right: -2%; top: 74%; height: 5px; transform: rotate(1.5deg); opacity: 0.72; }
-
-/* A zebra crossing: five white bars, aged paper rather than pure white. */
-.dio-crosswalk {
-  position: absolute; left: 30%; top: 38.4%; width: 12%; height: 14px;
-  transform: rotate(-3deg) skewX(-8deg);
-  background: repeating-linear-gradient(90deg, var(--dia-paper) 0 4px, transparent 4px 8px);
+/* Volumetric field: the cone of light between the desk and the projection.
+   A single soft wedge, brightest at the base, fading to nothing before it
+   reaches the glass — a hard edge here reads as a CSS triangle, not as air. */
+.hgo-field {
+  position: absolute; left: 50%; top: 46%;
+  width: 78%; height: 44%;
+  translate: -50% -50%;
+  z-index: 0; pointer-events: none;
+  background: conic-gradient(from 180deg at 50% 0%,
+    transparent 0deg, var(--holo-field) 26deg, transparent 52deg);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.5) 55%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.5) 55%, transparent 100%);
+  filter: blur(10px);
   opacity: 0.85;
 }
 
-/* Warm light film. Inverts to a cool lamp glow after dark via --dia-dim. */
-.dio-glaze {
-  position: absolute; inset: 0; pointer-events: none;
-  background:
-    linear-gradient(calc(var(--dia-light-a) + 90deg), transparent 30%, var(--dia-glaze) 62%, transparent 88%);
-  mix-blend-mode: soft-light;
-  opacity: calc(1 - var(--dia-dim, 0));
-}
+/* --------------------------------------------------------------- the planes */
+/* One perspective for all three, so their parallax is consistent. */
+.home-3d { perspective: 1400px; perspective-origin: 50% 42%; }
 
-/* The three quarters of the board that turns with the camera. */
-.dio-terrain, .dio-town, .dio-breadcrumb, .dio-pins {
+.hgo-plane {
   position: absolute; inset: 0;
   transform-style: preserve-3d;
   pointer-events: none;
+  /* --hgo-px/--hgo-py are the pointer's offset from centre, -1..1, written by
+     tilt.js. Each plane multiplies them by its own depth. */
+  transform:
+    translate3d(
+      calc(var(--hgo-px, 0) * var(--hgo-depth) * 1px),
+      calc(var(--hgo-py, 0) * var(--hgo-depth) * 0.6px),
+      0);
+  transition: transform 260ms var(--ease);
 }
+.hgo-plane-1 { --hgo-depth: 6; z-index: 1; }
+.hgo-plane-2 { --hgo-depth: 14; z-index: 2; }
+.hgo-plane-3 { --hgo-depth: 24; z-index: 3; }
 
-/* --- parks: raised felt. One light face on the sunny edge. --------------- */
-.dio-park {
-  position: absolute;
-  background: linear-gradient(160deg, var(--dia-sage), var(--dia-sage-2));
-  border-radius: 8px 14px 10px 12px;
-  box-shadow:
-    inset 0 1px 0 var(--dia-felt-tex),
-    0 calc(var(--dia-shade, 0.34) * 7px) calc(var(--dia-shade, 0.34) * 11px) var(--dia-occlusion);
-}
-.dio-park.p1 { left: 8%; top: 18%; width: 26%; height: 22%; }
-.dio-park.p2 { right: 9%; top: 56%; width: 20%; height: 17%; border-radius: 10px 8px 14px 9px; }
-/* the raised lip, lit from the key direction */
-.dio-park-face {
-  position: absolute; inset: 2px;
-  border-radius: inherit;
-  border-top: 2px solid var(--dia-felt-tex);
-  border-left: 2px solid var(--dia-felt-tex);
-  opacity: 0.9;
-}
+/* --- plane 1: the projection face -------------------------------------- */
 
-/* --- water: a flat wash with a specular sheen --------------------------- */
-.dio-river {
-  position: absolute; left: -3%; right: -3%; top: 47.5%; height: 13%;
-  background: linear-gradient(180deg, var(--dia-water-2), var(--dia-water));
-  border-radius: 0 0 40% 20% / 0 0 18% 9%;
-  box-shadow: inset 0 2px 4px var(--dia-groove), inset 0 -1px 0 var(--dia-water-2);
-  transform: rotate(-3deg);
-  overflow: hidden;
-}
-.dio-river-bank {
-  position: absolute; inset: 0;
-  border-top: 1.5px solid var(--dia-sheen);
-  border-radius: inherit;
-}
-/* The sheen moves with the camera: --tilt-y is the camera's own yaw, so tilting
-   the board slides the highlight across the water exactly as it would on a
-   gloss surface. */
-.dio-river-sheen {
-  position: absolute; inset: -40% -10%;
-  background: linear-gradient(calc(96deg + var(--tilt-y, 0deg) * 1.4),
-    transparent 34%, var(--dia-sheen) 47%, transparent 60%);
-  opacity: 0.55;
-  mix-blend-mode: screen;
-}
-.dio-lake {
-  position: absolute; left: 63%; top: 74%; width: 17%; height: 13%;
-  background: linear-gradient(170deg, var(--dia-water-2), var(--dia-water));
-  border-radius: 46% 54% 58% 42%;
-  box-shadow: inset 0 2px 5px var(--dia-groove);
-  overflow: hidden;
-}
-.dio-lake-bank { position: absolute; inset: 0; border-radius: inherit; border-top: 1.5px solid var(--dia-sheen); }
-
-.dio-tuft {
-  --x: 50%;
-  --y: 50%;
-  position: absolute; left: var(--x); top: var(--y);
-  width: 5px; height: 5px; border-radius: 50%;
-  background: var(--dia-sage-2);
-  box-shadow: 0 1px 0 var(--dia-felt-tex);
-}
-
-/* --- houses: a block with a pitched roof ---------------------------------
-   The roof is a clip-path triangle of terracotta laid over the wall block, with
-   the sunlit pitch a shade lighter than the shaded one. Two colours are enough
-   to read as a pitched roof at 20px; a real mesh is not. */
-.dio-house {
-  /* placement is per-building, set inline in the markup */
-  --x: 50%;
-  --y: 50%;
-  --w: 6%;
-  --h: 24px;
-  position: absolute;
-  left: var(--x); top: var(--y);
-  width: var(--w); height: var(--h);
-  translate: -50% -100%;
-  background: linear-gradient(180deg, var(--dia-paper) 0%, var(--dia-paper-2) 100%);
-  box-shadow:
-    0 1px 0 var(--dia-lip),
-    calc(var(--dia-shade, 0.34) * 5px) calc(var(--dia-shade, 0.34) * 7px) calc(var(--dia-shade, 0.34) * 8px) var(--dia-occlusion);
-  border-radius: 1px;
-}
-/* the roof */
-.dio-house::before {
-  content: '';
-  position: absolute; left: -12%; right: -12%; top: calc(var(--h) * -0.42);
-  height: 60%;
-  background: linear-gradient(105deg, var(--dia-clay) 0 44%, var(--dia-clay-2) 44% 100%);
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-  filter: brightness(calc(0.78 + var(--dia-lift, 0.6) * 0.32));
-}
-/* the shaded side wall */
-.dio-house::after {
-  content: '';
-  position: absolute; top: 0; bottom: 0; right: -22%; width: 22%;
-  background: var(--dia-paper-2);
-  filter: brightness(calc(0.82 + var(--dia-lift, 0.6) * 0.18));
-}
-.dio-house.shop::before { background: linear-gradient(105deg, var(--dia-wood) 0 44%, var(--dia-clay-2) 44% 100%); }
-.dio-house.tower { background: linear-gradient(180deg, var(--dia-paper) 0%, var(--dia-paper-2) 60%, var(--dia-sand) 100%); }
-.dio-house.tower::before { height: 26%; top: calc(var(--h) * -0.18); clip-path: polygon(0 100%, 8% 0, 92% 0, 100% 100%); }
-
-/* --- trees: a sage ball on a twig --------------------------------------- */
-.dio-tree {
-  --x: 50%;
-  --y: 50%;
-  --s: 1;
-  position: absolute; left: var(--x); top: var(--y);
-  width: 12px; height: 12px; translate: -50% -100%;
-  scale: var(--s, 1);
+/* The light the projection throws onto itself: a haze that sits behind the
+   map so its edges dissolve instead of ending at a rectangle. */
+.hgo-halo {
+  position: absolute; left: 8%; right: 8%; top: 12%; bottom: 14%;
   border-radius: 50%;
-  background: radial-gradient(circle at 34% 30%, var(--dia-sage) 0%, var(--dia-sage-2) 70%);
-  box-shadow:
-    calc(var(--dia-shade, 0.34) * 6px) calc(var(--dia-shade, 0.34) * 8px) calc(var(--dia-shade, 0.34) * 7px) var(--dia-occlusion);
-}
-.dio-tree::after {
-  content: '';
-  position: absolute; left: 50%; top: 88%; width: 2px; height: 6px;
-  translate: -50% 0; background: var(--dia-wood);
+  background: radial-gradient(ellipse at 50% 46%, var(--holo-glow) 0%, transparent 66%);
+  filter: blur(26px);
+  opacity: 0.85;
 }
 
-/* --- the school: the landmark miniature ---------------------------------
-   The brief's "custom landmark miniature" is the one building worth modelling:
-   a brick body, a hipped roof and a little belfry, all from three rectangles
-   and two clip-paths. It reads as a school at a glance, which a generic pin
-   never did. */
-.dio-landmark {
-  --x: 50%;
-  --y: 50%;
-  position: absolute; left: var(--x); top: var(--y);
-  width: 46px; height: 34px; translate: -50% -100%;
-}
-.dio-lm-body {
-  position: absolute; left: 6%; right: 6%; bottom: 0; height: 62%;
-  background: linear-gradient(180deg, var(--dia-clay) 0%, var(--dia-clay-2) 100%);
+/* The map face. A parallelogram, not a rectangle: the projection is being
+   thrown at an angle, so its edges converge and it reads as lying *in* the
+   light rather than pasted on the card. */
+.hgo-glass {
+  position: absolute; left: 11%; right: 13%; top: 15%; bottom: 19%;
+  transform: rotateX(19deg) rotateZ(-2.6deg);
+  transform-origin: 50% 60%;
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, var(--holo-glass-a) 0%, var(--holo-glass-b) 100%);
   box-shadow:
-    inset 0 1px 0 var(--dia-lip),
-    calc(var(--dia-shade, 0.34) * 6px) calc(var(--dia-shade, 0.34) * 8px) calc(var(--dia-shade, 0.34) * 9px) var(--dia-occlusion);
+    inset 0 0 0 1px var(--holo-glass-edge),
+    inset 0 0 34px var(--holo-glass-inner),
+    0 18px 44px -18px var(--holo-shadow);
+  overflow: hidden;
 }
-.dio-lm-roof {
-  position: absolute; left: 0; right: 0; bottom: 58%; height: 34%;
-  background: var(--dia-clay-2);
-  clip-path: polygon(0 100%, 26% 8%, 74% 8%, 100% 100%);
+/* A 1px light-catching top rim, brighter on the left. The specular edge is
+   most of what separates "glass" from "a tinted box". */
+.hgo-glass-rim {
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background:
+    linear-gradient(180deg, var(--holo-edge-bright) 0%, transparent 6%),
+    linear-gradient(90deg, var(--holo-edge-side) 0%, transparent 12%);
 }
-.dio-lm-belfry {
-  position: absolute; left: 41%; bottom: 84%; width: 18%; height: 24%;
-  background: var(--dia-paper);
-  box-shadow: 0 -2px 0 var(--dia-clay-2);
-}
-.dio-lm-belfry::after {
-  content: '';
-  position: absolute; inset: 18% 22% 30%;
-  background: var(--dia-slate);
-  opacity: 0.55;
+/* Etched survey grid. Very low contrast on purpose: the brief's rule is clean
+   silhouettes and minimal labels, so the grid is a suggestion, not a wireframe. */
+.hgo-glass-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(var(--holo-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--holo-grid) 1px, transparent 1px);
+  background-size: 11% 15%;
+  opacity: 0.5;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 50%, #000 30%, transparent 88%);
+  mask-image: radial-gradient(ellipse at 50% 50%, #000 30%, transparent 88%);
 }
 
-/* --- the breadcrumb ribbon ----------------------------------------------
-   A trip drawn as a translucent ribbon floating just above the road, thicker
-   at the ends where it was a walk. The SVG is the geometry; the ribbon is the
-   physical object laid over it. */
-.dio-breadcrumb { z-index: 2; }
-.dio-breadcrumb svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.dio-trail {
-  fill: none;
-  stroke: var(--dia-clay);
-  stroke-width: 4.2;
-  stroke-linecap: round;
+/* Terrain silhouette: parks and water as clean soft shapes, no detail. This is
+   the "clean 3D terrain silhouette" half of the brief's do/don't table. */
+.hgo-terrain {
+  position: absolute; left: 6%; top: 12%; width: 30%; height: 26%;
+  border-radius: 42% 58% 46% 54%;
+  background: radial-gradient(circle at 40% 36%, var(--holo-land) 0%, transparent 74%);
   opacity: 0.9;
-  filter: drop-shadow(0 3px 2px var(--dia-occlusion));
+}
+.hgo-terrain::after {
+  content: ''; position: absolute; left: 128%; top: 210%;
+  width: 74%; height: 74%;
+  border-radius: 52% 48% 58% 42%;
+  background: radial-gradient(circle at 44% 40%, var(--holo-land) 0%, transparent 72%);
+  opacity: 0.72;
+}
+.hgo-water {
+  position: absolute; right: 4%; top: 52%; width: 34%; height: 30%;
+  border-radius: 48% 52% 40% 60%;
+  background: radial-gradient(circle at 46% 44%, var(--holo-water) 0%, transparent 70%);
+}
+
+/* The landmass: a low-contrast contour so the face is not a blank pane. */
+.hgo-landmass {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(60% 40% at 30% 30%, var(--holo-land-line) 0%, transparent 60%),
+    radial-gradient(50% 34% at 72% 64%, var(--holo-land-line) 0%, transparent 58%);
+  opacity: 0.5;
+}
+
+/* The scan: one soft band travelling down the face, 9s, no lines, no binary.
+   It is what makes the surface feel powered rather than printed. */
+.hgo-scan {
+  position: absolute; left: -10%; right: -10%; top: 0; height: 30%;
+  background: linear-gradient(180deg, transparent 0%, var(--holo-scan) 50%, transparent 100%);
+  opacity: 0.55;
+  pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .dio-trail { stroke-dasharray: 3 2.4; animation: dioTrail 12s linear infinite; }
+  .hgo-scan { animation: hgoScan 9s var(--ease) infinite; }
 }
-@keyframes dioTrail { to { stroke-dashoffset: -54; } }
-.dio-milestone {
-  --x: 50%;
-  --y: 50%;
-  position: absolute; left: var(--x); top: var(--y);
-  display: grid; justify-items: center; gap: 0;
-  translate: -50% -100%;
-  font-size: 8px; line-height: 1.15;
-  color: var(--dia-ink);
-  white-space: nowrap;
-  pointer-events: none;
-}
-.dio-milestone i {
-  width: 8px; height: 8px; margin-bottom: 2px;
-  border-radius: 2px;
-  background: var(--dia-paper);
-  box-shadow: 0 0 0 1.5px var(--dia-clay), 0 2px 3px var(--dia-occlusion);
-  rotate: 45deg;
-}
-.dio-milestone.walk i { border-radius: 50%; box-shadow: 0 0 0 1.5px var(--dia-sage-2), 0 2px 3px var(--dia-occlusion); }
-.dio-milestone b { font-weight: 700; font-size: 8px; }
-.dio-milestone small {
-  font-size: 7px; opacity: 0.72;
-  background: var(--dia-paper);
-  padding: 0 2px; border-radius: 2px;
+@keyframes hgoScan {
+  0% { translate: 0 -40%; opacity: 0; }
+  12% { opacity: 0.55; }
+  88% { opacity: 0.55; }
+  100% { translate: 0 300%; opacity: 0; }
 }
 
-/* --- pins: a photo puck on a metal stem ---------------------------------
-   Not a floating avatar. The head is a matte disc with a milled edge, the stem
-   is a hairline, and the pedestal is a ring etched into the board with the
-   device's battery and signal drawn as gauges that drain anticlockwise. */
-.dio-pins { z-index: 4; }
-.dio-pin {
-  /* where this person is standing on the board */
+/* --- plane 2: light in the air ----------------------------------------- */
+
+/* A projector beam under each pin: narrow at the base, widening as it rises,
+   with a bright core. Built from a trapezoid, not a box, or it reads as a
+   pillar. */
+.hgo-beam {
   --x: 50%;
   --y: 50%;
+
+  position: absolute; left: var(--x); bottom: calc(100% - var(--y));
+  width: 46px; height: 78px;
+  translate: -50% 0;
+  pointer-events: none;
+  background: linear-gradient(0deg,
+    var(--holo-beam) 0%,
+    var(--holo-beam) 18%,
+    transparent 100%);
+  clip-path: polygon(38% 100%, 62% 100%, 84% 0, 16% 0);
+  filter: blur(3px);
+  opacity: 0.9;
+}
+/* Per-beam timing hooks. Named rather than nth-child so a beam can be moved
+   without its animation delay silently following the wrong pin. */
+.hgo-beam.beam-home { --beam-tint: var(--holo-route); }
+.hgo-beam.beam-school { --beam-tint: var(--holo-ghost); }
+.hgo-beam.beam-road { --beam-tint: var(--holo-beam-core); }
+.hgo-beam i {
+  position: absolute; left: 50%; bottom: 0; width: 2px; height: 100%;
+  translate: -50% 0;
+  background: linear-gradient(0deg, var(--holo-beam-core) 0%, transparent 92%);
+  border-radius: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* A slow breath, 4s, like a projector warming. Not a flicker: flicker reads
+     as broken hardware, and the brief bans the fake-radar energy. */
+  .hgo-beam { animation: hgoBeam 4s ease-in-out infinite; }
+  .hgo-beam.beam-school { animation-delay: -1.3s; }
+  .hgo-beam.beam-road { animation-delay: -2.6s; }
+}
+@keyframes hgoBeam {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 0.95; }
+}
+
+/* Routes drawn as light, not paint: a wide soft under-stroke for the glow and
+   a thin bright core. The ghost trail behind is the same path, dashed, faded
+   and dissolving — past movement rather than a current one. */
+.hgo-routes { position: absolute; inset: 11% 14% 17% 12%; }
+.hgo-routes svg { width: 100%; height: 100%; overflow: visible; }
+.hgo-route {
+  fill: none;
+  stroke: var(--holo-route);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 2px var(--holo-route-glow));
+}
+.hgo-ghost {
+  fill: none;
+  stroke: var(--holo-ghost);
+  stroke-width: 0.7;
+  stroke-linecap: round;
+  stroke-dasharray: 1.6 2.4;
+  opacity: 0.75;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hgo-route { stroke-dasharray: 2.2 1.4; animation: hgoFlow 6s linear infinite; }
+  .hgo-ghost { animation: hgoGhost 14s linear infinite; }
+}
+@keyframes hgoFlow { to { stroke-dashoffset: -18; } }
+@keyframes hgoGhost { to { stroke-dashoffset: -24; } }
+
+/* The arrival ripple: rings spreading across the map face where someone
+   landed. Two rings, offset in time, widening and fading. This replaces an
+   alert box, so it has to be readable as an event and not as decoration. */
+.hgo-ripple {
+  --x: 50%;
+  --y: 50%;
+
   position: absolute; left: var(--x); top: var(--y);
-  display: grid; justify-items: center;
-  padding: 0; border: 0; background: none;
-  translate: -50% -100%;
+  width: 74px; height: 74px;
+  margin: -37px 0 0 -37px;
+  border-radius: 50%;
+  border: 1px solid var(--holo-ripple);
+  pointer-events: none;
+  opacity: 0;
+  /* The map face is a plane seen at an angle, so its rings are ellipses. A
+     circular ring here would break the projection instantly. */
+  scale: 1 0.62;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hgo-ripple { animation: hgoRipple 5.2s var(--ease) infinite; }
+  .hgo-ripple-2 { animation-delay: -2.6s; }
+}
+@keyframes hgoRipple {
+  0% { opacity: 0; scale: 0.24 0.15; }
+  14% { opacity: 0.8; }
+  70% { opacity: 0.18; }
+  100% { opacity: 0; scale: 1.7 1.05; }
+}
+
+/* A smaller marker for the person in transit — a dot with a tight ring, not a
+   beam, because they are not broadcasting from a fixed place. */
+.hgo-marker {
+  --x: 50%;
+  --y: 50%;
+
+  position: absolute; left: var(--x); top: var(--y);
+  width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%;
+  background: var(--holo-route);
+  box-shadow: 0 0 0 4px var(--holo-route-glow), 0 0 14px var(--holo-route);
+  pointer-events: none;
+}
+
+/* --- plane 3: the glass, nearest the viewer ---------------------------- */
+
+/* The arc. The outer cards turn toward the viewer by 12 degrees; the centre
+   one faces straight on. rotateY about the card's outer edge is what makes the
+   arc feel like it wraps around the map instead of fanning out of it. */
+.hgo-card {
+  position: absolute;
+  display: flex; align-items: center; gap: 9px;
+  width: 32%; min-width: 132px;
+  padding: 9px 11px;
+  border-radius: 14px;
+  border: 1px solid var(--holo-card-edge);
+  background:
+    linear-gradient(180deg, var(--holo-card-a) 0%, var(--holo-card-b) 100%);
+  /* Frosted glass: blur what is behind it, and let a little of it through.
+     Without the blur the beams behind the cards make the labels unreadable. */
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow:
+    0 1px 0 var(--holo-card-rim) inset,
+    0 18px 34px -20px rgba(var(--shadow-rgb), 0.9);
+  color: var(--text);
+  text-align: left;
   pointer-events: auto;
   cursor: pointer;
-  font: inherit;
-  color: inherit;
+  transform-style: preserve-3d;
+  transition: border-color 220ms var(--ease), box-shadow 220ms var(--ease), scale 220ms var(--ease);
 }
-.dio-pin-mast {
-  width: 2px; height: 14px;
-  background: linear-gradient(180deg, var(--dia-slate), var(--dia-paper-2));
-  opacity: 0.85;
+.card-left { left: 4.5%; top: 40%; transform: rotateY(-12deg) rotateX(3deg); }
+.card-center { left: 50%; top: 70%; translate: -50% 0; transform: rotateX(2deg); }
+.card-right { right: 20%; top: 40%; transform: rotateY(12deg) rotateX(3deg); }
+
+/* The specular edge brightens as the pointer approaches the card. tilt.js
+   writes --hgo-near (0..1) per card from the distance to the cursor; the border
+   and rim read it. This is the "brightens slightly" detail from the brief, and
+   doing it in a token means it costs nothing on a phone with no pointer. */
+.hgo-card:hover,
+.hgo-card:focus-visible {
+  border-color: var(--holo-card-edge-hot);
+  box-shadow:
+    0 1px 0 var(--holo-card-rim-hot) inset,
+    0 0 0 1px var(--holo-card-edge-hot),
+    0 22px 40px -20px rgba(var(--shadow-rgb), 0.95);
+  outline: none;
 }
-.dio-pin-head {
+.hgo-card:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 3px; }
+.hgo-card.is-active { border-color: var(--holo-card-edge-hot); }
+.hgo-card.is-active::after {
+  content: '';
+  position: absolute; inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px var(--holo-card-edge-hot), 0 0 18px var(--holo-route-glow);
+  opacity: 0.55;
+}
+
+.hgo-avatar {
+  position: relative;
   display: grid; place-items: center;
-  width: 20px; height: 20px; margin-bottom: -1px;
+  width: 30px; height: 30px; flex: 0 0 auto;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 34% 28%, var(--dia-gloss), transparent 58%),
+    radial-gradient(circle at 34% 28%, var(--holo-avatar-gloss), transparent 58%),
     linear-gradient(160deg, var(--accent-bright), var(--accent));
   color: var(--on-accent);
-  font-size: 9px; font-weight: 750;
-  box-shadow:
-    0 1px 0 var(--dia-lip),
-    0 3px 6px -2px rgba(var(--shadow-rgb), 0.6);
-  transition: scale var(--dur) var(--ease-spring), box-shadow var(--dur) var(--ease);
+  font-size: 12px; font-weight: 700;
+  box-shadow: 0 1px 0 var(--holo-edge-bright), 0 4px 10px -4px rgba(var(--shadow-rgb), 0.8);
 }
-.dio-pin-head b { line-height: 1; }
-.dio-pin-tag {
-  display: grid; justify-items: center;
-  margin-top: 3px; padding: 2px 5px;
-  border-radius: 3px;
-  background: var(--dia-paper);
-  border: 1px solid var(--dia-line);
-  color: var(--dia-ink);
-  font-size: 8px; line-height: 1.2;
-  white-space: nowrap;
-  opacity: 0; translate: 0 -3px;
-  transition: opacity var(--dur) var(--ease), translate var(--dur) var(--ease);
-  pointer-events: none;
-}
-.dio-pin-tag b { font-weight: 700; font-size: 8px; }
-.dio-pin-tag i { font-style: normal; font-size: 7px; opacity: 0.72; }
-
-/* the etch ring in the board */
-.dio-pin-pedestal {
-  position: absolute; left: 50%; bottom: -6px; translate: -50% 0;
-  width: 26px; height: 9px;
+.hgo-avatar b { line-height: 1; }
+/* The halo ring on the selected member: 4s breathing, never a pulse. */
+.hgo-halo-ring {
+  position: absolute; inset: -5px;
   border-radius: 50%;
-  border: 1px solid var(--dia-line);
-  background: radial-gradient(ellipse at 50% 40%, transparent 40%, var(--dia-occlusion) 100%);
-  pointer-events: none;
-}
-/* Two gauges on the pedestal, drawn with conic gradients so they read as
-   etched metal rather than as another icon. --v is 0..1. */
-.dio-gauge {
-  --v: 1;
-  position: absolute; top: 50%; width: 5px; height: 5px;
-  translate: 0 -50%;
-  border-radius: 50%;
-  background:
-    conic-gradient(var(--gauge-colour) calc(var(--v, 1) * 360deg), var(--dia-sand) 0);
-  opacity: 0.95;
-}
-.dio-gauge.batt { left: calc(50% - 8px); --gauge-colour: var(--dia-sage-2); }
-.dio-gauge.sig { left: calc(50% + 3px); --gauge-colour: var(--dia-slate); }
-/* Below 20% the battery gauge turns amber. A gauge that drains to grey is a
-   data display; a gauge that shifts colour is a physical indicator. */
-.dio-pin .dio-gauge.batt[style*="--v:0.1"] { --gauge-colour: var(--dia-sun-2); }
-
-.dio-pin:hover .dio-pin-head,
-.dio-pin:focus-visible .dio-pin-head,
-.dio-pin.is-active .dio-pin-head { scale: 1.18; }
-.dio-pin:focus-visible { outline: none; }
-.dio-pin:focus-visible .dio-pin-head {
-  box-shadow: 0 0 0 2px var(--dia-paper), 0 0 0 4px var(--accent-bright), 0 3px 6px -2px rgba(var(--shadow-rgb), 0.6);
-}
-.dio-pin:hover .dio-pin-tag,
-.dio-pin:focus-visible .dio-pin-tag,
-.dio-pin.is-active .dio-pin-tag { opacity: 1; translate: 0 0; }
-.dio-pin.is-active .dio-pin-pedestal { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.22); }
-
-/* the slow breathing halo, only on the one that is actively reporting */
-.dio-pin.is-active .dio-pin-pedestal::after {
-  content: '';
-  position: absolute; inset: -6px;
-  border-radius: 50%;
-  border: 1px solid var(--accent-bright);
+  border: 1px solid var(--holo-route);
   opacity: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .dio-pin.is-active .dio-pin-pedestal::after { animation: dioBreathe 4s var(--ease) infinite; }
+  .is-active .hgo-halo-ring { animation: hgoHalo 4s var(--ease) infinite; }
 }
-@keyframes dioBreathe {
-  0%, 100% { opacity: 0; scale: 0.9; }
-  50% { opacity: 0.55; scale: 1.05; }
+@keyframes hgoHalo {
+  0%, 100% { opacity: 0; scale: 0.92; }
+  50% { opacity: 0.6; scale: 1.06; }
 }
-/* ------------------------------------------------------------- the gimbal */
-/* A tactile control, not a pair of buttons. The outer dial is dragged to orbit;
-   the inner ring snaps the camera between plan and diorama. Both are real
-   controls: the dial is a slider with arrow-key support and a spellable value,
-   and the tilt ring is a button that reports its state with aria-pressed. */
-.dio-gimbal {
-  position: absolute; right: 3.2%; bottom: 4.5%; z-index: 6;
-  display: grid; justify-items: center; gap: 4px;
-  pointer-events: none;
-}
-.dio-gimbal-dial {
-  position: relative;
-  width: 54px; height: 54px;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 36% 28%, var(--dia-gloss), transparent 56%),
-    conic-gradient(from 0deg, var(--surface-3), var(--surface) 32%, var(--surface-3) 62%, var(--surface) 100%);
-  box-shadow:
-    0 1px 0 var(--bevel),
-    0 6px 14px -6px rgba(var(--shadow-rgb), 0.8),
-    inset 0 0 0 1px var(--hairline),
-    inset 0 0 0 7px rgba(var(--shadow-rgb), 0.28);
-  pointer-events: auto;
-  cursor: grab;
-  touch-action: none;
-}
-.dio-gimbal-dial.is-grabbed { cursor: grabbing; }
-.dio-gimbal-dial:focus-visible {
-  outline: 2px solid var(--accent-bright);
-  outline-offset: 3px;
-}
-/* the needle: one bright tick that points where the camera is looking */
-.dio-gimbal-needle {
-  --needle: 0deg;
-  position: absolute; left: 50%; top: 50%;
-  width: 2px; height: 17px;
-  translate: -50% -100%;
-  transform-origin: 50% 100%;
-  rotate: var(--needle, 0deg);
-  border-radius: 1px;
-  background: linear-gradient(180deg, var(--accent-bright), var(--accent));
-  box-shadow: 0 0 6px rgba(var(--accent-rgb), 0.55);
-}
-/* milled grip marks around the rim */
-.dio-gimbal-tick {
-  position: absolute; inset: 0;
-  border-radius: 50%;
-  background: repeating-conic-gradient(from 0deg,
-    var(--hairline) 0deg 1.4deg, transparent 1.4deg 15deg);
-  -webkit-mask-image: radial-gradient(circle, transparent 62%, #000 66%, #000 82%, transparent 86%);
-  mask-image: radial-gradient(circle, transparent 62%, #000 66%, #000 82%, transparent 86%);
-}
-.dio-gimbal-tick i { display: none; }
 
-/* The fixed north mark, cut into the rim. It never rotates: the needle is the
-   camera's bearing, so N is the one thing that must stay still. */
-.dio-gimbal-n {
-  position: absolute; left: 50%; top: 1px;
+.hgo-card-body { display: grid; gap: 1px; min-width: 0; line-height: 1.2; }
+.hgo-card-body > b { font-size: 0.78rem; font-weight: 650; }
+.hgo-card-body small {
+  display: flex; align-items: center; gap: 4px;
+  font-size: 0.64rem; color: var(--text-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* ETA and accuracy sit in a translucent backing pill so they stay readable
+   over a bright route line — the brief's "no flat glowing text over streets". */
+.hgo-eta {
+  justify-self: start;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.6rem; font-weight: 600;
+  color: var(--text);
+  background: var(--holo-pill);
+  border: 1px solid var(--holo-pill-edge);
+  white-space: nowrap;
+}
+.hgo-dot {
+  width: 5px; height: 5px; flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--holo-route);
+  box-shadow: 0 0 6px var(--holo-route);
+}
+
+/* The centre readout: one line under the arc, the same fact the cards say
+   about whoever is selected. It replaces the old phone readout. */
+.hgo-readout {
+  position: absolute; left: 50%; bottom: 3.5%;
   translate: -50% 0;
-  font-size: 7px; font-weight: 800; line-height: 1;
-  letter-spacing: 0.04em;
-  color: var(--text-2);
-  text-shadow: 0 1px 1px rgba(var(--shadow-rgb), 0.9);
+  display: flex; align-items: center; gap: 10px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--holo-card-edge);
+  background: var(--holo-card-a);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 1px 0 var(--holo-card-rim) inset;
   pointer-events: none;
+  white-space: nowrap;
+}
+.hgo-readout-who { display: flex; align-items: baseline; gap: 6px; }
+.hgo-readout-who b { font-size: 0.72rem; font-weight: 650; }
+.hgo-readout-who small { font-size: 0.62rem; color: var(--text-2); }
+.hgo-readout-acc {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.6rem; font-weight: 600;
+  color: var(--text);
+  background: var(--holo-pill);
+  border: 1px solid var(--holo-pill-edge);
 }
 
-.dio-gimbal-tilt {
-  position: absolute; left: 50%; top: 50%;
-  width: 24px; height: 24px;
-  translate: -50% -50%;
-  padding: 0; border-radius: 50%;
-  border: 1px solid var(--border-strong);
-  background: radial-gradient(circle at 38% 32%, var(--surface-3), var(--surface));
-  box-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.7), inset 0 1px 0 var(--bevel);
-  cursor: pointer;
-  display: grid; place-items: center;
+/* --- the phone and the caption ----------------------------------------- */
+/* The phone hangs at the right edge of the light table, tilted toward the
+   viewer, showing the globe. It is the only element in the scene that is a
+   solid object rather than light, which is deliberate: the contrast is what
+   tells you the rest is a projection. */
+.hgo-phone {
+  position: absolute; z-index: 5;
+  right: 3.5%; top: 26%;
+  width: 16.5%; min-width: 92px; max-width: 132px;
+  aspect-ratio: 9 / 18.5;
+  transform: translateZ(60px) rotateZ(-7deg);
+  border-radius: 20px;
+  padding: 5px;
+  background: linear-gradient(160deg, var(--holo-desk-2) 0%, var(--holo-desk) 60%, var(--bg) 100%);
+  box-shadow:
+    0 34px 54px -24px rgba(var(--shadow-rgb), 0.98),
+    0 0 0 1px var(--holo-edge),
+    inset 0 1px 1px var(--holo-edge-bright);
   pointer-events: auto;
 }
-.dio-gimbal-tilt:hover { border-color: var(--accent); }
-.dio-gimbal-tilt:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
-/* A tiny tilted plate: the icon is the thing it does. */
-.dio-gimbal-tilt-arrow {
-  width: 11px; height: 8px;
-  border-radius: 1px;
-  background: var(--text-2);
-  clip-path: polygon(0 100%, 18% 0, 82% 0, 100% 100%);
-  opacity: 0.85;
-}
-.dio-gimbal-tilt[aria-pressed='true'] .dio-gimbal-tilt-arrow { background: var(--accent-bright); }
-
-.dio-gimbal-label {
-  font-size: 8px; font-weight: 700; letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-3);
-  text-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.8);
-}
-
-/* The phone sits furthest forward — the focal object of the scene. */
-.home-phone {
-  position: absolute; z-index: 3;
-  right: 13%; bottom: -6%;
-  width: 27%; min-width: 132px; max-width: 210px;
-  aspect-ratio: 9 / 18.5;
-  transform: translateZ(130px) rotateZ(-6deg);
-  border-radius: 26px;
-  padding: 7px;
-  background: linear-gradient(160deg, var(--surface-3) 0%, var(--surface-2) 42%, var(--bg) 100%);
-  box-shadow:
-    0 46px 70px -30px rgba(var(--shadow-rgb), 0.98),
-    0 0 0 1px var(--hairline),
-    inset 0 1px 1px var(--bevel);
-}
-.home-phone-screen {
+.hgo-phone-screen {
   position: relative; height: 100%; overflow: hidden;
-  border-radius: 20px;
-  background: linear-gradient(170deg, var(--surface-2) 0%, var(--bg-2) 100%);
-  border: 1px solid var(--tint-hover);
+  border-radius: 15px;
+  background: linear-gradient(170deg, var(--holo-desk-2) 0%, var(--bg-2) 100%);
+  border: 1px solid var(--holo-glass-edge);
 }
-/* The globe now covers the screen instead of sitting in the middle of it.
-   It is portrait (1000x1350) and `preserveAspectRatio="slice"`, so it crops to
-   fill whatever box this gives it: no dead band of ocean, no letterboxing. */
-.home-phone-globe {
-  position: absolute;
-  inset: 0; z-index: 0;
+.hgo-map {
+  position: absolute; inset: 0; z-index: 0;
   width: 100%; height: 100%;
   display: block;
-  /* The screen clips its own corners; without this the globe paints over the
-     rounded edge and out onto the phone bezel. */
   border-radius: inherit;
   overflow: hidden;
   pointer-events: none;
   user-select: none;
 }
-/* Streets: a couple of wide roads and three blocks, at the same angle as the
-   grid so they read as the main roads through it rather than stickers. Wider
-   than the grid line, lighter than the pin — a map has four or five levels of
-   importance and this is the third. */
-/* The inlined globe's land. The fill comes from the inline SVG's own
-   var(--globe-land) so the asset keeps working if it is ever regenerated; this
-   rule exists so the land is addressable and so a theme that wants a quieter
-   landmass can override it here without touching the generated file. */
-/* The fill comes from the asset's own var(--globe-land); this rule exists so
-   the land is overridable per theme without regenerating the file. */
 .globe-land { fill: var(--globe-land); }
-
-/* Parks and water inside the landmass. Two soft patches are enough to stop the
-   continent reading as a flat cut-out; more would look like noise at this size. */
-/* Country borders, drawn by build-globe.mjs from Natural Earth. They are what
-   turn a magenta landmass into a map at 200 CSS px. The stroke is the sea
-   colour so it reads as a gap between countries rather than an outline. */
 .globe-border { stroke: var(--globe-sea); }
-
-/* Lakes and open ground. Kept as flat washes rather than green: the land is
-   accent-coloured, and green over magenta muddies to grey at this size. */
-.home-phone-parks { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
-.home-phone-park {
-  position: absolute;
-  border-radius: 40% 60% 45% 55%;
-  background: var(--tint-hover-strong);
-  border: 0.5px solid var(--tint-hover-strong);
-}
-.home-phone-park.k1 { left: 44%; top: 22%; width: 13%; height: 7%; }
-.home-phone-park.k2 { left: 58%; top: 40%; width: 9%; height: 5%; }
-.home-phone-lake {
-  position: absolute;
-  border-radius: 50% 60% 55% 45%;
-  background: var(--globe-sea);
-  border: 0.5px solid rgba(var(--accent-rgb), 0.22);
-}
-.home-phone-lake { left: 33%; top: 34%; width: 12%; height: 6%; }
-
-.home-phone-streets { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
-/* Roads are hairlines here, not ribbons. The phone is ~200 CSS px wide, so a
-   7px road is 3.5% of the width and reads as a painted stripe across a
-   continent — which is what the first attempt looked like. A map's streets are
-   only wide relative to a street-sized viewport, and this viewport is a
-   hemisphere. 2px, on the grid's own angle, reads as a main road. */
-.home-phone-road {
-  position: absolute;
-  background: var(--globe-road);
-  box-shadow: 0 0 0 0.5px rgba(var(--accent-rgb), 0.22);
-}
-.home-phone-road.r1 { left: -20%; right: -20%; top: 38%; height: 2px; transform: rotate(-8deg); }
-.home-phone-road.r2 { top: -10%; bottom: -10%; left: 30%; width: 2px; transform: rotate(7deg); }
-.home-phone-road.r3 { left: -20%; right: -20%; top: 72%; height: 1.5px; transform: rotate(4deg); opacity: 0.8; }
-/* City blocks — the built-up patches a street map shows. Faint enough not to
-   compete with the pins, strong enough to register as "somewhere inhabited"
-   rather than as stains on the paper. */
-.home-phone-block {
-  position: absolute;
-  border-radius: 2px;
-  background: rgba(var(--accent-rgb), 0.13);
-  border: 0.5px solid rgba(var(--accent-rgb), 0.2);
-}
-.home-phone-block.b1 { left: 8%; top: 12%; width: 15%; height: 9%; }
-.home-phone-block.b2 { right: 9%; top: 47%; width: 18%; height: 7%; }
-.home-phone-block.b3 { left: 37%; top: 80%; width: 20%; height: 6%; }
-
-/* Compass letter, top-left under the readout — small detail, but a map without
-   one looks like a wallpaper. */
-.home-phone-compass {
-  position: absolute; z-index: 2; left: 9px; top: 62px;
-  width: 17px; height: 17px; display: grid; place-items: center;
-  border-radius: 50%;
-  background: var(--surface);
-  box-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.22), 0 0 0 1px var(--hairline);
-  color: var(--accent-tint);
-  font-size: 8px; font-weight: 800; letter-spacing: 0.02em;
-}
-
-.home-phone-grid {
-  position: absolute; inset: 0; z-index: 1;
-  background-image:
-    linear-gradient(rgba(var(--accent-rgb), 0.22) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(var(--accent-rgb), 0.22) 1px, transparent 1px);
-  background-size: 26px 26px;
-  -webkit-mask-image: radial-gradient(circle at 52% 42%, #000 34%, transparent 84%);
-  mask-image: radial-gradient(circle at 52% 42%, #000 34%, transparent 84%);
-}
-.home-phone-pin {
-  position: absolute; z-index: 2;
-  width: 11px; height: 11px; border-radius: 50% 50% 50% 0;
-  transform: rotate(-45deg);
-  background: var(--wine-bright);
-  /* The collar is a box-shadow ring rather than a border so it does not change
-     the 11px box the position percentages are measured against. */
-  box-shadow:
-    0 0 0 3px var(--bg),
-    0 0 0 4px var(--hairline),
-    0 0 0 7px rgba(var(--accent-bright-rgb), 0.16),
-    0 6px 12px -4px rgba(var(--shadow-rgb), 0.7);
-  /* Same token the map's marker ring uses: white on the dark theme, the theme's
-     own ring colour on a light one. A literal white here would vanish the moment
-     a pin landed on a pale continent. */
-  outline: 1.5px solid var(--marker-ring);
-  cursor: pointer; padding: 0; border: 0;
-  transition: box-shadow var(--dur) var(--ease), scale var(--dur) var(--ease);
-}
-.home-phone-pin i { position: absolute; inset: 3px; border-radius: 50%; background: var(--on-accent); opacity: 0.85; }
-
-/* Accuracy halo. The readout says "±6 m"; on a real map that number is the ring
-   around the dot, and drawing it makes the phone look like the product rather
-   than an illustration of it. Sized per pin so the three differ, the way three
-   real GPS fixes would.
-
-   This is its own element, not ::after: the active pin already animates
-   ::after as a selection ping, and two rules setting `content` on the same
-   pseudo-element means one of them silently loses. */
-.home-phone-halo {
-  position: absolute; z-index: -1;
-  left: 50%; top: 50%; translate: -50% -50%;
-  width: 34px; height: 34px; border-radius: 50%;
-  border: 1.5px solid rgba(var(--accent-bright-rgb), 0.42);
-  background: rgba(var(--accent-bright-rgb), 0.10);
+.hgo-phone-tag {
+  position: absolute; z-index: 2; left: 50%; top: 6px;
+  translate: -50% 0;
+  font-size: 7px; font-weight: 700; letter-spacing: 0.02em;
+  color: var(--holo-text);
+  text-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.9);
+  white-space: nowrap;
   pointer-events: none;
-  transition: opacity var(--dur) var(--ease), scale var(--dur) var(--ease);
 }
-.home-phone-pin.p1 .home-phone-halo { width: 46px; height: 46px; border-color: rgba(var(--accent-bright-rgb), 0.30); background: rgba(var(--accent-bright-rgb), 0.07); }
-.home-phone-pin.p3 .home-phone-halo { width: 40px; height: 40px; }
-.home-phone-pin.p2 .home-phone-halo { border-color: rgba(var(--green-rgb), 0.42); background: rgba(var(--green-rgb), 0.10); }
-
-/* The selected pin's halo is the one the readout is describing, so it is the
-   only one that is fully opaque. A slow breath makes it findable in a glance
-   without turning the card into a light show. */
-.home-phone-pin.is-active .home-phone-halo { opacity: 1; }
-.home-phone-pin:not(.is-active) .home-phone-halo { opacity: 0.45; }
-@media (prefers-reduced-motion: no-preference) {
-  .home-phone-pin.is-active .home-phone-halo { animation: haloBreath 3.2s var(--ease) infinite; }
+.hgo-phone-compass {
+  position: absolute; z-index: 2; left: 7px; top: 24px;
+  width: 15px; height: 15px; display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--holo-card-a);
+  box-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.4), 0 0 0 1px var(--holo-card-edge);
+  color: var(--holo-text);
+  font-size: 7px; font-weight: 800;
 }
-@keyframes haloBreath {
-  0%, 100% { scale: 1; }
-  50% { scale: 1.08; }
+.hgo-phone-pin {
+  position: absolute; z-index: 3;
+  width: 11px; height: 11px; padding: 0;
+  border-radius: 50%;
+  border: 0;
+  background: var(--holo-route);
+  box-shadow: 0 0 0 3px var(--holo-route-glow), 0 2px 5px rgba(var(--shadow-rgb), 0.6);
+  cursor: pointer;
 }
-/* A white collar plus a white hairline stroke: pin-on-land was the actual
-   problem once a real coastline went behind them, and an accent pin on an
-   accent continent disappears. The collar also separates two pins that would
-   otherwise merge.
-   Hover targets are bigger than the pin itself: 11px is a hard thing to hit even
-   with a mouse, and impossible with a thumb. */
-.home-phone-pin::before {
-  content: ''; position: absolute; inset: -9px; border-radius: 50%;
+.hgo-phone-pin i { position: absolute; inset: 3px; border-radius: 50%; background: var(--on-accent); opacity: 0.9; }
+.hgo-phone-pin:hover { scale: 1.2; }
+.hgo-phone-pin:focus-visible { outline: 2px solid var(--on-accent); outline-offset: 3px; }
+.hgo-phone-pin.p1 { left: 30%; top: 30%; }
+.hgo-phone-pin.p2 { left: 60%; top: 22%; background: var(--green); }
+.hgo-phone-pin.p3 { left: 45%; top: 55%; }
+.hgo-phone-halo {
+  position: absolute; left: 50%; top: 50%;
+  width: 30px; height: 30px; translate: -50% -50%;
+  border-radius: 50%;
+  border: 1px solid var(--holo-route);
+  background: var(--holo-route-glow);
+  pointer-events: none;
 }
-.home-phone-pin:hover { scale: 1.18; }
-.home-phone-pin:focus-visible { outline: 2px solid var(--on-accent); outline-offset: 3px; }
-.home-phone-pin.p1 { left: 30%; top: 32%; }
-.home-phone-pin.p2 { left: 62%; top: 24%; background: var(--green); box-shadow: 0 0 0 4px rgba(var(--green-rgb), 0.22), 0 6px 12px -4px rgba(var(--shadow-rgb), 0.7); }
-.home-phone-pin.p3 { left: 48%; top: 58%; }
-/* The pin the card is currently showing pulses, which is what ties a chip to a
-   dot once the pointer has moved away. */
-.home-phone-pin.is-active { box-shadow: 0 0 0 5px rgba(var(--accent-bright-rgb), 0.4), 0 6px 14px -4px rgba(var(--shadow-rgb), 0.8); }
-.home-phone-pin.is-active::after {
-  content: ''; position: absolute; inset: -5px; border-radius: 50%;
-  border: 1.5px solid rgba(var(--accent-bright-rgb), 0.55);
-  animation: pinPing 2.2s var(--ease) infinite;
-}
-@keyframes pinPing {
-  0% { transform: scale(0.7); opacity: 0.9; }
-  70%, 100% { transform: scale(1.9); opacity: 0; }
-}
-
-/* The readout is the thing that makes the phone feel alive: it names the
-   selected member, where they are and how tight the fix is. */
-.home-phone-readout {
-  z-index: 3;
-  position: absolute; left: 8px; right: 8px; top: 8px; z-index: 2;
-  display: flex; align-items: center; gap: 6px;
-  padding: 6px 7px; border-radius: 9px;
-  background: var(--scrim-2);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(6px);
-  min-width: 0;
-}
-.home-phone-dot {
-  width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto;
-  background: var(--green);
-  box-shadow: 0 0 0 3px rgba(var(--green-rgb), 0.2);
-}
-.home-phone-who { display: grid; min-width: 0; flex: 1; line-height: 1.2; }
-.home-phone-who b {
-  font-size: 0.6rem; font-weight: 650; color: var(--text);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.home-phone-who small {
-  font-size: 0.52rem; color: var(--text-3);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.home-phone-acc {
-  flex: 0 0 auto; font-size: 0.5rem; font-weight: 650;
-  color: var(--green-bright);
-  padding: 2px 4px; border-radius: 4px;
-  background: rgba(var(--green-rgb), 0.14);
+.hgo-phone-pin:not(.is-active) .hgo-phone-halo { opacity: 0.4; }
+.hgo-phone-pin.is-active { box-shadow: 0 0 0 4px var(--holo-route-glow), 0 2px 6px rgba(var(--shadow-rgb), 0.7); }
+.hgo-phone-status {
+  position: absolute; z-index: 2; left: 7px; bottom: 7px;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--holo-card-a);
+  border: 1px solid var(--holo-card-edge);
+  font-size: 6.5px; font-weight: 600; color: var(--text-2);
 }
 
-/* Caption under the scene: one line, always the current selection. */
-.home-preview-caption {
-  display: flex; align-items: center; gap: 8px;
-  justify-content: center;
-  margin: 14px auto 0; max-width: 46ch;
-  font-size: 0.78rem; color: var(--text-3);
-  min-height: 1.4em;
-}
-.home-preview-caption .dot-live { width: 6px; height: 6px; flex: 0 0 auto; }
-
-/* A quick scale on the whole card when a chip or pin is chosen, so a tap that
-   changes only text still registers as a tap. */
-.home-3d.is-poked { animation: cardPoke 320ms var(--ease-spring); }
-@keyframes cardPoke {
-  0%, 100% { scale: 1; }
-  45% { scale: 0.995; }
-}
-.home-phone-badge {
-  z-index: 3;
-  position: absolute; left: 10px; bottom: 12px;
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 4px 9px; border-radius: var(--radius-pill);
-  background: var(--scrim);
-  border: 1px solid var(--border);
-  font-size: 0.58rem; font-weight: 600; color: var(--text-2);
-}
-.home-phone-badge .dot-live { width: 5px; height: 5px; }
-
-.home-glow {
-  position: absolute; z-index: 2; left: 50%; top: 52%;
-  width: 62%; aspect-ratio: 1; transform: translate(-50%, -50%) translateZ(0);
-  background: radial-gradient(circle, rgba(var(--accent-rgb), 0.35), transparent 66%);
-  filter: blur(24px); pointer-events: none;
+.hgo-caption {
+  position: absolute; z-index: 6;
+  left: 50%; top: 3.5%;
+  translate: -50% 0;
+  display: inline-flex; align-items: center; gap: 6px;
+  margin: 0; padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--holo-card-a);
+  border: 1px solid var(--holo-card-edge);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 0.66rem; color: var(--text-2);
+  white-space: nowrap;
+  pointer-events: none;
 }
 
-/* On a phone the hero scene is the single busiest thing on the page: a 3D
-   card, a floating phone, three glass chips, a glow and a ripple, all inside
-   ~350px. Shrinking the pieces was not enough — they still collided and it read
-   as clutter. So below 620px the scene simplifies instead:
+/* The bloom under the whole projection. One blur, not three. */
+.hgo-glow {
+  position: absolute; z-index: 0; left: 50%; top: 52%;
+  width: 70%; aspect-ratio: 1.5;
+  translate: -50% -50%;
+  background: radial-gradient(ellipse at 50% 50%, var(--holo-glow) 0%, transparent 68%);
+  filter: blur(26px);
+  pointer-events: none;
+}
 
-   · chips are gone (they are decoration, and the same facts are in the copy
-     immediately below)
-   · the 3D tilt is flattened, because a rotated card on a narrow screen clips
-     its own rounded corners and the perspective distortion is unreadable at
-     this size
-   · the phone is centred instead of pushed to one side
+/* ------------------------------------------------------------- responsive */
+/* On a phone the light table is the busiest thing on the page: three depth
+   planes, three beams, a map face, three glass cards, a phone and a caption,
+   all inside ~350px. Shrinking is not enough — they collide and it reads as
+   clutter. So below 620px the scene simplifies:
 
-   The card, the phone and the map remain, so it is still a preview of the
-   product rather than a blank panel. */
+     · the outer two cards are dropped, because the arc needs horizontal room
+       and at 360px the three cards overlap each other
+     · the phone goes, because it was sized against a card that no longer exists
+     · the card loses its 3D tilt, because a rotated panel on a narrow screen
+       clips its own rounded corners
+     · the map face keeps its angle: that is the projection, not decoration
+
+   The remaining card is still a real button, so the preview is still something
+   you can use rather than a picture. */
 @media (max-width: 620px) {
   .home-3d {
     transform: none;
     border-radius: var(--radius-lg);
   }
-  /* The model still works on a phone — it is the whole subject — but the
-     camera controls do not: a drag-to-orbit gesture over a full-height hero
-     fights the scroll, and the pins become ~14px targets. So the board is
-     pinned to a readable three-quarter view and only the pins stay live. */
-  .dio-board { pointer-events: none; }
-  .dio-pin { pointer-events: auto; }
-  .dio-gimbal { display: none; }
-  .dio-board {
-    width: 88%; height: 66%;
-    margin: -33% 0 0 -44%;
+  .card-left, .card-right { display: none; }
+  .card-center {
+    top: auto; bottom: 13%;
+    left: 50%; translate: -50% 0;
+    width: 74%; min-width: 0;
+    transform: none;
   }
-  .dio-pin-head { width: 24px; height: 24px; font-size: 10px; }
-  .dio-landmark { width: 38px; height: 28px; }
-  .home-glow { width: 78%; top: 50%; opacity: 0.75; }
-  .home-phone {
-    right: auto;
+  .hgo-phone { display: none; }
+  .hgo-readout {
+    bottom: auto; top: 2.6%;
     left: 50%;
-    bottom: -4%;
-    width: 34%;
-    min-width: 118px;
-    translate: -50% 0;
-    transform: translateZ(90px);
-    border-radius: 22px;
+    max-width: 92%;
   }
-  .home-phone-screen { border-radius: 17px; }
+  .hgo-caption { display: none; }
+  .hgo-glass { left: 7%; right: 7%; top: 10%; bottom: 26%; }
+  .hgo-beam { width: 34px; height: 58px; }
+  .hgo-halo { left: 4%; right: 4%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .home-3d { transform: none; }
-  .home-phone-pin.is-active::after { animation: none; opacity: 0.5; }
-  .home-phone-pin:hover { scale: none; }
-  /* The diorama holds still: no drag-orbit, no detent overshoot, no trail
-     dashes, no breathing halo. The pins and the sun lighting stay, because
-     neither is motion. */
-  .dio-board { transform: none; pointer-events: none; }
-  .dio-pin { pointer-events: auto; }
-  .dio-gimbal { display: none; }
-  .dio-trail { animation: none; stroke-dasharray: none; }
-  .dio-pin.is-active .dio-pin-pedestal::after { animation: none; }
+  /* Everything that travels is switched off. The scene keeps its composition,
+     the beams keep their light, and the cards keep working. */
+  .hgo-scan,
+  .hgo-beam,
+  .hgo-route,
+  .hgo-ghost,
+  .hgo-ripple,
+  .hgo-halo-ring { animation: none; }
+  .hgo-ripple { opacity: 0; }
+  .hgo-plane { transition: none; }
 }
+
+/* The scene is decoration for assistive tech — the hero copy below carries the
+   same claims — but the cards inside it are controls, so only the purely
+   visual layers are hidden. */
+.hgo-desk, .hgo-field, .hgo-plane-1, .hgo-plane-2 { pointer-events: none; }
 
 /* --------------------------------------------------------------- sections */
 .home-section { padding: 58px 0; }
@@ -1513,57 +1229,4 @@ body.on-home { background: var(--bg); }
 @media (prefers-reduced-motion: reduce) {
   .home { scroll-behavior: auto; }
   .home-feature:hover { transform: none; }
-}
-
-/* --- per-building and per-pin modifiers --------------------------------
-   Each house carries its own silhouette and each pin its own accent. They are
-   named, not anonymous, so a specific building can be re-styled without
-   touching the shared geometry. */
-
-/* Houses 1–8: the residential rows. Only the ones that differ from the base
-   block need a rule; the rest share it and differ by --w / --h alone. */
-.dio-house.h1 { rotate: -1.5deg; }
-.dio-house.h2 { rotate: 1deg; }
-.dio-house.h3 { border-radius: 2px; }
-.dio-house.h4 { rotate: -2deg; }
-.dio-house.h5 { rotate: 2deg; }
-.dio-house.h6 { rotate: -1deg; }
-.dio-house.h7 { border-radius: 2px; rotate: 1.5deg; }
-.dio-house.h8 { rotate: -0.5deg; }
-
-/* The two shops on the market road: a shopfront awning stripe in the wall. */
-.dio-house.s1::after,
-.dio-house.s2::after {
-  background: repeating-linear-gradient(90deg,
-    var(--dia-wood) 0 3px, var(--dia-paper-2) 3px 6px);
-}
-.dio-house.s1 { rotate: 1deg; }
-.dio-house.s2 { rotate: -1deg; }
-
-/* The tower: a taller block with a flat parapet instead of a pitch. */
-.dio-house.t1 { rotate: 0; border-radius: 1px; }
-
-/* The school field: a pale mown green under the landmark. */
-.dio-landmark.school::after {
-  content: '';
-  position: absolute; left: -34%; right: -34%; bottom: -6px; height: 10px;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 40%, var(--dia-sage) 0%, transparent 72%);
-  opacity: 0.5;
-}
-
-/* Pins: the tone each person gets. Priya is the selected one on load, so her
-   puck is the accent; Aarav's is sage and Dev's is slip clay, which keeps the
-   three readable against each other on a paper board. */
-.dio-pin.pin-a .dio-pin-head {
-  background: radial-gradient(circle at 34% 28%, var(--dia-gloss), transparent 58%),
-    linear-gradient(160deg, var(--dia-sage), var(--dia-sage-2));
-}
-.dio-pin.pin-b .dio-pin-head {
-  background: radial-gradient(circle at 34% 28%, var(--dia-gloss), transparent 58%),
-    linear-gradient(160deg, var(--accent-bright), var(--accent));
-}
-.dio-pin.pin-c .dio-pin-head {
-  background: radial-gradient(circle at 34% 28%, var(--dia-gloss), transparent 55%),
-    linear-gradient(160deg, var(--dia-clay), var(--dia-clay-2));
 }

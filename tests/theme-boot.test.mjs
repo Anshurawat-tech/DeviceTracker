@@ -202,15 +202,15 @@ test('the hero globe is inlined, because an <img> cannot see theme tokens', () =
   const markup = html.replace(/<!--[\s\S]*?-->/g, '');
 
   assert.ok(
-    !/<img[^>]*home-phone-globe/.test(markup),
+    !/<img[^>]*hgo-map/.test(markup),
     'the globe is an <img> again; its theme tokens will not resolve',
   );
 
-  const phone = markup.match(/<div class="home-phone-screen">([\s\S]*?)<\/div>\s*<\/div>/);
+  const phone = markup.match(/<div class="hgo-phone-screen">([\s\S]*?)<\/div>\s*<\/div>/);
   assert.ok(phone, 'the hero phone screen block is gone');
   const body = phone[1];
 
-  const svg = body.match(/<svg class="home-phone-globe"[\s\S]*?<\/svg>/);
+  const svg = body.match(/<svg class="hgo-map"[\s\S]*?<\/svg>/);
   assert.ok(svg, 'the phone has no inline globe');
   assert.match(svg[0], /class="globe-land"/, 'the inlined globe lost its land path');
   assert.match(svg[0], /var\(--globe-sea/, 'the ocean colour is not a theme token');
@@ -225,7 +225,7 @@ test('the hero globe is inlined, because an <img> cannot see theme tokens', () =
 
   // Inlining means the pins must still be above it and the file must not be
   // duplicated as a separate asset reference.
-  assert.ok(/home-phone-pin/.test(body), 'the pins are gone');
+  assert.ok(/hgo-phone-pin/.test(body), 'the pins are gone');
   assert.ok(!/src="\/world-globe\.svg"/.test(markup), 'a stale <img> reference remains');
 });
 
@@ -242,49 +242,35 @@ test('every theme defines the globe ocean colour', () => {
 
 test('the phone map has the detail layers that make it read as a map', () => {
   const markup = html.replace(/<!--[\s\S]*?-->/g, '');
-  const phone = markup.match(/<div class="home-phone-screen">([\s\S]*?)<\/div>\s*<\/div>/);
+  const phone = markup.match(/<div class="hgo-phone-screen">([\s\S]*?)<\/div>\s*<\/div>/);
   assert.ok(phone, 'the hero phone screen block is gone');
   const body = phone[1];
 
-  // Each layer earns its place: globe = where in the world, streets = which
-  // street, pins = who. Losing one leaves a shape that no longer says "map".
-  assert.match(body, /class="home-phone-globe"/, 'the coastline layer is gone');
-  assert.match(body, /class="home-phone-streets"/, 'the street layer is gone');
-  assert.ok((body.match(/home-phone-road/g) || []).length >= 2, 'expected at least two roads');
-  assert.ok((body.match(/home-phone-block/g) || []).length >= 2, 'expected at least two city blocks');
+  // Each layer earns its place: globe = where in the world, pins = who.
+  // Losing one leaves a shape that no longer says "map".
+  //
+  // The phone's screen lost its street and block layers in the hologram
+  // redesign: at 19% width, four road hairlines and three blocks read as
+  // smudges over the coastline rather than as streets. The globe is the layer
+  // that survives at that size, and the family's own positions are carried by
+  // the pins, which are asserted below.
+  assert.match(body, /class="hgo-map"/, 'the coastline layer is gone');
+  assert.match(body, /class="hgo-phone-tag"/, 'the phone has no title');
 
   // Every pin carries its own accuracy halo element. It is a sibling of <i>,
   // not a pseudo-element: the active pin's ::after is already the selection
   // ping, and two rules setting `content` on one pseudo-element silently
   // fight, with the winner decided by source order.
-  const pins = [...body.matchAll(/<button[^>]*class="home-phone-pin[^"]*"[^>]*>([\s\S]*?)<\/button>/g)];
+  const pins = [...body.matchAll(/<button[^>]*class="hgo-phone-pin[^"]*"[^>]*>([\s\S]*?)<\/button>/g)];
   assert.equal(pins.length, 3, `expected 3 pins, found ${pins.length}`);
   for (const pin of pins) {
-    assert.match(pin[1], /home-phone-halo/, 'a pin has no accuracy halo');
+    assert.match(pin[1], /hgo-phone-halo/, 'a pin has no accuracy halo');
   }
 
   // Decorative: the pins are the interactive, described elements.
-  assert.match(body, /class="home-phone-streets" aria-hidden="true"/);
-  assert.match(body, /class="home-phone-compass" aria-hidden="true"/);
+  assert.match(body, /class="hgo-phone-compass" aria-hidden="true"/);
 });
 
-test('the roads stay visible in every theme', () => {
-  // A road is light on a dark map and white on a light one, but it must never
-  // be --surface: on Midnight that is #151517, i.e. black on a near-black
-  // globe. This token exists so that mistake cannot be made again.
-  const css = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
-  const home = fs.readFileSync(path.join(ROOT, 'public/styles/home.css'), 'utf8');
-
-  assert.match(home, /\.home-phone-road\s*\{[\s\S]*?background:\s*var\(--globe-road\)/,
-    'the road colour must come from --globe-road');
-
-  for (const m of css.matchAll(/^(:root|\[data-theme='([a-z-]+)'\])\s*\{([\s\S]*?)^\}/gm)) {
-    const name = m[2] || 'midnight';
-    const road = m[3].match(/--globe-road:\s*([^;]+);/)?.[1];
-    assert.ok(road, `${name} has no --globe-road`);
-    assert.ok(!/--surface\b/.test(road), `${name} points --globe-road at --surface`);
-  }
-});
 
 test('the globe carries country borders, not just one flat landmass', () => {
   // The first version inlined only a land silhouette, and at 200 CSS px it
@@ -309,7 +295,7 @@ test('the globe viewBox matches the phone screen, so slice crops nothing', () =>
   // screen's, slice silently crops the sides and whatever was composed in the
   // margins falls off. Matching the aspect is what keeps the framing that was
   // designed. This caught a 1:1.33 asset losing 37% of its width.
-  const m = html.match(/<svg class="home-phone-globe" viewBox="0 0 (\d+) (\d+)"/);
+  const m = html.match(/<svg class="hgo-map" viewBox="0 0 (\d+) (\d+)"/);
   assert.ok(m, 'the globe viewBox is missing or has been renamed');
   const [, w, h] = m.map(Number);
   const screenAspect = (18.5 - 14 / 210) / (9 - 14 / 210); // phone minus padding
@@ -318,7 +304,7 @@ test('the globe viewBox matches the phone screen, so slice crops nothing', () =>
     `globe aspect ${assetAspect.toFixed(2)} does not match the phone screen (~2.13); slice will crop it`);
   assert.ok(assetAspect < screenAspect + 0.35,
     `globe aspect ${assetAspect.toFixed(2)} is far taller than the screen's ${screenAspect.toFixed(2)}`);
-  assert.ok(!/role="img"/.test(html.match(/<svg class="home-phone-globe"[\s\S]*?>/)[0]),
+  assert.ok(!/role="img"/.test(html.match(/<svg class="hgo-map"[\s\S]*?>/)[0]),
     'the inlined globe must stay aria-hidden, not a second image role');
 });
 

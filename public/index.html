@@ -196,172 +196,119 @@
           <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg> Walks, SMS alerts and 24h trails included</li>
         </ul>
 
-        <!-- Product preview drawn in CSS rather than a screenshot, so it cannot
-             go stale as the dashboard changes. aria-hidden: it is decoration;
-             the three steps below carry the same information as real text. -->
-        <!-- 3D preview. The flat "3 members" bar is gone: the count now lives in a
-             floating HUD chip over the card, stacked above two more chips so the
-             plane has depth. Rotating the whole scene toward the pointer moves
-             each layer by a different amount (see home.css .home-layer-*), which
-             is what makes it read as a solid object rather than a tilted picture.
-             The chips and phone pins are real buttons now, so this block is no
-             longer aria-hidden — that would leave focusable controls invisible to
-             screen readers. Each control carries its own label instead. -->
-        <!-- The diorama. An architectural scale model of the neighbourhood,
-             built from plan extrusions rather than a picture of one: the board
-             is a plateau with a paper edge, the parks sit a millimetre proud
-             of it, the roads are recessed into it, and every house is a small
-             block with a pitched roof.
+        <!-- The light table.
+             Drawn in CSS rather than a screenshot, so it cannot go stale as the
+             dashboard changes. A sliver of dark slate desk, and floating above
+             it a hologram: not a picture of one, a real three-plane composite.
+             Each plane
+             is a separate box in a shared perspective, so moving the pointer
+             shifts them by different amounts and the projection separates from
+             the glass in front of it. That parallax is the entire illusion —
+             without it this is a screenshot with a glow on it.
 
-             Two groups of layers, deliberately:
-
-               [data-tilt]  turns with the camera — the board and everything
-                            built on it. tilt.js writes --tilt-x/--tilt-y.
-               [data-orbit] turns with the *compass* only. Buildings face
-                            north whatever angle you look from, which is the
-                            detail that stops it reading as a flat sticker.
-
-             Sunlight is a token rig, not a filter chain: sun.js sets
-             --dia-light-a/--dia-lift/--dia-warmth/--dia-key/--dia-dim/
-             --dia-shade from the visitor's actual local time, and the roof
-             shading, the plateau faces and every cast shadow read those. -->
-        <div class="home-preview" role="group" aria-label="Interactive 3D model of a family neighbourhood">
+             Named so the CSS and the tests can both reason about it:
+               .hgo-plane-1  the map base, furthest back, smallest parallax
+               .hgo-plane-2  beams, routes and ripples, middle
+               .hgo-plane-3  status glass, nearest, largest parallax -->
+        <div class="home-preview" role="group" aria-label="Holographic preview of the live family map">
           <div class="home-scene" id="hero-3d">
             <div class="home-3d" id="hero-3d-card">
-              <!-- the studio table the board sits on -->
-              <div class="dio-surface" aria-hidden="true"></div>
+              <!-- the desk: brushed slate with a light strip under the glass -->
+              <div class="hgo-desk" aria-hidden="true">
+                <span class="hgo-desk-grain"></span>
+                <span class="hgo-desk-beam"></span>
+              </div>
 
-              <div class="dio-stage">
-                <div class="dio-board" data-tilt aria-hidden="true">
-                  <div class="dio-plinth">
-                    <i class="dio-plinth-face n"></i><i class="dio-plinth-face e"></i>
-                    <i class="dio-plinth-face s"></i><i class="dio-plinth-face w"></i>
-                  </div>
-                  <div class="dio-plate">
-                    <i class="dio-plate-face s"></i><i class="dio-plate-face e"></i>
-                    <i class="dio-plate-face w"></i>
-                    <span class="dio-gridline" style="--gx:38%"></span>
-                    <span class="dio-gridline" style="--gx:63%"></span>
-                    <!-- the long road the walk goes along -->
-                    <span class="dio-road r1"></span>
-                    <span class="dio-road r2"></span>
-                    <span class="dio-road r3"></span>
-                    <span class="dio-crosswalk"></span>
-                    <div class="dio-glaze"></div>
+              <div class="hgo-field" aria-hidden="true"></div>
 
-                    <!-- terrain, which turns with the camera but keeps north -->
-                    <div class="dio-terrain" data-orbit>
-                      <!-- park: raised felt with a lighter top edge -->
-                      <div class="dio-park p1"><i class="dio-park-face"></i></div>
-                      <div class="dio-park p2"><i class="dio-park-face"></i></div>
-                      <!-- river, with a specular sheen that moves as the board tilts -->
-                      <div class="dio-river"><i class="dio-river-bank"></i><i class="dio-river-sheen"></i></div>
-                      <div class="dio-lake"><i class="dio-lake-bank"></i></div>
-                      <!-- terrain tufts: hedges and benches -->
-                      <span class="dio-tuft" style="--x:22%;--y:30%"></span>
-                      <span class="dio-tuft" style="--x:70%;--y:24%"></span>
-                      <span class="dio-tuft" style="--x:76%;--y:70%"></span>
-                      <span class="dio-tuft" style="--x:18%;--y:76%"></span>
-                    </div>
-
-                    <!-- buildings -->
-                    <div class="dio-town" data-orbit>
-                      <div class="dio-landmark school" style="--x:63%;--y:22%">
-                        <i class="dio-lm-body"></i><i class="dio-lm-roof"></i><i class="dio-lm-belfry"></i>
-                      </div>
-                      <div class="dio-house h1" style="--x:19%;--y:44%;--w:7%;--h:26px"></div>
-                      <div class="dio-house h2" style="--x:28%;--y:51%;--w:6%;--h:22px"></div>
-                      <div class="dio-house h3" style="--x:35%;--y:38%;--w:8%;--h:30px"></div>
-                      <div class="dio-house h4" style="--x:12%;--y:60%;--w:6%;--h:20px"></div>
-                      <div class="dio-house shop s1" style="--x:47%;--y:44%;--w:7%;--h:18px"></div>
-                      <div class="dio-house h5" style="--x:55%;--y:52%;--w:6%;--h:24px"></div>
-                      <div class="dio-house shop s2" style="--x:70%;--y:60%;--w:8%;--h:20px"></div>
-                      <div class="dio-house h6" style="--x:80%;--y:48%;--w:6%;--h:26px"></div>
-                      <div class="dio-house h7" style="--x:86%;--y:64%;--w:6%;--h:22px"></div>
-                      <div class="dio-house h8" style="--x:60%;--y:72%;--w:6%;--h:24px"></div>
-                      <div class="dio-house tower t1" style="--x:44%;--y:66%;--w:5%;--h:34px"></div>
-                      <span class="dio-tree" style="--x:24%;--y:56%;--s:1"></span>
-                      <span class="dio-tree" style="--x:40%;--y:30%;--s:0.8"></span>
-                      <span class="dio-tree" style="--x:66%;--y:44%;--s:0.9"></span>
-                      <span class="dio-tree" style="--x:76%;--y:76%;--s:0.7"></span>
-                      <span class="dio-tree" style="--x:52%;--y:30%;--s:0.75"></span>
-                    </div>
-
-                    <!-- the walk: an elevated ribbon, thicker where it is a walk -->
-                    <div class="dio-breadcrumb" data-orbit>
-                      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                        <path class="dio-trail" d="M22 47 C 30 44, 36 40, 41 36 S 50 30, 57 27" />
-                      </svg>
-                      <span class="dio-milestone" style="--x:33%;--y:41%"><i></i><b>Coffee</b><small>12 min</small></span>
-                      <span class="dio-milestone walk" style="--x:45%;--y:33%"><i></i><b>Walked</b><small>8 min</small></span>
-                    </div>
-
-                    <!-- the three people. Real buttons: the pins drive the
-                         readout, exactly as the chips did. -->
-                    <div class="dio-pins" data-orbit>
-                      <button class="dio-pin pin-a" type="button" data-hero-member="aarav"
-                              aria-pressed="false" style="--x:63%;--y:22%">
-                        <span class="dio-pin-mast"></span>
-                        <span class="dio-pin-head"><b>A</b></span>
-                        <span class="dio-pin-tag"><b>Aarav</b><i>School · 2 min</i></span>
-                        <span class="dio-pin-pedestal"><i class="dio-gauge batt" style="--v:0.72"></i><i class="dio-gauge sig" style="--v:0.9"></i></span>
-                      </button>
-                      <button class="dio-pin pin-b is-active" type="button" data-hero-member="priya"
-                              aria-pressed="true" style="--x:19%;--y:44%">
-                        <span class="dio-pin-mast"></span>
-                        <span class="dio-pin-head"><b>P</b></span>
-                        <span class="dio-pin-tag"><b>Priya</b><i>Home · just now</i></span>
-                        <span class="dio-pin-pedestal"><i class="dio-gauge batt" style="--v:0.98"></i><i class="dio-gauge sig" style="--v:0.7"></i></span>
-                      </button>
-                      <button class="dio-pin pin-c" type="button" data-hero-member="dev"
-                              aria-pressed="false" style="--x:52%;--y:48%">
-                        <span class="dio-pin-mast"></span>
-                        <span class="dio-pin-head"><b>D</b></span>
-                        <span class="dio-pin-tag"><b>Dev</b><i>Market Road · 6 min</i></span>
-                        <span class="dio-pin-pedestal"><i class="dio-gauge batt" style="--v:0.18"></i><i class="dio-gauge sig" style="--v:0.55"></i></span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- The gimbal. Grab the rim and drag to orbit the town; drag the
-                     small ring inside it to tilt between the plan view and the
-                     diorama. Two axes, two rings, built like a camera head. -->
-                <div class="dio-gimbal" aria-hidden="false">
-                  <div class="dio-gimbal-dial" data-gimbal-dial role="slider" tabindex="0"
-                       aria-label="Turn the model" aria-valuemin="0" aria-valuemax="359"
-                       aria-valuenow="0" aria-valuetext="Facing north">
-                    <!-- North is cut into the housing and does not turn; the
-                         needle is the camera. A compass whose N turns with the
-                         needle is a dial, not a compass. -->
-                    <span class="dio-gimbal-n" aria-hidden="true">N</span>
-                    <span class="dio-gimbal-tick"><i></i></span>
-                    <span class="dio-gimbal-needle"></span>
-                  </div>
-                  <button class="dio-gimbal-tilt" type="button" data-gimbal-tilt
-                          aria-label="Tilt the model between plan and diorama">
-                    <span class="dio-gimbal-tilt-arrow"></span>
-                  </button>
-                  <span class="dio-gimbal-label" data-gimbal-label>Plan</span>
+              <!-- plane 1: the projection base -->
+              <div class="hgo-plane hgo-plane-1">
+                <div class="hgo-halo"></div>
+                <div class="hgo-glass">
+                  <span class="hgo-glass-rim"></span>
+                  <span class="hgo-glass-grid"></span>
+                  <span class="hgo-terrain"></span>
+                  <span class="hgo-water"></span>
+                  <span class="hgo-landmass"></span>
+                  <span class="hgo-scan"></span>
                 </div>
               </div>
 
-              <div class="home-phone">
-                <div class="home-phone-screen">
-                  <div class="home-phone-grid"></div>
-                  <!-- A real coastline, not a decorative blob: the hero is the
-                       screen that has to earn trust, and a fake map undercuts
-                       the claim it is making. Generated by scripts/build-globe.mjs
-                       from Natural Earth data; the CSS grid stays on top as the
-                       map's rule lines. -->
-                  <!-- A real coastline, INLINED rather than <img>. An <img> renders
-                       the SVG in a separate document where this page's custom
-                       properties do not exist, so --globe-land/--globe-sea fall
-                       back to their literals and the globe paints black land on
-                       pink sea in every theme. That shipped once. Inline, the
-                       tokens resolve and the globe follows the active theme.
-                       Generated by scripts/build-globe.mjs. -->
-                  <svg class="home-phone-globe" viewBox="0 0 1000 2130"
+              <!-- plane 2: light in the air above it -->
+              <div class="hgo-plane hgo-plane-2">
+                <span class="hgo-beam beam-home" style="--x:19%;--y:44%"><i></i></span>
+                <span class="hgo-beam beam-school" style="--x:63%;--y:24%"><i></i></span>
+                <span class="hgo-beam beam-road" style="--x:49%;--y:56%"><i></i></span>
+
+                <div class="hgo-routes">
+                  <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                    <path class="hgo-ghost" d="M19 52 C 27 50, 34 56, 41 58 S 56 54, 63 44" />
+                    <path class="hgo-route" d="M19 52 C 28 47, 37 41, 46 35 S 57 29, 63 24" />
+                  </svg>
+                </div>
+
+                <!-- the arrival ripple: a ring spreading across the map face -->
+                <span class="hgo-ripple" style="--x:19%;--y:44%"></span>
+                <span class="hgo-ripple hgo-ripple-2" style="--x:63%;--y:24%"></span>
+
+                <span class="hgo-marker" style="--x:49%;--y:56%"><i></i></span>
+              </div>
+
+              <!-- plane 3: the glass panels, nearest the viewer -->
+              <div class="hgo-plane hgo-plane-3">
+
+                <!-- Curved around the map: the two outer cards turn toward the
+                     viewer by 12 degrees, the centre one faces straight on. The
+                     arc is what makes the workspace read as wrapping around you
+                     instead of sitting on a page. -->
+                <button class="hgo-card card-left is-active" type="button"
+                        data-hero-member="priya" aria-pressed="true">
+                  <span class="hgo-avatar"><b>P</b><i class="hgo-halo-ring"></i></span>
+                  <span class="hgo-card-body">
+                    <b>Priya</b>
+                    <small><span class="hgo-dot"></span> Home · just now</small>
+                    <span class="hgo-eta">Arrived · ±6 m</span>
+                  </span>
+                </button>
+
+                <button class="hgo-card card-center" type="button"
+                        data-hero-member="aarav" aria-pressed="false">
+                  <span class="hgo-avatar"><b>A</b></span>
+                  <span class="hgo-card-body">
+                    <b>Aarav</b>
+                    <small><span class="hgo-dot"></span> School · 2 min ago</small>
+                    <span class="hgo-eta">3 min away · ±18 m</span>
+                  </span>
+                </button>
+
+                <button class="hgo-card card-right" type="button"
+                        data-hero-member="dev" aria-pressed="false">
+                  <span class="hgo-avatar"><b>D</b></span>
+                  <span class="hgo-card-body">
+                    <b>Dev</b>
+                    <small><span class="hgo-dot"></span> Market Road · 6 min</small>
+                    <span class="hgo-eta">Walking · ±12 m</span>
+                  </span>
+                </button>
+
+                <div class="hgo-readout" data-hero-readout="priya" aria-live="off">
+                  <span class="hgo-readout-who"><b>Priya</b><small>Home · just now</small></span>
+                  <span class="hgo-readout-acc" data-hero-acc>±6 m</span>
+                </div>
+              </div>
+
+              <p class="hgo-caption" data-hero-caption aria-live="off">
+                <span class="hgo-dot"></span> Priya is sharing from Home · updated just now
+              </p>
+
+              <!-- The phone still earns its place: it is the one panel that
+                   shows the whole world, and the map above is one neighbourhood.
+                   The globe is inlined rather than an <img> so it can see the
+                   theme tokens; see theme-boot.test.mjs. -->
+              <div class="hgo-phone">
+                <div class="hgo-phone-screen">
+<span class="hgo-phone-tag">FamilyCircle</span>
+<svg class="hgo-map" viewBox="0 0 1000 2130"
                        preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
   <defs>
     <clipPath id="globe-clip"><rect width="1000" height="2130" rx="40"/></clipPath>
@@ -377,47 +324,18 @@
     <rect width="1000" height="2130" fill="url(#globe-ocean)"/>
   </g>
 </svg>
-                  <div class="home-phone-streets" aria-hidden="true">
-                    <span class="home-phone-road r1"></span>
-                    <span class="home-phone-road r2"></span>
-                    <span class="home-phone-road r3"></span>
-                    <span class="home-phone-block b1"></span>
-                    <span class="home-phone-block b2"></span>
-                    <span class="home-phone-block b3"></span>
-                  </div>
-                  <div class="home-phone-parks" aria-hidden="true">
-                    <span class="home-phone-park k1"></span>
-                    <span class="home-phone-park k2"></span>
-                    <span class="home-phone-lake"></span>
-                  </div>
-                  <span class="home-phone-compass" aria-hidden="true">N</span>
-                  <!-- Markers are keyboard-reachable hotspots, so the preview
-                       rewards poking at it instead of just sitting there. -->
-                  <button class="home-phone-pin p1" type="button" data-hero-jump="aarav" aria-label="Aarav, 2 minutes ago"><span class="home-phone-halo"></span><i></i></button>
-                  <button class="home-phone-pin p2 is-active" type="button" data-hero-jump="priya" aria-label="Priya, just now"><span class="home-phone-halo"></span><i></i></button>
-                  <button class="home-phone-pin p3" type="button" data-hero-jump="dev" aria-label="Dev, 6 minutes ago"><span class="home-phone-halo"></span><i></i></button>
-
-                  <!-- The readout mirrors whichever pin or chip is focused, so
-                       the card answers "who is where" rather than only "3". -->
-                  <div class="home-phone-readout" id="hero-readout" data-hero-readout="priya">
-                    <span class="home-phone-dot"></span>
-                    <span class="home-phone-who"><b>Priya</b><small>Home · just now</small></span>
-                    <span class="home-phone-acc" data-hero-acc>±6 m</span>
-                  </div>
-
-                  <span class="home-phone-badge"><span class="dot-live"></span> Live</span>
+                  <span class="hgo-phone-compass" aria-hidden="true">N</span>
+                  <button class="hgo-phone-pin p1" type="button" data-hero-jump="aarav" aria-label="Aarav, 2 minutes ago"><span class="hgo-phone-halo"></span><i></i></button>
+                  <button class="hgo-phone-pin p2 is-active" type="button" data-hero-jump="priya" aria-label="Priya, just now"><span class="hgo-phone-halo"></span><i></i></button>
+                  <button class="hgo-phone-pin p3" type="button" data-hero-jump="dev" aria-label="Dev, 6 minutes ago"><span class="hgo-phone-halo"></span><i></i></button>
+                  <span class="hgo-phone-status"><span class="hgo-dot"></span> Live</span>
                 </div>
               </div>
 
-              <!-- One-line caption that changes with the selection. Decorative
-                   for assistive tech; the chips carry the real labels. -->
-              <p class="home-preview-caption" data-hero-caption aria-live="off">
-                <span class="dot-live"></span> Priya is sharing from Home · updated just now
-              </p>
-              </div>
+              <div class="hgo-glow"></div>
             </div>
           </div>
-      </div>
+        </div>
     </section>
 
     <!-- how it works -->
@@ -1178,8 +1096,7 @@
 <script src="/vendor/leaflet/leaflet.js" defer></script>
 <script src="/vendor/maplibre/maplibre-gl.js" defer></script>
 <script type="module" src="/js/hero.js"></script>
-<script type="module" src="/js/diorama.js"></script>
-<script type="module" src="/js/sun.js"></script>
+<script type="module" src="/js/tilt.js"></script>
 <script type="module" src="/js/app.js"></script>
 </body>
 </html>
