@@ -78,6 +78,11 @@
 
   --accent-bright-rgb: 204, 98, 133;
   --green-rgb: 63, 158, 122;
+  /* The 24-hour journey line. Deliberately not the accent: the trail and the
+     live pin are different facts and must be tellable apart at a glance, but it
+     still has to follow each theme rather than being one fixed hue. */
+  --trail: #c99ae0;
+  --trail-rgb: 201, 154, 224;
   --amber-rgb: 217, 164, 65;
   --red-rgb: 224, 82, 82;
   --spin-rgb: 255, 255, 255;
@@ -299,6 +304,9 @@
   --accent-glow: rgba(109, 74, 255, 0.30);
   --accent-rgb: 109, 74, 255;
   --accent-bright-rgb: 97, 66, 232;
+  /* 24-hour journey line: kept distinct from the accent in every theme. */
+  --trail: #6d3fc4;
+  --trail-rgb: 109, 63, 196;
   --accent-2: #8b5cf6;
   --accent-2-rgb: 139, 92, 246;
   --accent-tint: #5034c9;
@@ -480,6 +488,9 @@
   --accent-glow: rgba(216, 27, 108, 0.30);
   --accent-rgb: 216, 27, 108;
   --accent-bright-rgb: 184, 19, 92;
+  /* 24-hour journey line: kept distinct from the accent in every theme. */
+  --trail: #8a3f9e;
+  --trail-rgb: 138, 63, 158;
   --accent-2: #c026a3;
   --accent-2-rgb: 192, 38, 163;
   --accent-tint: #8c0f46;
@@ -2081,3 +2092,35 @@ body.sidebar-open { overflow: hidden; }
 .fc-bubbles.is-soft .fc-bubble.b2 { left: auto; right: 6%; top: 12%; }
 .fc-bubbles.is-soft .fc-bubble.b4 { right: 10%; bottom: 12%; top: auto; }
 .fc-bubbles.is-soft .fc-bubble.b7 { left: 4%; bottom: 8%; }
+
+/* ------------------------------------------------------- 24h journey panel */
+/* Floats at the top of the map view. It is a sibling of #map-side, not a child
+   of the map card, because the map is rebuilt by maps.js on every mount and a
+   panel inside it would be thrown away with it. */
+.trail-panel {
+  position: sticky;
+  top: 8px;
+  z-index: 500;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--trail);
+  box-shadow: var(--shadow);
+}
+.trail-panel[hidden] { display: none; }
+.trail-head { display: flex; align-items: center; gap: 8px; }
+.trail-head strong { font-size: 0.86rem; }
+.trail-head .muted { font-size: 0.74rem; }
+.trail-dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--trail);
+  box-shadow: 0 0 0 3px rgba(var(--trail-rgb), 0.18);
+  flex: none;
+}
+.trail-close { margin-left: auto; padding: 2px 6px; }
+.trail-meta { margin-top: 3px; padding-left: 17px; font-size: 0.75rem; color: var(--text-3); }
+/* The member card's 24h button stays lit while that member's path is on screen,
+   so the map and the button agree about whose journey is being shown. */
+.member-actions .btn.active { background: rgba(var(--trail-rgb), 0.14); border-color: var(--trail); color: var(--trail); }

@@ -214,6 +214,20 @@ export async function resolveAlert(alertId) {
   return api.post(`/api/safety/alerts/${encodeURIComponent(alertId)}/resolve`, { familyId: family?.id });
 }
 
+/**
+ * A member's last 24 hours.
+ *
+ * Not cached: a trail is only useful if it is current, and the server is the
+ * only place that knows whether this viewer is still allowed to see it. A
+ * client-side copy would keep showing a trail after access was revoked.
+ */
+export async function loadHistory(memberId) {
+  return api.get('/api/locations/history', {
+    familyId: state.familyId || undefined,
+    memberId: memberId || undefined,
+  });
+}
+
 export async function loadAlerts() {
   const data = await api.get('/api/safety/alerts', { familyId: state.familyId || undefined });
   setState({ alerts: data.alerts || [] });

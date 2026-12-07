@@ -483,7 +483,10 @@ export async function approveMember({ familyId, hostUserId, memberId }) {
   const nowIso = db.now();
   await db.transaction(async (tx) => {
     await tx.run(`UPDATE family_members SET status = 'approved', approved_at = ?, created_at = created_at WHERE id = ?`, [nowIso, memberId]);
+    // A re-approved member starts clean: do not resurrect the trail from before
+    // they were revoked.
     await tx.run('DELETE FROM locations WHERE member_id = ?', [memberId]);
+    await tx.run('DELETE FROM location_history WHERE member_id = ?', [memberId]);
     await tx.run(
       `UPDATE permissions SET can_view_members = 1, can_share_location = 1, can_view_host = 0, updated_at = ? WHERE member_id = ?`,
       [nowIso, memberId],
@@ -509,7 +512,11 @@ export async function revokeMember({ familyId, hostUserId, memberId }) {
   await db.transaction(async (tx) => {
     await tx.run(`UPDATE family_members SET status = 'revoked', last_seen = ? WHERE id = ?`, [nowIso, memberId]);
     await tx.run('UPDATE permissions SET can_view_members = 0, can_share_location = 0, can_view_host = 0, updated_at = ? WHERE member_id = ?', [nowIso, memberId]);
-    await tx.run('DELETE FROM locations WHERE member_id = ?', [memberId]); // revoke wipes stored coordinates
+    // Revoke wipes the pin *and* the trail. Leaving 24 hours of movement behind
+    // for a member whose access was just revoked would keep showing where they
+    // went — exactly what revoking is meant to stop.
+    await tx.run('DELETE FROM locations WHERE member_id = ?', [memberId]);
+    await tx.run('DELETE FROM location_history WHERE member_id = ?', [memberId]);
   });
   invalidateContext(familyId);
   await audit(familyId, hostUserId, 'member.revoked', target.user_id, target.display_name);
@@ -522,6 +529,7 @@ export async function removeMember({ familyId, hostUserId, memberId }) {
   if (target.role === ROLE.HOST) throw badRequest('You cannot remove the host account.', 'INVALID_TARGET');
   await db.transaction(async (tx) => {
     await tx.run('DELETE FROM locations WHERE member_id = ?', [memberId]);
+    await tx.run('DELETE FROM location_history WHERE member_id = ?', [memberId]);
     await tx.run('DELETE FROM permissions WHERE member_id = ?', [memberId]);
     await tx.run('DELETE FROM family_members WHERE id = ?', [memberId]);
   });

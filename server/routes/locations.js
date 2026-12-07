@@ -9,6 +9,7 @@ import { logger } from '../lib/logger.js';
 import { RateLimiter } from '../lib/ratelimit.js';
 import { validateCoordinates, validateOptionalNumber } from '../lib/validate.js';
 import * as familyService from '../services/familyService.js';
+import * as locationHistory from '../services/locationHistory.js';
 import { locationVisibility } from '../services/permissions.js';
 import { requireAuth } from '../services/authService.js';
 
@@ -136,6 +137,24 @@ router.post(
     }
     await db.run('UPDATE family_members SET last_seen = ? WHERE id = ?', [nowIso, member.id]);
 
+    /*
+     * Keep the 24-hour trail alongside the live pin.
+     *
+     * A failure here must not fail the upload: the live position is the thing
+     * that matters in the moment, and a full history table or an encryption
+     * hiccup is not a reason to tell someone their location was not shared.
+     */
+    await locationHistory.recordPoint({
+      familyId,
+      memberId: member.id,
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      accuracy: coords.accuracy,
+      heading: heading.value,
+      speed: speed.value,
+      at: nowIso,
+    }).catch((err) => logger.warn('location_history.record_failed', { memberId: member.id, err: err.message }));
+
     const location = {
       latitude: coords.latitude,
       longitude: coords.longitude,
@@ -153,6 +172,75 @@ router.post(
   }),
 );
 
+/**
+ * GET /api/locations/history?memberId=…&familyId=…
+ *
+ * The last 24 hours of where one person moved, for someone allowed to see them.
+ *
+ * The permission check is deliberately not new: `locationVisibility` decides,
+ * exactly as it does for the live pin. History is strictly more revealing than
+ * a single current position, so anything that hides the pin must hide the
+ * trail too — same function, same reason code in the response, so the UI can
+ * explain it identically.
+ */
+router.get(
+  '/history',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const requested = typeof req.query.familyId === 'string' ? req.query.familyId : null;
+    const { familyId } = await familyService.resolveFamilyId(req.user.id, requested);
+    if (!familyId) return res.json({ familyId: null, points: [], message: 'Join a family server first.' });
+
+    const context = await familyService.getFamilyContext(familyId, { force: true });
+    if (!context) return res.json({ familyId: null, points: [] });
+    const viewer = context.byUserId.get(req.user.id);
+    if (!viewer) throw forbidden('You are not a member of this family server.', 'NOT_A_MEMBER');
+    if (viewer.status !== 'approved') {
+      return res.json({
+        familyId,
+        points: [],
+        message: viewer.status === 'pending'
+          ? 'History unlocks after the host approves you.'
+          : 'Your access to this family server has been revoked.',
+      });
+    }
+
+    // Default to the caller's own trail: that needs no permission at all.
+    const wanted = typeof req.query.memberId === 'string' ? req.query.memberId : viewer.id;
+    const target = context.byId.get(wanted) || context.members.find((m) => m.userId === wanted);
+    if (!target) throw badRequest('UNKNOWN_MEMBER', 'That member is not part of this family server.');
+
+    const { visible, reason } = locationVisibility({ viewer, target, settings: context.settings });
+    if (!visible) {
+      return res.json({
+        familyId,
+        memberId: target.id,
+        visible: false,
+        reason,
+        points: [],
+        message: 'You cannot see this member\'s location, so there is no trail to show.',
+      });
+    }
+
+    const trail = await locationHistory.readTrail(target.id);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      familyId,
+      memberId: target.id,
+      name: target.displayName || target.name,
+      isSelf: target.userId === req.user.id,
+      visible: true,
+      reason: null,
+      points: trail.points,
+      summary: locationHistory.summarise(trail.points),
+      since: trail.since,
+      retentionHours: trail.retentionHours,
+      truncated: trail.truncated,
+      serverTime: db.now(),
+    });
+  }),
+);
+
 /** DELETE /api/location — stop sharing and delete my stored coordinates. */
 router.delete(
   '/',
@@ -165,6 +253,10 @@ router.delete(
     const member = context?.byUserId.get(req.user.id);
     if (!member) return res.json({ ok: true, removed: 0 });
     await db.run('DELETE FROM locations WHERE member_id = ?', [member.id]);
+    // Stopping sharing means the trail goes too. Leaving 24 hours of movement
+    // behind after someone asked to stop being tracked would break the promise
+    // the delete button makes.
+    await locationHistory.deleteMemberTrail(member.id);
     // Tell the family so their map drops the pin instead of showing a stale one.
     try {
       await req.app.get('realtime')?.notifyFamilyChanged?.(familyId, 'location:cleared', { memberId: member.id });
