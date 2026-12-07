@@ -130,7 +130,25 @@
        instead of stopping at the hero card. Decoration only: no pointer
        events, and aria-hidden so it never reaches a screen reader. -->
   <canvas class="home-page-ripple" id="page-ripple" aria-hidden="true"></canvas>
-  <header class="home-topbar">
+
+  <!-- ============================================================ deep field
+       The room the page sits in, back to front:
+
+         .home-sky      star field and horizon glow. Fixed to the viewport, so it
+                        never scrolls with content and only drifts as the camera
+                        moves. This is what makes the page read as a space.
+         .home-stage    perspective + camera. Everything inside is transformed;
+                        everything outside it is untouched.
+         [data-depth-plane]  one per section — the planes that tilt and recede.
+
+       All decoration: aria-hidden, pointer-events none. Sections, headings and
+       text keep their meaning and their order; they just sit on planes now. -->
+  <div class="home-sky" aria-hidden="true">
+    <div class="home-sky-stars"></div>
+    <div class="home-sky-glow"></div>
+    <div class="home-sky-horizon"></div>
+  </div>
+<header class="home-topbar">
     <div class="home-wrap home-topbar-inner">
       <a class="brand" href="#home" data-action="home-top" aria-label="FamilyCircle home">
         <img src="/icons/icon-192.png" alt="" class="brand-mark" width="36" height="36" />
@@ -164,9 +182,18 @@
     </div>
   </header>
 
+  <!-- The camera. `perspective` lives here so every plane shares one vanishing
+       point; give each section its own perspective and they converge on
+       themselves instead of on the same horizon, which reads as several flat
+       cards rather than one room. -->
+  <div class="home-stage">
+    <div class="home-stage-far" aria-hidden="true"><div class="home-grid"></div></div>
+    <div class="home-stage-band">
+
+  
   <main>
     <!-- hero -->
-    <section class="home-hero" id="home">
+    <section class="home-hero" id="home" data-depth-plane="1">
       <div class="home-dots" aria-hidden="true"></div>
       <div class="home-wrap">
         <p class="home-eyebrow">
@@ -339,7 +366,7 @@
     </section>
 
     <!-- how it works -->
-    <section class="home-section" id="home-how">
+    <section data-depth-plane="1" class="home-section" id="home-how">
       <div class="home-wrap">
         <header class="home-section-head">
           <p class="home-eyebrow">How it works</p>
@@ -387,7 +414,7 @@
          the way the interface names it, so the page and the app agree. Each
          card also states the limit that screen has — a tour that only lists
          wins is advertising, and this page already promises not to do that. -->
-    <section class="home-section home-section-alt" id="home-tour">
+    <section data-depth-plane="1" class="home-section home-section-alt" id="home-tour">
       <div class="home-wrap">
         <header class="home-section-head">
           <p class="home-eyebrow">In the app</p>
@@ -499,7 +526,7 @@
     </section>
 
     <!-- why -->
-    <section class="home-section" id="home-why">
+    <section data-depth-plane="1" class="home-section" id="home-why">
       <div class="home-wrap">
         <header class="home-section-head">
           <p class="home-eyebrow">Why FamilyCircle</p>
@@ -565,7 +592,7 @@
          trust; this band answers the plainer question a visitor actually has,
          which is "what do I get and what does it cost". The 24-hour figure and
          the no-card line are the two claims most worth being exact about. -->
-    <section class="home-section home-section-alt" id="home-included">
+    <section data-depth-plane="1" class="home-section home-section-alt" id="home-included">
       <div class="home-wrap">
         <header class="home-section-head">
           <p class="home-eyebrow">Included</p>
@@ -626,7 +653,7 @@
     </section>
 
     <!-- FAQ -->
-    <section class="home-section home-section-alt" id="home-faq">
+    <section data-depth-plane="1" class="home-section home-section-alt" id="home-faq">
       <div class="home-wrap home-wrap-narrow">
         <header class="home-section-head">
           <p class="home-eyebrow">FAQ</p>
@@ -694,7 +721,7 @@
     </section>
   </main>
 
-  <footer class="home-footer">
+  <footer class="home-footer" data-depth-plane="1">
     <div class="home-wrap home-footer-inner">
       <div class="home-footer-brand">
         <img src="/icons/icon-192.png" alt="" width="28" height="28" />
@@ -708,6 +735,8 @@
       </div>
     </div>
   </footer>
+    </div>
+  </div>
 </section>
 
 <!-- ───────────────────────────── auth screen ───────────────────────────── -->
@@ -1097,6 +1126,7 @@
 <script src="/vendor/maplibre/maplibre-gl.js" defer></script>
 <script type="module" src="/js/hero.js"></script>
 <script type="module" src="/js/tilt.js"></script>
+<script type="module" src="/js/depth.js"></script>
 <script type="module" src="/js/app.js"></script>
 </body>
 </html>

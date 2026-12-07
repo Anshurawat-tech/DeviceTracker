@@ -9,7 +9,7 @@
  * in the browser long after the deploy — the page being tested was served from
  * a stale cache, not from the new deployment.
  */
-const VERSION = 'fc-v1.32.0';
+const VERSION = 'fc-v1.33.0';
 const SHELL_CACHE = `${VERSION}-shell`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const MAX_RUNTIME_ITEMS = 60;
@@ -26,6 +26,7 @@ const SHELL_ASSETS = [
   '/js/geo.js',
   '/js/hero.js',
  '/js/tilt.js',
+ '/js/depth.js',
   '/js/icons.js',
   '/js/install.js',
   '/js/maps.js',

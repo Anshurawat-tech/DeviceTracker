@@ -15,6 +15,8 @@
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  /* The page is a room now, so the flat background is the room's floor colour
+     rather than a card fill. The sky sits behind this, fixed to the viewport. */
   background: var(--bg);
   /* Nav links jump to sections. Smooth, and the reduced-motion block below
      turns it off along with the hover lifts. */
@@ -831,11 +833,39 @@
 .hgo-desk, .hgo-field, .hgo-plane-1, .hgo-plane-2 { pointer-events: none; }
 
 /* --------------------------------------------------------------- sections */
-.home-section { padding: 58px 0; }
+.home-section {
+  padding: 58px 0;
+  /* A section is a plane: it owns its own compositing layer so the tilt is a
+     transform on one box, not a reflow of the document. */
+  position: relative;
+  will-change: transform;
+}
+/* The inside of an alternate plane gets the raised veil, not the plane itself:
+   a background on the transformed element would be a lit wall, which is the
+   thing this design is trying to avoid. */
+.home-section-alt::before {
+  content: '';
+  position: absolute;
+  inset: 12px -18px;
+  z-index: -1;
+  border-radius: var(--radius-xl);
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(var(--holo-warm-rgb), 0.045), transparent 62%),
+    linear-gradient(180deg, var(--card-veil), transparent 74%);
+  border-top: 1px solid var(--hairline);
+  pointer-events: none;
+}
+/* Sections used to alternate with a tinted slab. On a stage that is a mistake:
+   a plane floating in a room cannot have a wall painted behind it, and the band
+   was the clearest signal that the page was a stack of boxes. The alternation
+   now lives inside the plane — a hairline top edge and a slightly raised veil —
+   so consecutive sections are still visually distinct without becoming walls.
+   The class is kept because index.html and the tests use it to identify the
+   alternating half of the page. */
 .home-section-alt {
-  background: linear-gradient(180deg, var(--scrim-3), transparent);
-  border-top: 1px solid var(--border-soft);
-  border-bottom: 1px solid var(--border-soft);
+  background: none;
+  border-top: 0;
+  border-bottom: 0;
 }
 .home-section-head { text-align: center; margin-bottom: 34px; }
 .home-section-head .home-eyebrow { margin-bottom: 14px; }
@@ -1195,6 +1225,261 @@
    manages its own background, so the dashboard's fixed mesh is hidden behind it
    — without this the mesh bleeds through the transparent footer. */
 body.on-home { background: var(--bg); }
+
+
+/* ============================================================ the deep field
+   The page is a room. This block builds it, in paint order:
+
+     .home-sky          fixed to the viewport, behind everything. The star
+                        field and the horizon. Never scrolls with the content,
+                        which is what separates "a space behind the page" from
+                        "a texture pasted on the page".
+     .home-stage        one perspective for every plane. The camera lives here.
+     .home-stage-far    the floor grid, far back, drifting slowly.
+     .home-stage-band   the planes themselves, in normal document flow.
+     [data-depth-plane] one per section; depth.js writes --p-tilt/--p-z/--p-scale.
+
+   The whole thing is decoration. Nothing in it is focusable, nothing in it
+   receives pointer events, and the sections it wraps are readable and in tab
+   order with the whole stage flattened.
+   ========================================================================== */
+
+/* --- the sky ------------------------------------------------------------- */
+/* Fixed, full-viewport, and behind the page background so it only shows through
+   the parts of .home that are transparent. z-index:-2 puts it below the ripple
+   canvas (-1), which is deliberate: the rings are drawn on the water in front
+   of the stars, not behind them. */
+.home-sky {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  overflow: hidden;
+  /* Its own drift, on top of the camera's. Two custom properties written by
+     depth.js, consumed here as a translate. */
+  --cam-drift: 0;
+  transform: translate3d(calc(var(--cam-px, 0) * -6px), calc(var(--cam-drift, 0) * 0.5px + var(--cam-py, 0) * -4px), 0);
+  transition: transform 420ms var(--ease);
+}
+
+.home-sky-stars {
+  position: absolute;
+  /* Over-sized so the drift never reveals an edge. */
+  inset: -12%;
+  background-image:
+    radial-gradient(1.4px 1.4px at 12% 18%, rgba(var(--holo-warm-rgb), 0.85), transparent),
+    radial-gradient(1px 1px at 68% 8%, rgba(var(--holo-cool-rgb), 0.7), transparent),
+    radial-gradient(1.6px 1.6px at 84% 32%, rgba(var(--holo-warm-rgb), 0.6), transparent),
+    radial-gradient(1px 1px at 31% 62%, rgba(var(--holo-warm-rgb), 0.5), transparent),
+    radial-gradient(1.2px 1.2px at 52% 84%, rgba(var(--holo-cool-rgb), 0.55), transparent),
+    radial-gradient(1px 1px at 92% 74%, rgba(var(--holo-warm-rgb), 0.45), transparent),
+    radial-gradient(1.3px 1.3px at 8% 88%, rgba(var(--holo-cool-rgb), 0.5), transparent),
+    radial-gradient(1px 1px at 44% 34%, rgba(var(--holo-warm-rgb), 0.4), transparent);
+  /* Eight stars tiled at 240px is 8 stars per cell, ~600 across the viewport.
+     Sparse on purpose: a dense field reads as noise at this scale, and the
+     brief's rule is no busy texture. */
+  background-size: 240px 240px;
+  opacity: 0.75;
+  animation: home-stars-drift 140s linear infinite;
+}
+@keyframes home-stars-drift {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-240px, -240px, 0); }
+}
+
+/* The horizon: a wide, very soft ellipse of light low on the screen, where the
+   floor grid meets the dark. One glow, not a gradient wash. */
+.home-sky-glow {
+  position: absolute;
+  left: 50%;
+  bottom: -34vh;
+  width: min(150vw, 1900px);
+  aspect-ratio: 2 / 1;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgba(var(--holo-cool-rgb), 0.16),
+    rgba(var(--holo-warm-rgb), 0.07) 52%,
+    transparent 76%
+  );
+  filter: blur(28px);
+}
+
+/* A single hairline across the horizon. It is the only hard edge in the room,
+   and it is what reads as "there is a floor out there". */
+.home-sky-horizon {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 26vh;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(var(--holo-cool-rgb), 0.32) 22%,
+    rgba(var(--holo-warm-rgb), 0.42) 50%,
+    rgba(var(--holo-cool-rgb), 0.32) 78%,
+    transparent
+  );
+  opacity: 0.7;
+}
+
+/* --- the camera ---------------------------------------------------------- */
+/* One perspective for every plane. Give each section its own perspective and
+   they converge on themselves instead of on a shared horizon, which reads as a
+   handful of tilted cards rather than one room. */
+.home-stage {
+  position: relative;
+  z-index: 0;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  perspective: 1500px;
+  /* The vanishing point sits slightly above centre, which is where a person
+     standing in a room looks. At 50% it reads as a diagram. */
+  perspective-origin: 50% 38%;
+  --depth-on: 0;
+  --cam-px: 0;
+  --cam-py: 0;
+  --cam-y: 0;
+  --cam-progress: 0;
+}
+
+/* The floor. A grid receding to the same vanishing point, drawn in one
+   background and faded out with a mask so it has no visible end. Deliberately
+   faint — it exists to be felt, not looked at. */
+.home-stage-far {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  transform: translate3d(calc(var(--cam-px, 0) * -10px), calc(var(--cam-py, 0) * -6px), 0);
+  transition: transform 520ms var(--ease);
+}
+
+.home-grid {
+  position: absolute;
+  inset: -40% -60% -10%;
+  background-image:
+    linear-gradient(to right, rgba(var(--holo-cool-rgb), 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(var(--holo-cool-rgb), 0.13) 1px, transparent 1px);
+  background-size: 92px 92px;
+  /* Rotating the grid into the horizon plane is what turns a graph-paper
+     texture into a floor. rotateX(74deg) is steep enough to foreshorten and
+     shallow enough that the lines do not alias into moiré. */
+  transform: perspective(900px) rotateX(74deg) translate3d(0, calc(var(--cam-drift, 0) * 1.6px), 0);
+  transform-origin: 50% 100%;
+  /* Fade from nothing, through visible, back to nothing: no hard frame, so the
+     floor reads as continuing past the edge of the screen. */
+  mask-image: radial-gradient(120% 78% at 50% 88%, #000 8%, rgba(0, 0, 0, 0.55) 42%, transparent 74%);
+  -webkit-mask-image: radial-gradient(120% 78% at 50% 88%, #000 8%, rgba(0, 0, 0, 0.55) 42%, transparent 74%);
+  opacity: calc(0.55 * var(--depth-on, 0));
+}
+
+/* --- the planes ---------------------------------------------------------- */
+/* This is the whole effect. Each section gets:
+
+     --p-tilt   degrees of rotateX, signed by which side of the viewport it is on
+     --p-z      how far back it sits, in px
+     --p-scale  a small shrink with distance
+     --p-veil   an opacity trim at the extremes of the pass
+
+   All four are written per frame by depth.js. With --depth-on:0 (reduced
+   motion, or depth.js absent) the calc() below collapses to nothing and the
+   page is a normal document — which is the fallback, not a degraded mode. */
+.home-stage-band {
+  position: relative;
+  z-index: 1;
+  flex: 1 0 auto;
+  transform-style: preserve-3d;
+}
+
+[data-depth-plane] {
+  --p-tilt: 0;
+  --p-z: 0;
+  --p-scale: 1;
+  --p-veil: 1;
+  transform:
+    translate3d(0, 0, calc(var(--p-z) * var(--depth-on, 0) * 1px))
+    rotateX(calc(var(--p-tilt) * var(--depth-on, 0) * 1deg))
+    scale(calc(1 + (var(--p-scale) - 1) * var(--depth-on, 0)));
+  transform-origin: 50% 50%;
+  /* 240ms is shorter than one scroll tick at reading speed but long enough to
+     take the edge off a trackpad's jitter. Long enough to lag a fast fling is
+     worse than no transition at all. */
+  transition: transform 240ms var(--ease), opacity 240ms var(--ease);
+  opacity: calc(1 - (1 - var(--p-veil)) * var(--depth-on, 0));
+}
+
+/* The sticky header is deliberately NOT a plane and does not live inside the
+   stage. `position: sticky` silently stops working inside an ancestor with
+   `perspective` or `transform-style: preserve-3d`, and both are on the stage and
+   the band. The nav was fixed in an earlier round and regressing it is not
+   acceptable, so the header sits as a direct child of #home-screen, outside the
+   3d context entirely, with its own stacking layer. */
+.home-topbar { position: sticky; transform: none; }
+
+/* The hero already carries its own 3D card and its own perspective. Nesting it
+   inside the stage's perspective would double the projection and make the card
+   shear, so the hero plane is transformed only by translate — it rides the
+   camera without being re-projected. */
+.home-stage-band > .home-hero {
+  transform: translate3d(0, 0, calc(var(--p-z) * var(--depth-on, 0) * 0.35px));
+  transform-style: flat;
+}
+
+/* The footer is the far wall: it barely moves, which is what makes everything
+   in front of it feel like it is moving more. */
+.home-stage-band > .home-footer {
+  --p-tilt-max: 3;
+}
+
+/* --- reduced motion ------------------------------------------------------ */
+/* Belt and braces. depth.js refuses to run, and this flattens the room even if
+   it did. The page must be completely still and completely legible here. */
+@media (prefers-reduced-motion: reduce) {
+  .home-sky-stars { animation: none; }
+  .home-sky,
+  .home-stage-far,
+  .home-grid,
+  [data-depth-plane] {
+    transform: none !important;
+    opacity: 1 !important;
+    transition: none !important;
+  }
+  .home-grid { opacity: 0.3; }
+}
+
+/* Touch: no hover, no pointer drift, and a smaller depth budget because a phone
+   scrolls fast and a large recede on a small screen looks like a bug. */
+@media (pointer: coarse) {
+  .home-sky { transform: translate3d(0, calc(var(--cam-drift, 0) * 0.5px), 0); }
+  /* The floor keeps its drift on touch — removing it left the sky as the only
+     thing with depth, which read as a flat page with stars painted on it. It is
+     the pointer-follow part that is meaningless without a pointer. */
+  .home-stage-far { transform: none; }
+  [data-depth-plane] {
+    /* Half the recede and half the tilt: a phone scrolls fast, and a full-size
+       recede on a narrow screen reads as a rendering fault rather than depth. */
+    transform:
+      translate3d(0, 0, calc(var(--p-z) * var(--depth-on, 0) * 0.45px))
+      rotateX(calc(var(--p-tilt) * var(--depth-on, 0) * 0.5deg));
+  }
+}
+
+/* A short viewport has almost no room in it: a 1400px-tall desktop can afford a
+   150px recede, a 600px phone cannot without the section in the middle being
+   pushed out from under the sticky bar. */
+@media (max-height: 640px) {
+  [data-depth-plane] {
+    transform:
+      translate3d(0, 0, calc(var(--p-z) * var(--depth-on, 0) * 0.5px))
+      rotateX(calc(var(--p-tilt) * var(--depth-on, 0) * 0.6deg));
+  }
+  .home-sky-horizon { bottom: 18vh; }
+}
 
 /* ------------------------------------------------------------- responsive */
 @media (max-width: 619px) {
