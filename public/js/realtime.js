@@ -1,6 +1,5 @@
 /** WebSocket client with automatic reconnection, heartbeats and typed events. */
-import { state, setState, memberByUserId, emit } from './store.js';
-import { api } from './api.js';
+import { state, setState, memberByUserId } from './store.js';
 import { toastWarn, toastError } from './ui.js';
 
 const MAX_BACKOFF = 15000;

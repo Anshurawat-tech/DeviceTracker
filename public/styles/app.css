@@ -27,7 +27,6 @@
   --surface-2: #1c1c1f;
   --surface-3: #26262a;
   --surface-hover: #2d2d32;
-  --field: #121214;
 
   --border: #26262b;
   --border-soft: #1f1f23;
@@ -38,7 +37,7 @@
   --text: #f4f4f5;
   --text-2: #b8b8c2;
   --text-3: #94949f;
-  --text-on-accent: #ffffff;
+
   --ink: #0a0a0b;
 
   /* --- accent ramp -------------------------------------------------------
@@ -74,7 +73,7 @@
   --blue: var(--accent);
   --blue-bright: var(--accent-bright);
   --blue-deep: var(--accent-deep);
-  --purple: var(--accent-2);
+
   --purple-bright: var(--accent-bright);
 
   --accent-bright-rgb: 204, 98, 133;
@@ -98,16 +97,15 @@
   --bubble-spec: rgba(255, 255, 255, 0.85);
   --bubble-spec-2: rgba(255, 255, 255, 0.45);
   --bubble-rim: rgba(255, 255, 255, 0.20);
-  --bubble-ring: rgba(var(--accent-bright-rgb), 0.40);
+
   /* The scanner inside the glass. `-ring` is the scope face (must stay faint
      enough to sit behind the sweep), `-arc` is the bright sweep, `-glow` is the
      hotspot it leaves behind, `-ripple` is the pulse that leaves the rim.
      On Midnight these are the strongest of the three themes: a dim scanner on
      near-black is simply invisible. */
-  --bubble-scan-ring: rgba(var(--accent-bright-rgb), 0.30);
-  --bubble-scan-arc: rgba(var(--accent-bright-rgb), 0.85);
+
   --bubble-scan-glow: rgba(var(--accent-bright-rgb), 0.34);
-  --bubble-scan-ripple: rgba(var(--accent-bright-rgb), 0.30);
+
   --globe-land: #b0425e;
   /* Maps put roads light-on-dark; --surface at #151517 would be invisible
      over the globe. */
@@ -154,25 +152,16 @@
   --green-bright: #63c9a0;
   --amber: #d9a441;
   --red: #e05252;
-  --pink: #c4577a;
-  --cyan: #4fa3a8;
 
   /* --- status tints ------------------------------------------------------
      Each status needs three things: a translucent wash for backgrounds, a
      border, and a bright text colour for a dark background. On Soft the text
      colours have to go dark to stay legible on white, so all three are tokens
      rather than inline literals. */
-  --green-soft: rgba(var(--green-rgb), 0.16);
-  --green-line: rgba(var(--green-rgb), 0.32);
-  --green-ink: #7ddcb4;
-  --green-glow: rgba(63, 158, 122, 0.45);
 
-  --amber-soft: rgba(var(--amber-rgb), 0.12);
-  --amber-line: rgba(var(--amber-rgb), 0.3);
+  --green-ink: #7ddcb4;
   --amber-ink: #f2d29b;
 
-  --red-soft: rgba(var(--red-rgb), 0.12);
-  --red-line: rgba(224, 82, 82, 0.4);
   --red-ink: #f5a8a8;
 
   /* --- chrome & elevation ------------------------------------------------
@@ -205,7 +194,6 @@
 
   --grad-green: linear-gradient(135deg, #2f7d61 0%, #3f9e7a 100%);
   --grad-danger: linear-gradient(135deg, #a83232 0%, #e05252 100%);
-  --grad-soft: linear-gradient(135deg, var(--accent-soft) 0%, transparent 100%);
 
   /* Grey base with accent bleeding in from the corners. Kept restrained: two
      soft pools of colour rather than the old three-colour navy wash. */
@@ -228,8 +216,6 @@
   --shadow-sm: 0 1px 2px rgba(var(--shadow-rgb), 0.5);
   --shadow: 0 2px 4px rgba(var(--shadow-rgb), 0.45), 0 12px 28px -14px rgba(var(--shadow-rgb), 0.8);
   --shadow-lg: 0 4px 10px rgba(var(--shadow-rgb), 0.5), 0 30px 64px -26px rgba(var(--shadow-rgb), 0.9);
-  --shadow-glow-blue: 0 0 0 1px rgba(var(--accent-rgb), 0.4), 0 14px 34px -14px var(--accent-glow);
-  --shadow-glow-green: 0 0 0 1px var(--green-line), 0 14px 34px -14px var(--green-glow);
 
   /* Poppins for headings (geometric, round), Inter for body and numerals.
      Both self-hosted, so the CSP needs no exception. */
@@ -257,7 +243,6 @@
 @media (min-width: 1200px) {
   :root { --page-pad: 32px; }
 }
-
 
 /* ============================================================================
    Theme: Soft — blue, purple and white
@@ -288,7 +273,6 @@
   --surface-2: #fafaff;
   --surface-3: #f0f0fa;
   --surface-hover: #e8e8f6;
-  --field: #ffffff;
 
   --border: #e2e2f2;
   --border-soft: #eaeaf6;
@@ -300,7 +284,7 @@
   --text: #1a1a2e;
   --text-2: #4a4a70;
   --text-3: #6b6b90;
-  --text-on-accent: #ffffff;
+
   --ink: #ffffff;
 
   /* Accent: violet, stepping through the same three lightnesses as wine so
@@ -332,7 +316,7 @@
   --blue: var(--accent);
   --blue-bright: var(--accent-bright);
   --blue-deep: var(--accent-deep);
-  --purple: var(--accent-2);
+
   --purple-bright: var(--accent-bright);
 
   /* Status: deep inks, soft washes. Green goes teal-blue so it does not fight
@@ -340,25 +324,17 @@
   --green: #0f8a6a;
   --green-bright: #0b7358;
   --green-rgb: 15, 138, 106;
-  --green-soft: rgba(15, 138, 106, 0.10);
-  --green-line: rgba(15, 138, 106, 0.28);
-  --green-ink: #0b7358;
-  --green-glow: rgba(15, 138, 106, 0.28);
 
+  --green-ink: #0b7358;
   --amber: #b07800;
   --amber-rgb: 176, 120, 0;
-  --amber-soft: rgba(176, 120, 0, 0.10);
-  --amber-line: rgba(176, 120, 0, 0.28);
+
   --amber-ink: #8a5d00;
 
   --red: #d6303c;
   --red-rgb: 214, 48, 60;
-  --red-soft: rgba(214, 48, 60, 0.08);
-  --red-line: rgba(214, 48, 60, 0.30);
-  --red-ink: #b0242f;
 
-  --pink: #c2419e;
-  --cyan: #0e7490;
+  --red-ink: #b0242f;
 
   /* Chrome: white scrims so the sticky header and sidebar frost over the page
      rather than darkening it. */
@@ -378,13 +354,12 @@
   --bubble-spec: rgba(255, 255, 255, 0.98);
   --bubble-spec-2: rgba(255, 255, 255, 0.6);
   --bubble-rim: rgba(255, 255, 255, 0.55);
-  --bubble-ring: rgba(var(--accent-bright-rgb), 0.34);
+
   /* Scanner. A saturated arc on lavender paper glares, so the sweep is a touch
      softer than Midnight's while the rings stay visible. */
-  --bubble-scan-ring: rgba(var(--accent-bright-rgb), 0.26);
-  --bubble-scan-arc: rgba(var(--accent-bright-rgb), 0.72);
+
   --bubble-scan-glow: rgba(var(--accent-bright-rgb), 0.26);
-  --bubble-scan-ripple: rgba(var(--accent-bright-rgb), 0.24);
+
   --globe-land: #7b6bff;
   --globe-road: rgba(255, 255, 255, 0.92);
 
@@ -394,8 +369,6 @@
   --shadow-sm: 0 1px 2px rgba(var(--shadow-rgb), 0.08);
   --shadow: 0 2px 4px rgba(var(--shadow-rgb), 0.06), 0 12px 28px -14px rgba(var(--shadow-rgb), 0.18);
   --shadow-lg: 0 4px 10px rgba(var(--shadow-rgb), 0.08), 0 30px 64px -26px rgba(var(--shadow-rgb), 0.22);
-  --shadow-glow-blue: 0 0 0 1px rgba(var(--accent-rgb), 0.22), 0 14px 34px -14px var(--accent-glow);
-  --shadow-glow-green: 0 0 0 1px var(--green-line), 0 14px 34px -14px var(--green-glow);
 
   --scrollbar-thumb: #cdcde8;
   --scrollbar-thumb-hover: #b6b6dd;
@@ -450,7 +423,6 @@
   --grad-primary: linear-gradient(135deg, #6d4aff 0%, #7554f0 100%);
   --grad-green: linear-gradient(135deg, #0b7358 0%, #0f8a6a 100%);
   --grad-danger: linear-gradient(135deg, #b0242f 0%, #d6303c 100%);
-  --grad-soft: linear-gradient(135deg, rgba(109, 74, 255, 0.08) 0%, rgba(255, 255, 255, 0) 100%);
 
   /* Mesh: three pools — violet left, blue right, a warm grey floor. The mixture
      the brief asked for; each pool is faint enough that text stays legible. */
@@ -483,7 +455,6 @@
   --surface-2: #fffafd;
   --surface-3: #fbeaf1;
   --surface-hover: #f7dfe9;
-  --field: #ffffff;
 
   --border: #f2dbe6;
   --border-soft: #f8eaf1;
@@ -493,7 +464,7 @@
   --text: #241018;
   --text-2: #5a3a4a;
   --text-3: #7d5a6b;
-  --text-on-accent: #ffffff;
+
   --ink: #ffffff;
 
   /* The reference's hot pink is #e91e63, which is only 4.35:1 under white
@@ -523,7 +494,7 @@
   --blue: var(--accent);
   --blue-bright: var(--accent-bright);
   --blue-deep: var(--accent-deep);
-  --purple: var(--accent-2);
+
   --purple-bright: var(--accent-bright);
 
   /* Status keeps its meaning: green stays green rather than drifting pink, or a
@@ -531,26 +502,19 @@
   --green: #0f8a6a;
   --green-bright: #0b7358;
   --green-rgb: 15, 138, 106;
-  --green-soft: rgba(15, 138, 106, 0.10);
-  --green-line: rgba(15, 138, 106, 0.28);
-  --green-ink: #0b7358;
-  --green-glow: rgba(15, 138, 106, 0.28);
 
+  --green-ink: #0b7358;
   --amber: #b07800;
   --amber-rgb: 176, 120, 0;
-  --amber-soft: rgba(176, 120, 0, 0.10);
-  --amber-line: rgba(176, 120, 0, 0.28);
+
   --amber-ink: #8a5d00;
 
   --red: #d6303c;
   --red-rgb: 214, 48, 60;
-  --red-soft: rgba(214, 48, 60, 0.08);
-  --red-line: rgba(214, 48, 60, 0.30);
+
   --red-ink: #b0242f;
 
   /* Decorative magenta, never behind text. */
-  --pink: #e91e63;
-  --cyan: #0e7490;
 
   /* Chrome: white scrims, faintly rose, so frosted bars sit *over* the paper. */
   --scrim: rgba(255, 255, 255, 0.84);
@@ -569,13 +533,12 @@
   --bubble-spec: rgba(255, 255, 255, 0.98);
   --bubble-spec-2: rgba(255, 255, 255, 0.58);
   --bubble-rim: rgba(255, 255, 255, 0.52);
-  --bubble-ring: rgba(var(--accent-bright-rgb), 0.36);
+
   /* Scanner. Magenta on warm paper: the glow is lifted a little because pink
      shadows lose contrast faster than violet ones. */
-  --bubble-scan-ring: rgba(var(--accent-bright-rgb), 0.28);
-  --bubble-scan-arc: rgba(var(--accent-bright-rgb), 0.78);
+
   --bubble-scan-glow: rgba(var(--accent-bright-rgb), 0.30);
-  --bubble-scan-ripple: rgba(var(--accent-bright-rgb), 0.26);
+
   --globe-land: #e0417f;
   --globe-road: rgba(255, 255, 255, 0.92);
 
@@ -585,8 +548,6 @@
   --shadow-sm: 0 1px 2px rgba(var(--shadow-rgb), 0.08);
   --shadow: 0 2px 4px rgba(var(--shadow-rgb), 0.06), 0 12px 28px -14px rgba(var(--shadow-rgb), 0.18);
   --shadow-lg: 0 4px 10px rgba(var(--shadow-rgb), 0.08), 0 30px 64px -26px rgba(var(--shadow-rgb), 0.22);
-  --shadow-glow-blue: 0 0 0 1px rgba(var(--accent-rgb), 0.22), 0 14px 34px -14px var(--accent-glow);
-  --shadow-glow-green: 0 0 0 1px var(--green-line), 0 14px 34px -14px var(--green-glow);
 
   --scrollbar-thumb: #e9c8d7;
   --scrollbar-thumb-hover: #dcb0c5;
@@ -633,7 +594,6 @@
   --grad-primary: linear-gradient(135deg, #d81b6c 0%, #a3125c 100%);
   --grad-green: linear-gradient(135deg, #0b7358 0%, #0f8a6a 100%);
   --grad-danger: linear-gradient(135deg, #b0242f 0%, #d6303c 100%);
-  --grad-soft: linear-gradient(135deg, rgba(216, 27, 108, 0.08) 0%, rgba(255, 255, 255, 0) 100%);
 
   /* Mesh: rose left, magenta right, a warm floor — the poster's wash. */
   --mesh-3: rgba(216, 27, 108, 0.05);
@@ -945,8 +905,6 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .segmented button .icon { width: 15px; height: 15px; }
 
 /* ---------------------------------------------------------------- layout */
-.app-shell { display: flex; min-height: 100vh;
- min-height: 100dvh; background: var(--bg); }
 /* Two layers: the lavender wash, then a very fine grain. The grain is what
    stops a large light background reading as a flat block of colour — it is
    almost invisible per pixel and does most of the work up close. Inlined as an
@@ -1181,7 +1139,6 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
   background: linear-gradient(90deg, transparent, var(--tint-hover-strong), transparent);
   pointer-events: none;
 }
-.card-pad { padding: 18px; }
 .card-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--border-soft); }
 .card-header h2, .card-header h3 { font-size: 0.98rem; display: flex; align-items: center; gap: 9px; }
 .card-header h2 .icon, .card-header h3 .icon { color: var(--blue-bright); }
@@ -1351,8 +1308,6 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .alert a { color: inherit; text-decoration: underline; }
 
 .banner { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--radius); font-size: 0.83rem; margin-bottom: 16px; border: 1px solid; }
-.banner-amber { background: rgba(var(--amber-rgb), 0.09); border-color: rgba(var(--amber-rgb), 0.28); color: var(--amber-ink); }
-.banner-blue { background: var(--wine-soft); border-color: rgba(var(--accent-rgb), 0.32); color: var(--accent-tint); }
 .banner-red { background: rgba(var(--red-rgb), 0.09); border-color: rgba(var(--red-rgb), 0.3); color: var(--red-ink); }
 
 /* ---------------------------------------------------------------- page grid */
@@ -1363,14 +1318,12 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 
 .grid { display: grid; gap: 16px; }
 .grid-2 { grid-template-columns: 1fr; }
-.grid-3 { grid-template-columns: 1fr; }
 .grid-main { grid-template-columns: 1fr; }
 @media (min-width: 900px) {
   .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-main { grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); }
 }
 @media (min-width: 1200px) {
-  .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .stack { display: grid; gap: 16px; }
 .stack-sm { display: grid; gap: 10px; }
@@ -1381,7 +1334,6 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .tiny { font-size: 0.72rem; }
 .mono { font-family: var(--font-mono); }
 .nowrap { white-space: nowrap; }
-.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grow { flex: 1; min-width: 0; }
 .text-center { text-align: center; }
 
@@ -1398,7 +1350,6 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .map-loading .spinner { width: 26px; height: 26px; color: var(--blue-bright); }
 .map-overlay { position: absolute; z-index: 500; }
 .map-overlay.top-left { top: 12px; left: 12px; }
-.map-overlay.top-right { top: 12px; right: 12px; }
 .map-overlay.bottom-left { bottom: 12px; left: 12px; }
 .map-overlay.bottom-right { bottom: 12px; right: 12px; }
 .map-legend { display: flex; flex-wrap: wrap; gap: 8px; padding: 7px 11px; background: var(--scrim-2); backdrop-filter: blur(10px); border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: 0.72rem; color: var(--text-2); box-shadow: var(--shadow-sm); }
@@ -1472,9 +1423,6 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 }
 .legend-dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--on-accent); }
 .map-status-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: var(--radius-pill); background: var(--scrim-2); border: 1px solid var(--border); backdrop-filter: blur(10px); box-shadow: var(--shadow-sm); font-size: 0.76rem; font-weight: 550; }
-.map-zoom-controls { display: grid; gap: 4px; }
-.map-zoom-controls button { width: 34px; height: 34px; display: grid; place-items: center; background: var(--scrim-2); border: 1px solid var(--border); border-radius: 9px; color: var(--text-2); backdrop-filter: blur(10px); box-shadow: var(--shadow-sm); }
-.map-zoom-controls button:hover { color: var(--text); background: var(--surface-3); }
 
 /* Map markers */
 .fc-marker { position: relative; width: 34px; height: 34px; }
@@ -1490,7 +1438,6 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .fc-marker.host .pin { background: var(--pin-host); }
 .fc-marker.host .pin > span { color: var(--on-accent); }
 .fc-marker.stale .pin { filter: grayscale(.55) brightness(.9); }
-.fc-marker .accuracy-dot { position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .fc-marker::after {
   content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid currentColor;
   opacity: 0; animation: markerPulse 2.4s infinite;
@@ -1523,7 +1470,6 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .maplibregl-ctrl button .maplibregl-ctrl-icon { filter: var(--map-ctrl-invert); }
 .maplibregl-ctrl-attrib { background: var(--scrim-2) !important; }
 .maplibregl-ctrl-attrib a { color: var(--text-2) !important; }
-.map3d-badge { display: inline-flex; align-items: center; gap: 6px; }
 
 /* location detail card */
 .loc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -1859,7 +1805,6 @@ body.is-offline .offline-bar { display: flex; }
   .map-toolbar .segmented button { flex: 1 0 auto; }
 
   /* Zoom buttons are 34px, which is a hard target for a thumb over a live map. */
-  .map-zoom-controls button { width: 40px; height: 40px; }
 
   /* The legend is the densest text on the map; two rows of pills over a small
      map obscures the thing the user came to look at. */
@@ -1915,19 +1860,6 @@ body.sidebar-open { overflow: hidden; }
 .pending-row .grow { flex: 1 1 140px; min-width: 0; }
 .pending-row .grow strong { display: block; font-size: 0.87rem; font-weight: 600; color: var(--text); }
 .pending-row .grow span { display: block; font-size: 0.75rem; color: var(--text-3); margin-top: 1px; }
-.pending-row .row-actions,
-.pending-row .pending-actions {
-  display: flex;
-  gap: 6px;
-  flex: 0 0 auto;
-  margin-left: auto;
-}
-@media (max-width: 420px) {
-  .pending-row .row-actions,
-  .pending-row .pending-actions { margin-left: 0; width: 100%; }
-  .pending-row .row-actions .btn,
-  .pending-row .pending-actions .btn { flex: 1; }
-}
 
 /* ------------------------------ crystal bubbles */
 /* A field of translucent glass spheres, each with a location scanner turning
@@ -2035,14 +1967,14 @@ body.sidebar-open { overflow: hidden; }
    `--blur` and the opacity are hand-tuned to match, because the browser does
    not do depth of field for us. Near bubbles are sharp and solid, far ones
    hazy and faint — that combination is what the eye reads as distance. */
-.fc-bubble.b1 { left: 12%; top: 16%; width: 5.5em; height: 5.5em; --z: 120px;  --scan: 13s;  --orbit: 19s; opacity: 0.95; }
-.fc-bubble.b2 { left: 24%; top: 9%;  width: 3.2em; height: 3.2em; --z: -140px; --scan: 17s;  --orbit: 27s; opacity: 0.55; filter: blur(1.4px); }
-.fc-bubble.b3 { left: 33%; top: 19%; width: 2.2em; height: 2.2em; --z: 40px;   --scan: 10s;  --orbit: 15s; opacity: 0.8; }
-.fc-bubble.b4 { right: 14%; top: 24%; width: 4.4em; height: 4.4em; --z: -60px;  --scan: 15s;  --orbit: 23s; opacity: 0.7; filter: blur(0.7px); }
-.fc-bubble.b5 { right: 26%; top: 62%; width: 7em;  height: 7em;  --z: -260px; --scan: 21s;  --orbit: 31s; opacity: 0.4; filter: blur(2.6px); }
-.fc-bubble.b6 { left: 8%;  bottom: 18%; width: 3.6em; height: 3.6em; --z: 180px; --scan: 12s;  --orbit: 17s; opacity: 1; }
-.fc-bubble.b7 { left: 46%; bottom: 8%;  width: 2.4em; height: 2.4em; --z: -100px; --scan: 16s;  --orbit: 13s; opacity: 0.6; filter: blur(1px); }
-.fc-bubble.b8 { right: 8%; bottom: 9%;  width: 2.8em; height: 2.8em; --z: 70px;   --scan: 11s;  --orbit: 21s; opacity: 0.85; }
+.fc-bubble.b1 { left: 12%; top: 16%; width: 5.5em; height: 5.5em; --z: 120px;  --scan: 13s; opacity: 0.95; }
+.fc-bubble.b2 { left: 24%; top: 9%;  width: 3.2em; height: 3.2em; --z: -140px; --scan: 17s; opacity: 0.55; filter: blur(1.4px); }
+.fc-bubble.b3 { left: 33%; top: 19%; width: 2.2em; height: 2.2em; --z: 40px;   --scan: 10s; opacity: 0.8; }
+.fc-bubble.b4 { right: 14%; top: 24%; width: 4.4em; height: 4.4em; --z: -60px;  --scan: 15s; opacity: 0.7; filter: blur(0.7px); }
+.fc-bubble.b5 { right: 26%; top: 62%; width: 7em;  height: 7em;  --z: -260px; --scan: 21s; opacity: 0.4; filter: blur(2.6px); }
+.fc-bubble.b6 { left: 8%;  bottom: 18%; width: 3.6em; height: 3.6em; --z: 180px; --scan: 12s; opacity: 1; }
+.fc-bubble.b7 { left: 46%; bottom: 8%;  width: 2.4em; height: 2.4em; --z: -100px; --scan: 16s; opacity: 0.6; filter: blur(1px); }
+.fc-bubble.b8 { right: 8%; bottom: 9%;  width: 2.8em; height: 2.8em; --z: 70px;   --scan: 11s; opacity: 0.85; }
 
 /* --- the scanning pattern ------------------------------------------------
    Not a radar sweep, and not a rotation. The site already has a scanning
@@ -2123,7 +2055,6 @@ body.sidebar-open { overflow: hidden; }
 .fc-bubble-cluster .c3 { left: calc(50% + 3.2em); top: 20%; width: 2.2em; height: 2.2em; --z: 10px; }
 .fc-bubble-cluster .c4 { left: calc(50% - 3.0em); top: 44%; width: 3.4em; height: 3.4em; --z: -30px; opacity: 0.85; }
 .fc-bubble-cluster .c5 { left: calc(50% + 2.0em); top: 52%; width: 1.7em; height: 1.7em; --z: 30px; opacity: 0.75; }
-
 
 /* The entry page sits on a tinted ground: the bubbles need something to be
    seen against, and a flat --bg made them read as grey smudges. Two soft

@@ -44,7 +44,6 @@ const SL = {
 };
 
 const FONT = ['Noto Sans Regular'];
-const FONT_BOLD = ['Noto Sans Bold'];
 
 /* Palette. Deliberately light: the ground is a light warm grey (#f8f4f0 in
    Liberty) and the 3D buildings are lit from above, so anything darker than
@@ -445,20 +444,3 @@ export function addMapDetail(map) {
   console.info(`[maps] ${tally.added} detail layers added from source "${source}"`);
   return { added: tally.added, source };
 }
-
-/** Remove the detail layers, e.g. for a style that cannot render them. */
-export function removeMapDetail(map) {
-  for (const layer of map.getStyle().layers || []) {
-    if (!layer.id.startsWith('detail-')) continue;
-    try { map.removeLayer(layer.id); } catch { /* ignore */ }
-  }
-}
-
-export const DETAIL_LAYER_IDS = {
-  paths: ['detail-path-casing', 'detail-path'],
-  serviceRoads: ['detail-service-road'],
-  landuse: ['detail-landuse-school', 'detail-landuse-hospital', 'detail-landuse-industrial'],
-  buildings: BUILDING_CLASSES.map((g) => g.id),
-  pois: ['detail-poi'],
-  labels: ['detail-path-label'],
-};

@@ -3,7 +3,6 @@
  * Providers: Nominatim (default, no key), Geoapify, MapTiler, Mapbox.
  * The API key never leaves the server — the browser only calls /api/geocode/reverse.
  */
-import crypto from 'node:crypto';
 import { config } from '../config.js';
 import * as db from '../lib/db.js';
 import { AppError, tooMany } from '../lib/errors.js';

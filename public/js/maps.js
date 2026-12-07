@@ -10,7 +10,7 @@
 import { state, visibleMembers } from './store.js';
 import { esc, formatAccuracy, formatAge, formatCoord, relativeTime, initials, toastWarn } from './ui.js';
 import { icon } from './icons.js';
-import { addMapDetail, removeMapDetail, styleExtrusion } from './map-detail.js';
+import { addMapDetail, styleExtrusion } from './map-detail.js';
 import {
   drawLeafletRoute, clearLeafletRoute, drawMapLibreRoute, clearMapLibreRoute,
 } from './route-ui.js';

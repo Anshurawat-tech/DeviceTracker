@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { AppError } from '../lib/errors.js';
 import { config } from '../config.js';
 import * as db from '../lib/db.js';
-import { hashSessionToken, randomId } from '../lib/crypto.js';
+import { hashSessionToken } from '../lib/crypto.js';
 import { unauthorized } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 
