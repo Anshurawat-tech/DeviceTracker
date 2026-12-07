@@ -134,6 +134,29 @@ export function initPageDepth() {
       const d = clamp((plane.centre - middle) / span, -1, 1);
       const dist = Math.abs(d);
 
+      // Planes that are entirely off screen are skipped outright. They cannot
+      // be seen, and writing four properties to each of them every frame was
+      // style work for nothing. `--depth-on` stays 0 on them, so they sit flat
+      // and get their transform when they scroll back in.
+      if (dist >= 1) {
+        if (plane.wasNear) {
+          plane.el.style.willChange = 'auto';
+          plane.wasNear = false;
+        }
+        continue;
+      }
+
+      // Ask the compositor to promote the planes near the reading position, and
+      // let go of the ones that are not. `will-change` held permanently on every
+      // section was the bug in the first pass: seven full-height GPU textures
+      // resident for the whole session, which makes scrolling slower rather
+      // than faster.
+      const near = dist < 0.55;
+      if (near !== plane.wasNear) {
+        plane.el.style.willChange = near ? 'transform' : 'auto';
+        plane.wasNear = near;
+      }
+
       // Tilt around X: a plane below the middle tips its top away, one above
       // tips it toward you. Small angles, because these planes carry body text.
       //

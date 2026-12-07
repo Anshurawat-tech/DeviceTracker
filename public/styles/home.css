@@ -52,7 +52,15 @@
   top: 0;
   z-index: 20;
   background: var(--scrim);
-  backdrop-filter: blur(14px);
+  /* NOT backdrop-filter.
+     A sticky bar with a backdrop blur re-blurs the full width of the viewport
+     on every scroll frame, because the content behind it is moving, and that
+     was the single most expensive thing on this page. `--scrim` is already a
+     near-opaque tint, so the blur was doing very little visible work for a
+     large constant cost. The bar keeps its tint and its hairline border; what
+     it loses is a per-frame full-width blur it could not afford.
+     (The hero's glass cards keep theirs — they are small, static, and are what
+     makes the panels read as glass.) */
   border-bottom: 1px solid var(--border-soft);
   /* The landing page also runs under the notch (viewport-fit=cover), and this
      bar is sticky at top: 0 — so it, not the page, has to reserve the inset. */
@@ -315,9 +323,13 @@
 .hgo-halo {
   position: absolute; left: 8%; right: 8%; top: 12%; bottom: 14%;
   border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 46%, var(--holo-glow) 0%, transparent 66%);
-  filter: blur(26px);
-  opacity: 0.85;
+  /* The blur that used to soften this is gone, so the gradient carries the
+     falloff itself: three stops instead of one hard edge to transparent. */
+  background: radial-gradient(ellipse at 50% 46%,
+    var(--holo-glow) 0%,
+    rgba(var(--holo-warm-rgb), 0.06) 38%,
+    transparent 72%);
+  opacity: 0.9;
 }
 
 /* The map face. A parallelogram, not a rectangle: the projection is being
@@ -770,7 +782,6 @@
   width: 70%; aspect-ratio: 1.5;
   translate: -50% -50%;
   background: radial-gradient(ellipse at 50% 50%, var(--holo-glow) 0%, transparent 68%);
-  filter: blur(26px);
   pointer-events: none;
 }
 
@@ -835,10 +846,7 @@
 /* --------------------------------------------------------------- sections */
 .home-section {
   padding: 58px 0;
-  /* A section is a plane: it owns its own compositing layer so the tilt is a
-     transform on one box, not a reflow of the document. */
   position: relative;
-  will-change: transform;
 }
 /* The inside of an alternate plane gets the raised veil, not the plane itself:
    a background on the transformed element would be a lit wall, which is the
@@ -1258,8 +1266,17 @@ body.on-home { background: var(--bg); }
   /* Its own drift, on top of the camera's. Two custom properties written by
      depth.js, consumed here as a translate. */
   --cam-drift: 0;
+  /* The drift value is written every frame while scrolling, so a transition on
+     it restarts continuously and the layer is always rendered 420ms in the past.
+     Same failure as the planes had; no transition, apply what was written. */
   transform: translate3d(calc(var(--cam-px, 0) * -6px), calc(var(--cam-drift, 0) * 0.5px + var(--cam-py, 0) * -4px), 0);
-  transition: transform 420ms var(--ease);
+  /* One permanent layer here, unlike the planes. The sky is fixed to the
+     viewport rather than scrolling, so it is never off screen and never
+     re-promoted; asking for the layer up front avoids a promotion at the first
+     scroll frame, and it is exactly one texture the size of the window. The
+     planes cannot do this — seven of them resident is what the earlier version
+     got wrong — which is why they hand the hint back and forth per frame. */
+  will-change: transform;
 }
 
 .home-sky-stars {
@@ -1280,11 +1297,9 @@ body.on-home { background: var(--bg); }
      brief's rule is no busy texture. */
   background-size: 240px 240px;
   opacity: 0.75;
-  animation: home-stars-drift 140s linear infinite;
-}
-@keyframes home-stars-drift {
-  from { transform: translate3d(0, 0, 0); }
-  to   { transform: translate3d(-240px, -240px, 0); }
+  /* No drift animation. The parent already moves with the camera, so a second
+     independent 140s translation on a viewport-sized gradient layer bought
+     almost nothing and kept a full-screen composited layer permanently active. */
 }
 
 /* The horizon: a wide, very soft ellipse of light low on the screen, where the
@@ -1297,13 +1312,17 @@ body.on-home { background: var(--bg); }
   aspect-ratio: 2 / 1;
   translate: -50% 0;
   border-radius: 50%;
+  /* The softness comes from the gradient's own stop distribution, not from a
+     filter. A `filter: blur()` on an element that also moves is re-rendered on
+     the GPU every frame on a lot of hardware; a gradient is rastered once and
+     then only translated. Widening the falloff does the same job for free. */
   background: radial-gradient(
     closest-side,
-    rgba(var(--holo-cool-rgb), 0.16),
-    rgba(var(--holo-warm-rgb), 0.07) 52%,
-    transparent 76%
+    rgba(var(--holo-cool-rgb), 0.15) 0%,
+    rgba(var(--holo-warm-rgb), 0.07) 34%,
+    rgba(var(--holo-cool-rgb), 0.03) 58%,
+    transparent 80%
   );
-  filter: blur(28px);
 }
 
 /* A single hairline across the horizon. It is the only hard edge in the room,
@@ -1356,7 +1375,6 @@ body.on-home { background: var(--bg); }
   pointer-events: none;
   overflow: hidden;
   transform: translate3d(calc(var(--cam-px, 0) * -10px), calc(var(--cam-py, 0) * -6px), 0);
-  transition: transform 520ms var(--ease);
 }
 
 .home-grid {
@@ -1401,15 +1419,31 @@ body.on-home { background: var(--bg); }
   --p-z: 0;
   --p-scale: 1;
   --p-veil: 1;
+  /* `backface-visibility` and `transform-style: flat` here are not decoration:
+     they tell the compositor this element is a flat card that never needs a
+     3d-sorted subtree, which lets it be promoted to its own layer while it is
+     moving without dragging every child through a re-raster.
+
+     `will-change` is NOT set here. An earlier version set it on all seven
+     planes permanently, which asked for seven full-section GPU textures to be
+     resident for the whole session — the opposite of a speed-up. depth.js now
+     sets it as a hint only on the planes nearest the viewport, and drops it
+     again on the ones that are off screen. */
+  backface-visibility: hidden;
+  transform-style: flat;
   transform:
     translate3d(0, 0, calc(var(--p-z) * var(--depth-on, 0) * 1px))
     rotateX(calc(var(--p-tilt) * var(--depth-on, 0) * 1deg))
     scale(calc(1 + (var(--p-scale) - 1) * var(--depth-on, 0)));
   transform-origin: 50% 50%;
-  /* 240ms is shorter than one scroll tick at reading speed but long enough to
-     take the edge off a trackpad's jitter. Long enough to lag a fast fling is
-     worse than no transition at all. */
-  transition: transform 240ms var(--ease), opacity 240ms var(--ease);
+  /* NO transition here. This is the bug that made scrolling feel like it was
+     dragging: depth.js writes a new transform every frame, and a 240ms
+     transition on the same property means each write starts a new interpolation
+     that the next frame interrupts. The element never reaches its target — it
+     chases the scroll position forever, always a few hundred milliseconds
+     behind. The lag was structural, not a matter of tuning the duration.
+     The frame loop already produces a smooth series of values; there is nothing
+     left for a transition to smooth. */
   opacity: calc(1 - (1 - var(--p-veil)) * var(--depth-on, 0));
 }
 
@@ -1532,10 +1566,30 @@ body.on-home { background: var(--bg); }
   width: var(--orr-size);
   height: var(--orr-size);
   transform-style: preserve-3d;
-  /* The whole object is tilted back a little, as if looked at from slightly
-     above. Without this the sphere reads as a circle with lines on it. */
-  transform: rotateX(var(--orr-tilt));
+  /* Defaults for the two values orrery.js writes. Declared here rather than left
+     to `var(--x, 0)` fallbacks so the model has a defined rotation before the
+     module runs at all — no first-frame pop from 0deg to the resting tilt — and
+     so the theme checker can see where they come from. */
+  --orr-yaw: 0;
+  --orr-pitch: 0;
+  /* ONE transform per frame, driven by two numbers orrery.js writes:
+     `--orr-yaw` (turn about the vertical axis) and `--orr-pitch` (tilt toward
+     the viewer, plus the resting -14deg that makes the ball read as a sphere
+     rather than a circle).
+
+     This replaced eight independent CSS animations — two rings, three land
+     blobs, a drifting grid and three pin pings — each of which repainted inside
+     a subtree whose parent is already being transformed on every scroll tick.
+     That is where the lag was coming from. A single transform on a single
+     composited element the compositor can run for free. */
+  transform:
+    rotateX(calc(var(--orr-tilt) + var(--orr-pitch, 0) * 1deg))
+    rotateY(calc(var(--orr-yaw, 0) * 1deg));
+  /* Only needed while a finger or cursor is on it; set by .is-grabbed below. */
+  cursor: grab;
+  touch-action: pan-y;
 }
+.orr-stage.is-grabbed { cursor: grabbing; }
 
 /* The light the globe sits in: a soft pool below and a halo behind. Two radial
    gradients, no blur filter — a filter here would cost a composited layer on a
@@ -1669,8 +1723,6 @@ body.on-home { background: var(--bg); }
   position: absolute;
   border-radius: 46% 54% 42% 58% / 52% 44% 56% 48%;
   background: radial-gradient(circle at 42% 38%, var(--holo-land) 0%, transparent 72%);
-  animation: orr-drift calc(var(--orr-spin) * 1.6) ease-in-out infinite;
-  filter: blur(0.3px);
 }
 .orr-land-a { inset: 20% 46% 40% 18%; }
 .orr-land-b { inset: 32% 18% 24% 48%; border-radius: 58% 42% 54% 46% / 44% 56% 44% 56%; animation-delay: -7s; }
@@ -1701,25 +1753,19 @@ body.on-home { background: var(--bg); }
 }
 .orr-ring-1 {
   transform: rotateX(76deg) rotateZ(0deg);
-  animation: orr-ring-a 22s linear infinite;
-  /* The bright segment travelling round the ring. A conic gradient with one
-     opaque arc and the rest transparent is the cheapest way to draw a moving
-     orbit highlight, and it costs no extra element. */
-  border-color: transparent;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg 300deg,
-    rgba(var(--holo-warm-rgb), 0.55) 342deg,
-    transparent 360deg
-  );
-  mask-image: radial-gradient(closest-side, transparent 96%, #000 97%);
-  -webkit-mask-image: radial-gradient(closest-side, transparent 96%, #000 97%);
+  /* A plain 1px ring, not a conic gradient with a mask.
+     The gradient version had a bright arc travelling round the orbit, which
+     looked better and cost far too much: a conic gradient under a radial mask
+     cannot be composited, so every frame of the 22s loop re-rastered a
+     screen-sized textured layer — inside a subtree whose parent is already
+     being transformed on every scroll tick. A border ring only needs a
+     transform, which the compositor does for free. */
+  border-color: rgba(var(--holo-warm-rgb), 0.42);
 }
 .orr-ring-2 {
   inset: -16%;
   transform: rotateX(72deg) rotateZ(24deg) rotateY(18deg);
   border-color: rgba(var(--holo-cool-rgb), 0.22);
-  animation: orr-ring-b 34s linear infinite;
 }
 
 /* --- pins ---------------------------------------------------------------- */
@@ -1877,34 +1923,19 @@ body.on-home { background: var(--bg); }
    way — not a full spin. A full spin of a flat element is what collapses it; a
    slow oscillation of +-9deg under the circular mask reads as a globe turning
    gently, and it never reaches the angle where the projection breaks. */
-@keyframes orr-turn {
-  0%   { transform: rotate(-9deg) scale(1.06); }
-  50%  { transform: rotate(9deg) scale(1.06); }
-  100% { transform: rotate(-9deg) scale(1.06); }
-}
-@keyframes orr-drift {
-  0%   { transform: translate(-3%, 1%); }
-  50%  { transform: translate(3%, -1%); }
-  100% { transform: translate(-3%, 1%); }
-}
-@keyframes orr-ring-a {
-  from { transform: rotateX(76deg) rotateZ(0deg); }
-  to   { transform: rotateX(76deg) rotateZ(360deg); }
-}
-@keyframes orr-ring-b {
-  from { transform: rotateX(72deg) rotateZ(24deg) rotateY(18deg); }
-  to   { transform: rotateX(72deg) rotateZ(384deg) rotateY(18deg); }
-}
 @keyframes orr-ping {
   0%   { opacity: 0; transform: scale(0.4); }
   12%  { opacity: 0.9; }
   70%  { opacity: 0; transform: scale(2.6); }
   100% { opacity: 0; transform: scale(2.6); }
 }
+/* Opacity only. The previous version animated box-shadow, which is a paint on
+   every frame — three of those on a page that scrolls is exactly the kind of
+   cost that adds up invisibly. */
 @keyframes orr-pulse {
-  0%   { box-shadow: 0 0 0 0 rgba(var(--holo-warm-rgb), 0.55); }
-  70%  { box-shadow: 0 0 0 5px rgba(var(--holo-warm-rgb), 0); }
-  100% { box-shadow: 0 0 0 0 rgba(var(--holo-warm-rgb), 0); }
+  0%   { opacity: 0.95; }
+  70%  { opacity: 0.45; }
+  100% { opacity: 0.95; }
 }
 
 /* --- reduced motion ------------------------------------------------------ */
