@@ -139,6 +139,7 @@
 
       <nav class="home-nav" aria-label="Page sections">
         <a href="#home-how">How it works</a>
+        <a href="#home-tour">In the app</a>
         <a href="#home-why">Why FamilyCircle</a>
         <a href="#home-faq">FAQ</a>
       </nav>
@@ -192,6 +193,7 @@
           <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg> No card, no trial timer</li>
           <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg> Works in any modern browser</li>
           <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg> Stop sharing whenever you want</li>
+          <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"></use></svg> Walks, SMS alerts and 24h trails included</li>
         </ul>
 
         <!-- Product preview drawn in CSS rather than a screenshot, so it cannot
@@ -385,8 +387,125 @@
       </div>
     </section>
 
+    <!-- in the app -->
+    <!-- A tour of the actual screens. The feature grid above says what the
+         product believes; this says what you will see after signing in, named
+         the way the interface names it, so the page and the app agree. Each
+         card also states the limit that screen has — a tour that only lists
+         wins is advertising, and this page already promises not to do that. -->
+    <section class="home-section home-section-alt" id="home-tour">
+      <div class="home-wrap">
+        <header class="home-section-head">
+          <p class="home-eyebrow">In the app</p>
+          <h2>Six screens, no dead ends</h2>
+          <p class="home-section-lede">
+            Every part of FamilyCircle is reachable from the bottom bar. These are the
+            screens you will actually use, and what each one refuses to do.
+          </p>
+        </header>
+
+        <div class="home-tour">
+          <article class="home-tour-card">
+            <header class="home-tour-head">
+              <span class="home-tour-ico"><svg class="icon" aria-hidden="true"><use href="#i-activity"></use></svg></span>
+              <div>
+                <h3>Dashboard</h3>
+                <p>One glance at the circle</p>
+              </div>
+            </header>
+            <ul>
+              <li>Who is sharing right now, and when each person was last seen</li>
+              <li>Pending join requests waiting on the host</li>
+              <li>Open SOS alerts, newest first</li>
+            </ul>
+            <p class="home-tour-note">Only what you are permitted to see is counted. A hidden member is not a row.</p>
+          </article>
+
+          <article class="home-tour-card">
+            <header class="home-tour-head">
+              <span class="home-tour-ico"><svg class="icon" aria-hidden="true"><use href="#i-map"></use></svg></span>
+              <div>
+                <h3>Live map</h3>
+                <p>Street, satellite and 3D</p>
+              </div>
+            </header>
+            <ul>
+              <li>Accuracy rings, so a 200 m fix is not read as a doorstep</li>
+              <li>24h trail per member, drawn only for people you may already see</li>
+              <li>Directions and map-centre without losing the family view</li>
+            </ul>
+            <p class="home-tour-note">Positions refresh every few seconds while sharing. Closing the tab stops them.</p>
+          </article>
+
+          <article class="home-tour-card">
+            <header class="home-tour-head">
+              <span class="home-tour-ico"><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg></span>
+              <div>
+                <h3>Members</h3>
+                <p>The roster the host controls</p>
+              </div>
+            </header>
+            <ul>
+              <li>Approve, deny or revoke anyone, with the trail wiped on revoke</li>
+              <li>Per-member permissions: see members, share location, see host</li>
+              <li>Invite codes you can rotate in one tap</li>
+            </ul>
+            <p class="home-tour-note">Revoking is not a pause. Their stored positions and journey are deleted.</p>
+          </article>
+
+          <article class="home-tour-card">
+            <header class="home-tour-head">
+              <span class="home-tour-ico"><svg class="icon" aria-hidden="true"><use href="#i-siren"></use></svg></span>
+              <div>
+                <h3>Safety</h3>
+                <p>SOS, contacts and alerts</p>
+              </div>
+            </header>
+            <ul>
+              <li>One-tap SOS to family plus your own trusted contacts</li>
+              <li>Text messages with a map link, not just an in-app banner</li>
+              <li>Alert history the host can resolve</li>
+            </ul>
+            <p class="home-tour-note">SMS needs a sender configured by the site owner. Without one, alerts stay in-app and the screen says so.</p>
+          </article>
+
+          <article class="home-tour-card">
+            <header class="home-tour-head">
+              <span class="home-tour-ico"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg></span>
+              <div>
+                <h3>Settings</h3>
+                <p>Short rows, not spec sheets</p>
+              </div>
+            </header>
+            <ul>
+              <li>Account, security and preferences as separate tabs</li>
+              <li>Three themes, and the choice is remembered</li>
+              <li>Active sessions you can review</li>
+            </ul>
+            <p class="home-tour-note">Changing a password does not silently sign out your other devices.</p>
+          </article>
+
+          <article class="home-tour-card">
+            <header class="home-tour-head">
+              <span class="home-tour-ico"><svg class="icon" aria-hidden="true"><use href="#i-shield-check"></use></svg></span>
+              <div>
+                <h3>Everywhere</h3>
+                <p>The same rules on every screen</p>
+              </div>
+            </header>
+            <ul>
+              <li>Private circle data only — no directory of phone numbers</li>
+              <li>Coordinates encrypted at rest, sessions in HttpOnly cookies</li>
+              <li>Installs to a home screen and works offline for the shell</li>
+            </ul>
+            <p class="home-tour-note">The offline shell shows the interface, never cached location data.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <!-- why -->
-    <section class="home-section home-section-alt" id="home-why">
+    <section class="home-section" id="home-why">
       <div class="home-wrap">
         <header class="home-section-head">
           <p class="home-eyebrow">Why FamilyCircle</p>
@@ -428,7 +547,70 @@
             <h3>Installable, no app store</h3>
             <p>Add it to your home screen and it opens full-screen like an app. Nothing to download from Play or the App Store.</p>
           </article>
+          <article class="home-feature">
+            <span class="home-feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg></span>
+            <h3>A day of movement, drawn</h3>
+            <p>Tap 24h on anyone you are allowed to see and their walk appears on the map. The trail is deleted exactly a day later — not archived, deleted.</p>
+          </article>
+          <article class="home-feature">
+            <span class="home-feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-message"></use></svg></span>
+            <h3>SOS and join alerts by SMS</h3>
+            <p>An alert reaches family and trusted contacts as a real text, with a map link, even if they never opened the app. Works with a free SMS gateway.</p>
+          </article>
+          <article class="home-feature">
+            <span class="home-feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-navigation"></use></svg></span>
+            <h3>Directions to anyone</h3>
+            <p>Turn a family member's position into a route from where you are, with distance and time, without leaving the map.</p>
+          </article>
         </div>
+      </div>
+    </section>
+
+    <!-- what is included -->
+    <!-- Concrete, countable statements. The rest of the page argues about
+         trust; this band answers the plainer question a visitor actually has,
+         which is "what do I get and what does it cost". The 24-hour figure and
+         the no-card line are the two claims most worth being exact about. -->
+    <section class="home-section home-section-alt" id="home-included">
+      <div class="home-wrap">
+        <header class="home-section-head">
+          <p class="home-eyebrow">Included</p>
+          <h2>Everything on this page is in the free build</h2>
+          <p class="home-section-lede">No feature behind a paywall, no card on file, no trial that expires.</p>
+        </header>
+
+        <ul class="home-included">
+          <li class="home-included-item">
+            <span class="home-included-n">≤ 5 s</span>
+            <b>Live refresh</b>
+            <small>Positions update while sharing, over a WebSocket with a polling fallback.</small>
+          </li>
+          <li class="home-included-item">
+            <span class="home-included-n">24 h</span>
+            <b>Movement trail</b>
+            <small>Exactly a day of history, then deleted. Not archived.</small>
+          </li>
+          <li class="home-included-item">
+            <span class="home-included-n">3</span>
+            <b>Map styles</b>
+            <small>Street, satellite and 3D, with accuracy rings on all three.</small>
+          </li>
+          <li class="home-included-item">
+            <span class="home-included-n">2</span>
+            <b>Alert channels</b>
+            <small>In-app notification and real SMS to family and trusted contacts.</small>
+          </li>
+          <li class="home-included-item">
+            <span class="home-included-n">0</span>
+            <b>Ads or trackers</b>
+            <small>No analytics script, no ad network, no third-party pixel on this site.</small>
+          </li>
+          <li class="home-included-item">
+            <span class="home-included-n">∞</span>
+            <b>Family members</b>
+            <small>Every person the host approves, with per-member permissions.</small>
+          </li>
+        </ul>
       </div>
     </section>
 
@@ -442,6 +624,8 @@
             <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-info"></use></svg> It cannot locate a phone number you do not have permission to see.</li>
             <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-info"></use></svg> It cannot share a location while the browser tab is closed — that needs a native app.</li>
             <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-info"></use></svg> It is not a spy tool. Every member can see who else is in the circle.</li>
+            <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-info"></use></svg> The 24-hour trail is a set of GPS fixes, not a surveyed route — it cuts corners.</li>
+            <li><svg class="icon icon-sm" aria-hidden="true"><use href="#i-info"></use></svg> SMS alerts need a sender set up by the site owner; a free gateway also needs a phone kept online.</li>
           </ul>
         </div>
       </div>
@@ -476,6 +660,19 @@
             <summary>Who can see my location?</summary>
             <p>Only members of your own circle that the host has approved, and only while you are sharing.
                You can stop sharing at any time and your last position stops updating.</p>
+          </details>
+          <details>
+            <summary>How long is my location kept?</summary>
+            <p>The current position is replaced on every update, and the 24-hour trail keeps one day
+               of movement — points at least 20&nbsp;m apart, or one every five minutes when standing
+               still. Anything older than 24 hours is deleted on the next read or write, and revoking
+               a member erases their trail immediately.</p>
+          </details>
+          <details>
+            <summary>What if the person I add does not reply to the invite?</summary>
+            <p>Nothing happens to them. A join request sits as pending until the host approves it, and a
+               pending member sees no locations and shares none. There is no nagging, no countdown and
+               no way to approve somebody on their behalf.</p>
           </details>
           <details>
             <summary>Is there a subscription?</summary>
