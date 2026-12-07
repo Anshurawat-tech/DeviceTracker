@@ -186,6 +186,91 @@ test('a malformed recipient is refused before any request is made', async () => 
   }
 });
 
+/* ------------------------------------------------------------------- textbee */
+
+test('textbee: sends JSON with the api key header and reports the batch id', async () => {
+  withProvider({ provider: 'textbee', apiKey: 'tb-key', textbeeBaseUrl: 'https://api.textbee.dev/api/v1', textbeeDeviceId: '' });
+  let seen = null;
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    seen = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
+    return { ok: true, status: 200, json: async () => ({ data: { success: true, smsBatchId: 'batch1' } }) };
+  };
+  try {
+    const result = await sendSms({ to: '+919876543210', body: 'hi' });
+    assert.equal(result.status, 'sent');
+    assert.equal(result.id, 'batch1');
+    // The key travels in a header, never in the body or the URL.
+    assert.equal(seen.headers['x-api-key'], 'tb-key');
+    assert.ok(!seen.url.includes('tb-key'));
+    assert.equal(seen.body.recipients[0], '+919876543210');
+    assert.equal(seen.body.message, 'hi');
+    // No device id configured: let the account default pick the phone.
+    assert.equal(seen.body.deviceId, undefined);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('textbee: a configured device id is forwarded', async () => {
+  withProvider({ provider: 'textbee', apiKey: 'k', textbeeBaseUrl: 'https://api.textbee.dev/api/v1', textbeeDeviceId: 'dev123' });
+  let body = null;
+  const original = globalThis.fetch;
+  globalThis.fetch = async (_u, init) => {
+    body = JSON.parse(init.body);
+    return { ok: true, status: 200, json: async () => ({ data: { success: true, smsBatchId: 'b' } }) };
+  };
+  try {
+    await sendSms({ to: '+919876543210', body: 'x' });
+    assert.equal(body.deviceId, 'dev123');
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('textbee: a 200 that carries failure is not treated as sent', async () => {
+  withProvider({ provider: 'textbee', apiKey: 'k', textbeeBaseUrl: 'https://api.textbee.dev/api/v1' });
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ data: { success: false, message: 'No enabled device to send from' } }),
+  });
+  try {
+    const result = await sendSms({ to: '+919876543210', body: 'x' });
+    assert.equal(result.status, 'failed');
+    assert.match(result.error, /No enabled device/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('textbee: a used-up plan is retryable and says nothing was sent', async () => {
+  withProvider({ provider: 'textbee', apiKey: 'k', textbeeBaseUrl: 'https://api.textbee.dev/api/v1' });
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 429,
+    json: async () => ({ message: 'daily limit reached' }),
+  });
+  try {
+    const result = await sendSms({ to: '+919876543210', body: 'x' });
+    assert.equal(result.status, 'failed');
+    assert.equal(result.retryable, true);
+    assert.match(result.error, /daily limit/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('textbee: needs only an api key to count as configured', async () => {
+  withProvider({ provider: 'textbee', apiKey: 'k' });
+  assert.equal(smsConfigured(), true);
+  withProvider({ provider: 'textbee', apiKey: '' });
+  assert.equal(smsConfigured(), false);
+  assert.match(smsStatus().message, /credentials are incomplete/i);
+});
+
 /* ------------------------------------------------------------- missing config */
 
 test('no provider: nothing is sent and the result says so', async () => {

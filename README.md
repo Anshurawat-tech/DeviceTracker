@@ -143,7 +143,23 @@ last-known positions.
 
 Off by default. Nothing is sent and nothing is billed until you set `NOTIFY_PROVIDER`.
 
+**textbee is the free option** and the one to use for a family app: it sends
+through an Android phone you already own, with no card, no rented number and no
+DLT registration. The free plan is 300 messages a month, 50 a day, one device,
+to any country, with your own message text — and it sends from *your* SIM, so
+replies reach your phone. The trade is that the phone has to stay on and
+online; messages queue while it is asleep. Requires Android 7+.
+
+The other two are not free, and neither can carry an SOS on its own: the Twilio
+trial refuses custom message bodies (only its own templates), and Textbelt's
+terms forbid life-safety use outright.
+
 ```bash
+# textbee — free, through your own Android phone
+NOTIFY_PROVIDER=textbee
+NOTIFY_API_KEY=<key from your textbee dashboard>
+NOTIFY_APP_URL=https://your-app.example
+
 # Twilio — real delivery
 NOTIFY_PROVIDER=twilio
 NOTIFY_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
