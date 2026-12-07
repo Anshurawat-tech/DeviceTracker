@@ -1535,65 +1535,67 @@ body.on-home { background: var(--bg); }
      length drives the whole composition. clamp() keeps it from dwarfing a
      narrow phone or getting lost on a wide desktop. */
   --orr-size: clamp(168px, 34vw, 260px);
-  /* The ball is inset 8% of the stage, so its radius is 42% of it. Declared here
-     rather than recomputed in three places, because the pins depend on it. */
-  --orr-r: calc(var(--orr-size) * 0.42);
-  --orr-stem: calc(var(--orr-size) * 0.15);
-  --orr-spin: 34s;
-  --orr-tilt: 14deg;
+  /* The ball fills the stage edge to edge, so its radius is exactly half. This
+     is the single number orrery.js projects markers with, and the CSS and the JS
+     have to agree on it or every marker sits off its own patch of surface. */
+  --orr-r: calc(var(--orr-size) * 0.5);
 
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* The gap is not cosmetic. A pin tip reaches 57% of the stage from its centre
-     — 14% past the edge of the box — and .orr-stage does not clip, so the tips
-     paint outside it. The gap has to be larger than that overhang or the caption
-     and the tips collide. 26px clears a 260px model's 18px overhang with room. */
+  /* The gap is not cosmetic. A marker's tip stands up to ~18px off its foot, and
+     a foot can sit right at the bottom of the ball, so the tips paint below the
+     stage. The gap has to exceed that overhang or the caption and the tips
+     collide at exactly one screen width. */
   gap: 26px;
   margin: 4px auto 30px;
   pointer-events: none;
-  /* Pins overhang the stage; this keeps them from being clipped anywhere up the
-     tree and from creating a horizontal scrollbar on a narrow phone. */
+  /* Markers stand off the ball and labels sit outside it, so neither is clipped
+     anywhere up the tree, and neither creates a horizontal scrollbar on a narrow
+     phone. */
   overflow: visible;
-  /* The stage is the only element with the perspective; the sphere, its shell
-     and its pins all share it, so they cannot drift out of register. */
-  perspective: 900px;
-  perspective-origin: 50% 46%;
+  /* No perspective. There is no 3d scene in the model any more — the markers are
+     a 2d projection computed in orrery.js, and the ball is one sliding texture.
+     Leaving a `perspective` on the wrapper was harmless but wrong: it advertised
+     a 3d context that nothing used, and it is exactly the kind of leftover that
+     invites the next edit to put a `rotateY` back in. */
 }
 
+/* The stage holds the model and nothing else, and it is FLAT (no preserve-3d).
+   Two parts of the model are deliberately not in the same 3d space:
+
+     · the ball, which has a silhouette that must never change shape;
+     · the markers, whose POSITION is projected from the surface on every frame
+       and written as a 2d left/top.
+
+   Both end up as 2d coordinates on the stage, so there is no 3d transforms
+   anywhere in here — which is a large part of why this is cheap now. */
 .orr-stage {
   position: relative;
   width: var(--orr-size);
   height: var(--orr-size);
-  transform-style: preserve-3d;
-  /* Defaults for the two values orrery.js writes. Declared here rather than left
-     to `var(--x, 0)` fallbacks so the model has a defined rotation before the
-     module runs at all — no first-frame pop from 0deg to the resting tilt — and
-     so the theme checker can see where they come from. */
+  /* Every property orrery.js writes, declared with its resting value. Declared
+     rather than left to `var(--x, fallback)` so the model is complete before the
+     module's first frame, and so the theme checker can see where they come from
+     — a custom property that only ever appears in a `calc()` looks like a typo. */
   --orr-yaw: 0;
   --orr-pitch: 0;
-  /* ONE transform per frame, driven by two numbers orrery.js writes:
-     `--orr-yaw` (turn about the vertical axis) and `--orr-pitch` (tilt toward
-     the viewer, plus the resting -14deg that makes the ball read as a sphere
-     rather than a circle).
-
-     This replaced eight independent CSS animations — two rings, three land
-     blobs, a drifting grid and three pin pings — each of which repainted inside
-     a subtree whose parent is already being transformed on every scroll tick.
-     That is where the lag was coming from. A single transform on a single
-     composited element the compositor can run for free. */
-  transform:
-    rotateX(calc(var(--orr-tilt) + var(--orr-pitch, 0) * 1deg))
-    rotateY(calc(var(--orr-yaw, 0) * 1deg));
-  /* Only needed while a finger or cursor is on it; set by .is-grabbed below. */
+  --orr-graticule: none;
+  --orr-stem-len: 14px;
+  --orr-stem-rot: 0deg;
+  --orr-tip-x: 0px;
+  --orr-tip-y: -14px;
+  --orr-anchor-w: 9px;
+  --orr-anchor-h: 4px;
+  --orr-label-x: 0px;
+  --orr-label-y: 0px;
+  --orr-leader-len: 18px;
+  --orr-label-opacity: 0;
   cursor: grab;
   touch-action: pan-y;
 }
 .orr-stage.is-grabbed { cursor: grabbing; }
 
-/* The light the globe sits in: a soft pool below and a halo behind. Two radial
-   gradients, no blur filter — a filter here would cost a composited layer on a
-   page that already animates. */
 .orr-glow {
   position: absolute;
   inset: -18%;
@@ -1601,291 +1603,262 @@ body.on-home { background: var(--bg); }
   background:
     radial-gradient(circle at 50% 46%, var(--holo-glow) 0%, transparent 58%),
     radial-gradient(ellipse 70% 18% at 50% 88%, var(--holo-spill) 0%, transparent 72%);
-  transform: translateZ(-30px);
   opacity: 0.9;
 }
 
-/* --- the sphere ---------------------------------------------------------- */
-/* A disc with a radial gradient is a convincing sphere from any angle; the
-   shading is what sells it, not the geometry. */
-.orr-sphere {
-  position: absolute;
-  inset: 8%;
-  border-radius: 50%;
-  transform-style: preserve-3d;
-  background:
-    radial-gradient(circle at 34% 28%, var(--holo-glass-inner) 0%, transparent 52%),
-    radial-gradient(circle at 50% 50%, var(--holo-water) 0%, var(--holo-glass-b) 62%, var(--holo-glass-a) 100%);
-  box-shadow:
-    inset 0 0 0 1px var(--holo-glass-edge),
-    inset -14px -10px 40px -12px var(--holo-shadow),
-    inset 10px 14px 34px -18px var(--holo-beam-core);
-  /* NO animation here, deliberately. The sphere is a flat disc, not a solid:
-     rotate it about Y and its rendered width becomes cos(theta), so it shrinks
-     to a one-pixel line twice per revolution — a globe that vanishes. Only the
-     surface features rotate; the body stays put and the shading does the work
-     of making it read as round. */
-}
-
-/* Three spheres at slightly different radii: one sphere alone is a flat circle
-   with stripes. Nesting them at 100%, 96%, 92% gives the shell thickness a
-   holographic projection has. */
-.orr-shell,
-.orr-sphere::before,
-.orr-sphere::after {
-  content: '';
-  position: absolute;
-  border-radius: 50%;
-  border: 1px solid var(--holo-glass-edge);
-  pointer-events: none;
-}
-
-.orr-sphere::before { inset: 4%; border-color: var(--holo-edge-side); }
-.orr-sphere::after { inset: -3%; border-color: var(--holo-edge); }
-
-/* --- meridians and parallels --------------------------------------------- */
-/* The graticule is the thing that reads as "a globe turning", so it has to be
-   real. Two layers:
-
-     · .orr-meridians — longitudes. Eight line segments radiating from the pole,
-       so they converge at the top and splay at the equator exactly as they do
-       on a sphere. Built as a conic gradient: eight wedges, each a one-degree
-       slice of line.
-     · .orr-parallels — latitudes. Horizontal lines, evenly spaced, each one
-       shorter than the last as it approaches the pole.
-
-   Both are masked to the ball, and both fade toward the limb so the grid never
-   looks pasted on. Neither rotates in 3d — that collapses a flat element to a
-   line. The sweep keyframe moves them sideways under the mask, which reads as
-   surface rotation. */
-.orr-grid {
+/* --- the silhouette ------------------------------------------------------- */
+/* A circle, so it clips whatever is turning behind it into a ball. This is the
+   single most important element in the model and the one the first version got
+   wrong: it lived INSIDE the yaw, so `rotateY` foreshortened it into an ellipse
+   and the graticule slid across a pancake. */
+.orr-ball {
   position: absolute;
   inset: 0;
   border-radius: 50%;
+  /* `overflow: hidden` is what makes the turning surface a ball rather than a
+     square of turning lines. */
   overflow: hidden;
-  pointer-events: none;
-  mask-image: radial-gradient(circle at 50% 50%, #000 58%, rgba(0, 0, 0, 0.35) 74%, transparent 84%);
-  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 58%, rgba(0, 0, 0, 0.35) 74%, transparent 84%);
+  /* The body of the sphere: a lit glass ball. The lighting is painted here and
+     never rotates, because lighting that rotates with the object is the tell
+     that the object is a texture. */
+  background:
+    radial-gradient(circle at 34% 26%, var(--holo-glass-inner) 0%, transparent 46%),
+    radial-gradient(circle at 62% 78%, rgba(var(--holo-cool-rgb), 0.16) 0%, transparent 58%),
+    radial-gradient(circle at 50% 50%, var(--holo-water) 0%, var(--holo-glass-b) 64%, var(--holo-glass-a) 100%);
+  box-shadow:
+    inset 0 0 0 1px var(--holo-glass-edge),
+    inset -16px -12px 44px -14px var(--holo-shadow),
+    inset 12px 16px 38px -20px var(--holo-beam-core);
 }
 
-/* A conic gradient with one thin opaque slice every 45deg. This is the cheapest
-   honest way to draw meridians that converge: the wedges meet at the centre,
-   which is the pole, because the element is rotated to put its top at the pole. */
-.orr-grid-a {
-  background-image: conic-gradient(
-    from 0deg at 50% -30%,
-    var(--holo-grid) 0deg 0.9deg,
-    transparent 0.9deg 45deg,
-    var(--holo-grid) 45deg 45.9deg,
-    transparent 45.9deg 90deg,
-    var(--holo-grid) 90deg 90.9deg,
-    transparent 90.9deg 135deg,
-    var(--holo-grid) 135deg 135.9deg,
-    transparent 135.9deg 180deg,
-    var(--holo-grid) 180deg 180.9deg,
-    transparent 180.9deg 225deg,
-    var(--holo-grid) 225deg 225.9deg,
-    transparent 225.9deg 270deg,
-    var(--holo-grid) 270deg 270.9deg,
-    transparent 270.9deg 315deg,
-    var(--holo-grid) 315deg 315.9deg,
-    transparent 315.9deg 360deg
-  );
-  opacity: 0.75;
+/* The surface: the only thing that rotates. It is a sphere's worth of
+   longitude, so it is oversized to 200% of the ball and slid sideways by the
+   yaw — a texture on a ball rolling under a fixed light. */
+.orr-surface {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 200%;
+  transform: translate3d(calc(var(--orr-yaw, 0) * -0.5556%), 0, 0);
+  will-change: transform;
 }
 
-/* Latitudes: horizontals that thin out toward the top of the ball. The second
-   gradient fades them near the pole so they do not all pile up into a dash. */
-.orr-grid-b {
-  background-image:
-    repeating-linear-gradient(180deg, var(--holo-grid) 0 1px, transparent 1px 15%),
-    radial-gradient(circle at 50% 50%, transparent 46%, var(--holo-glass-a) 100%);
-  opacity: 0.5;
-}
-
-/* The limb: a soft darkening at the edge so the ball has a glass wall. */
-.orr-grid-c {
-  background: radial-gradient(
-    circle at 46% 40%,
-    transparent 52%,
-    rgba(var(--holo-cool-rgb), 0.10) 74%,
-    var(--holo-glass-b) 92%
-  );
-  opacity: 0.9;
-}
-
-/* --- land --------------------------------------------------------------- */
-/* Three soft landmasses. Not a coastline — the brief's rule is clean silhouettes
-   and no detail, and a real coastline at 200px is noise. These are the shape
-   language of "somewhere on earth" and nothing more. They drift with the grid so
-   the surface has one motion, not two unrelated ones. */
+/* Two viewports, 100% of the ball wide, side by side. The surface slides by at
+   most one viewport, so one is always covered and there is no seam mid-ball. */
+.orr-sphere,
+.orr-grid,
 .orr-land {
   position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+}
+
+/* The graticule, painted on the surface.
+
+   Longitude cannot be drawn honestly on a flat element — a line of constant
+   longitude in a cylindrical projection is straight, but that is only true
+   because it is being drawn on a rectangle. What sells the sphere here is the
+   SPACING, which is projected from the actual angles by JS (see orrery.js,
+   `graticuleBackground`): meridians bunch toward the limb exactly as they do on
+   a real globe, and latitudes bow as they cross it. The seams between adjacent
+   copies of the sphere are what make the pattern wrap. */
+.orr-grid {
+  background-image: var(--orr-graticule, none);
+  opacity: 0.85;
+  /* The equator and both meridians are soft, never crisp: a texture pasted on a
+     ball at this size reads as a decal, and the page's whole stance is against
+     that. */
+  filter: blur(0.35px);
+}
+
+/* Land. Kept deliberately vague — three soft masses, no coastlines. A detailed
+   outline invites the reader to identify a continent, and getting Earth
+   recognisably wrong on a product page is worse than asking them not to look
+   too closely. */
+.orr-land {
   border-radius: 46% 54% 42% 58% / 52% 44% 56% 48%;
   background: radial-gradient(circle at 42% 38%, var(--holo-land) 0%, transparent 72%);
 }
-.orr-land-a { inset: 20% 46% 40% 18%; }
-.orr-land-b { inset: 32% 18% 24% 48%; border-radius: 58% 42% 54% 46% / 44% 56% 44% 56%; animation-delay: -7s; }
-.orr-land-c { inset: 56% 52% 14% 30%; border-radius: 50% 50% 46% 54%; opacity: 0.7; animation-delay: -13s; }
+.orr-land-a { inset: 18% auto 44% 12%; width: 22%; height: 38%; }
+.orr-land-b { inset: 30% auto 22% 30%; width: 26%; height: 48%; border-radius: 58% 42% 54% 46% / 44% 56% 44% 56%; }
+.orr-land-c { inset: 60% auto 6% 14%; width: 18%; height: 30%; border-radius: 50% 50% 46% 54%; opacity: 0.7; }
 
-/* A single specular highlight near the upper left. One small ellipse reads as
-   glass; a full glossy gradient reads as a plastic ball. */
-.orr-specular {
-  position: absolute;
-  inset: 12% 58% 62% 20%;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--holo-beam-core) 0%, transparent 68%);
-  opacity: 0.5;
-  transform: translateZ(6px);
+/* Three copies of each, so the land wraps with the graticule the same way. */
+.orr-land-a { box-shadow: 33.3333% 0, 66.6667% 0, 100% 0; }
+.orr-land-b { box-shadow: 33.3333% 0, 66.6667% 0, 100% 0; }
+.orr-land-c { box-shadow: 33.3333% 0, 66.6667% 0, 100% 0; }
+
+/* The ball itself needs its own copy of the graticule for the second viewport,
+   which is what `.orr-sphere` is. (It is empty and only carries the background
+   so the pattern is continuous across the seam.) */
+.orr-sphere {
+  background-image: var(--orr-graticule, none);
+  opacity: 0.85;
+  filter: blur(0.35px);
 }
 
-/* --- orbital rings ------------------------------------------------------- */
-/* Two rings on different axes. Each is a flat disc seen almost edge-on; the
-   `rotateY` is what makes it an orbit rather than a painted ellipse. */
-.orr-ring {
-  position: absolute;
-  inset: -6%;
-  border-radius: 50%;
-  border: 1px solid var(--holo-cool-rgb);
-  border-color: rgba(var(--holo-cool-rgb), 0.42);
-  transform-style: preserve-3d;
-  pointer-events: none;
-}
-.orr-ring-1 {
-  transform: rotateX(76deg) rotateZ(0deg);
-  /* A plain 1px ring, not a conic gradient with a mask.
-     The gradient version had a bright arc travelling round the orbit, which
-     looked better and cost far too much: a conic gradient under a radial mask
-     cannot be composited, so every frame of the 22s loop re-rastered a
-     screen-sized textured layer — inside a subtree whose parent is already
-     being transformed on every scroll tick. A border ring only needs a
-     transform, which the compositor does for free. */
-  border-color: rgba(var(--holo-warm-rgb), 0.42);
-}
-.orr-ring-2 {
-  inset: -16%;
-  transform: rotateX(72deg) rotateZ(24deg) rotateY(18deg);
-  border-color: rgba(var(--holo-cool-rgb), 0.22);
-}
-
-/* --- pins ---------------------------------------------------------------- */
-/* A pin is three things: a ring where it meets the surface, a stem rising off
-   it, and a dot at the tip. `--az` places it around the globe and `--lat` lifts
-   it toward the pole, so moving a pin is two numbers in the generator rather
-   than a repainted path.
-
-   THE ANATOMY THAT MATTERS. The first version put each pin at the centre of the
-   ball and grew a stem upward, which left every pin floating *inside* the
-   sphere — a 44px stem reaching for a 109px radius. The anchor now translates
-   out to the surface first (`translateY(calc(var(--orr-r) * -1))`), and the
-   stem grows outward from there along the surface normal. */
+/* --- markers -------------------------------------------------------------- */
+/* Placement only. Each marker is moved by left/top written from JS — a 2d
+   projection of a point on the sphere — so there is no 3d transform to fight,
+   nothing to z-sort, and the whole layer is one composited box. */
 .orr-pins {
   position: absolute;
-  inset: 8%;
-  transform-style: preserve-3d;
-  /* The pins stay put. They are fixed members, not a turning surface — if they
-     orbited they would swing behind the ball every revolution and the caption
-     ("3 members sharing") would contradict the screen. */
+  inset: 0;
+  pointer-events: none;
 }
 
 .orr-pin {
-  --az: 0deg;
-  --polar: 0deg;
   position: absolute;
   left: 50%;
   top: 50%;
   width: 0;
   height: 0;
-  /* `preserve-3d` on the pin is what keeps its stem and dot standing out of the
-     sphere's surface plane instead of collapsing onto it. */
-  transform-style: preserve-3d;
-  /* Applied right-to-left: lift to the surface, then tip by polar angle about X,
-     then spin by azimuth about Y. Rotating latitude about Y (the polar axis) —
-     the obvious-looking mistake — does nothing but spin the pin, and every pin
-     ends up on the silhouette. The pins are chosen by tools/build-hologram.mjs
-     to land on the visible face; see the comment there. */
-  transform:
-    rotateY(var(--az))
-    rotateX(var(--polar))
-    translateY(calc(var(--orr-r) * -1));
-  /* The rotation must happen about the centre of the ball, not about the pin's
-     own (zero-size) box corner. 0 0 is that centre, because the pin is
-     absolutely positioned at left/top 50% of the ball's box. */
-  transform-origin: 0 0;
+  /* The marker's foot position is written as left/top; everything about its
+     shape and stand-off comes from the custom properties declared on the stage.
+     `--orr-side` decides which way its label hangs and never changes. */
+  --orr-depth: 0;
 }
 
-/* The foot: a small ellipse lying flat on the surface, like a decal. It is drawn
-   before the stem so the stem covers its centre. */
-.orr-pin-ring {
+/* The foot: a small ellipse on the surface. Its width is squashed by the
+   surface angle, so a marker near the limb draws its ellipse nearly edge-on. */
+.orr-anchor {
   position: absolute;
-  left: -5px;
-  top: -2.5px;
-  width: 10px;
-  height: 5px;
+  left: calc(var(--orr-anchor-w, 9px) / -2);
+  top: calc(var(--orr-anchor-h, 4px) / -2);
+  width: var(--orr-anchor-w, 9px);
+  height: var(--orr-anchor-h, 4px);
   border-radius: 50%;
   border: 1px solid rgba(var(--holo-cool-rgb), 0.7);
-  opacity: 0.55;
-  /* Lying on the surface, so it faces the same way the surface does. */
-  transform: rotateX(90deg);
-  animation: orr-ping 4.6s ease-out infinite;
+  opacity: 0.5;
 }
 
-/* The stem. In the pin's local frame +Y is "away from the surface" once the
-   anchor has been translated out, so the stem is simply a line growing along Y.
-   rotateX(90deg) is NOT used here: the pin frame is already aligned to the
-   surface normal by the rotations above. */
-/* The stem rises from the anchor along local -Y, which is the direction the
-   anchor was pushed out along. Drawing it from 0 up to -stem keeps it collinear
-   with the surface normal at any latitude. */
-.orr-pin-stem {
+/* The stem: from the foot out to the tip. Length is written per frame, and so
+   is the rotation, so a marker always stands perpendicular to its own patch of
+   surface rather than straight up the screen. */
+.orr-stem {
   position: absolute;
   left: -0.5px;
   bottom: 0;
   width: 1px;
-  height: var(--orr-stem);
-  background: linear-gradient(
-    0deg,
-    rgba(var(--holo-warm-rgb), 0.15) 0%,
-    rgba(var(--holo-warm-rgb), 0.85) 100%
-  );
+  height: var(--orr-stem-len, 14px);
+  transform-origin: 50% 100%;
+  transform: rotate(var(--orr-stem-rot, 0deg));
+  background: linear-gradient(0deg, rgba(var(--holo-warm-rgb), 0.2) 0%, rgba(var(--holo-warm-rgb), 0.9) 100%);
 }
 
-/* The tip. Sits at the top of the stem. */
-.orr-pin-dot {
+/* The tip: the amber dot. Same transform again, so the dot sits exactly at the
+   end of the stem however the marker is oriented. */
+.orr-tip {
   position: absolute;
-  left: -2.5px;
-  bottom: var(--orr-stem);
-  width: 5px;
-  height: 5px;
-  margin-bottom: -2.5px;
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--holo-route);
-  box-shadow: 0 0 7px 1px var(--holo-route-glow);
-  /* Lift the tip off the surface plane so it reads as standing proud rather
-     than painted on. */
-  transform: translateZ(8px);
+  transform: translate(var(--orr-tip-x, 0), var(--orr-tip-y, -14px));
 }
 
-/* Each pin's ripple is offset so they do not ping in unison — three arrivals,
-   not a blinking decoration. */
-.orr-pin.pin-1 .orr-pin-ring { animation-delay: 0s; }
-.orr-pin.pin-2 .orr-pin-ring { animation-delay: 1.5s; }
-.orr-pin.pin-3 .orr-pin-ring { animation-delay: 3.1s; }
+/* A warm halo on one tip only. One box-shadow on one element is cheap; four
+   would be a paint per frame, which is why this is not on every marker. Keyed on
+   the same data attribute as the labels, for the same reason: substring-matching
+   an inline style does not survive the browser normalising it. */
+.orr-pin[data-lead] .orr-tip { box-shadow: 0 0 8px 1px var(--holo-route-glow); }
 
-/* --- the base and the caption -------------------------------------------- */
-/* The projector plate the globe stands off: one ellipse of light, no geometry.
-   Everything in this design floats; nothing touches anything. */
-.orr-base {
+/* --- labels --------------------------------------------------------------- */
+/* Outside the rotating frame entirely. A label is a frosted pill on a 1px
+   leader, and the brief's rule is a pill behind every label rather than bare
+   text over the glow. */
+.orr-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.orr-label {
   position: absolute;
   left: 50%;
-  bottom: -14%;
-  width: 54%;
-  height: 9%;
-  translate: -50% 0;
+  top: 50%;
+  /* `--orr-side` is +1 or -1: which way the leader runs. Written by JS. */
+  translate: calc(var(--orr-label-x, 0) * 1px) calc(var(--orr-label-y, 0) * 1px);
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex-direction: row;
+  opacity: var(--orr-label-opacity, 0);
+  transition: opacity 260ms var(--ease);
+}
+/* Labels on the left of the ball run their leader out to the left and put the
+   pill on the far side of it, so the pill never sits on top of the surface.
+
+   Matched on a data attribute rather than on the inline style. An earlier
+   version used [style*="--orr-label-side:-1"], which never matched: the browser
+   normalises custom properties to `--name: value`, with a space, so the
+   substring was never present and the left-hand labels silently kept the
+   right-hand layout. */
+.orr-label[data-side="-1"] { flex-direction: row-reverse; }
+
+.orr-leader {
+  position: relative;
+  display: block;
+  width: var(--orr-leader-len, 18px);
+  height: 1px;
+  background: linear-gradient(90deg, rgba(var(--holo-warm-rgb), 0.55), rgba(var(--holo-warm-rgb), 0.16));
+}
+.orr-label[data-side="-1"] .orr-leader {
+  background: linear-gradient(270deg, rgba(var(--holo-warm-rgb), 0.55), rgba(var(--holo-warm-rgb), 0.16));
+}
+/* The joint at the marker end, so the leader visibly starts on the dot. */
+.orr-leader i {
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  width: 3px;
+  height: 3px;
   border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(var(--holo-warm-rgb), 0.30) 0%, transparent 70%);
-  transform: rotateX(76deg);
-  opacity: 0.8;
+  background: var(--holo-route);
+}
+
+.orr-tag {
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--holo-pill-edge);
+  background: var(--holo-pill);
+  backdrop-filter: blur(6px);
+  color: var(--holo-text);
+  font-size: 0.62rem;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+/* The terminator, painted last so it sits over the graticule and the markers:
+   the surface curves away from the light, and without this the texture runs
+   flat to the limb and the ball reads as a disc again. */
+.orr-shade {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  /* The terminator, painted over the surface so the texture does not run flat to
+     the limb. Both ends are tokens: a literal here would not follow the theme,
+     and this layer sits on top of everything else. */
+  background:
+    radial-gradient(circle at 34% 26%, var(--holo-glass-inner) 0%, transparent 26%),
+    radial-gradient(circle at 76% 84%, transparent 34%, var(--holo-shadow) 100%);
+  mix-blend-mode: soft-light;
+  opacity: 0.9;
+}
+.orr-shade::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 1px var(--holo-glass-edge),
+    inset -2px -3px 10px -2px var(--holo-edge);
 }
 
 .orr-caption {
@@ -1942,20 +1915,24 @@ body.on-home { background: var(--bg); }
 /* A globe that turns forever is exactly what this setting is for. Everything
    stops, and the sphere keeps its shading so it still reads as a sphere. */
 @media (prefers-reduced-motion: reduce) {
-  .orr-sphere,
+  /* The globe itself no longer animates in CSS at all — its turning is a
+     transform written by orrery.js, and that module returns early under this
+     setting having painted one still frame. What is left to stop is the little
+     bit of CSS motion: the caption dot's pulse, and the fade the labels use when
+     a marker crosses the limb.
+
+     The labels still fade (the opacity is written per frame, not transitioned),
+     so they get an instant swap instead of a ramp. */
+  .orr-surface,
   .orr-grid,
   .orr-land,
-  .orr-pins,
-  .orr-ring,
-  .orr-pin-ring,
+  .orr-label,
   .orr-dot {
     animation: none !important;
   }
-  /* Without the animation the rings collapse onto their unrotated axes and read
-     as two circles behind the globe, so they get their tilt statically. */
-  .orr-ring-1 { transform: rotateX(76deg); }
-  .orr-ring-2 { transform: rotateX(72deg) rotateZ(24deg) rotateY(18deg); }
-  .orr-pin-ring { opacity: 0.35; transform: scale(1.6); }
+  .orr-label { transition: none !important; }
+  /* The dot keeps its colour and loses the ping, so it still reads as "live". */
+  .orr-dot { opacity: 1; }
 }
 
 /* On a phone the model is the first thing in the section and takes real estate

@@ -70,6 +70,13 @@ function boot({ reducedMotion = false, visible = true } = {}) {
   const mod = window.eval(`(function (window, document) { ${body} return { initOrrery }; })`)(
     window, window.document,
   );
+  // jsdom does no layout, so `getBoundingClientRect` is all zeros and the model
+  // would have a radius of 0. Give the stage a real size before it measures.
+
+  window.Element.prototype.getBoundingClientRect = function rect() {
+    const w = this.classList && this.classList.contains('orr-stage') ? 240 : 0;
+    return { top: 0, left: 0, right: w, bottom: w, width: w, height: w, x: 0, y: 0 };
+  };
   const api = mod.initOrrery();
   const stage = window.document.querySelector('.orr-stage');
 
@@ -96,7 +103,7 @@ function boot({ reducedMotion = false, visible = true } = {}) {
     stage.dispatchEvent(event);
   };
 
-  return { window, api, stage, pointer, flush, captured, state: () => api._state(), plan: () => queue.length };
+  return { window, dom, api, stage, pointer, flush, captured, state: () => api._state(), plan: () => queue.length };
 }
 
 const prop = (el, name) => el.style.getPropertyValue(name);
@@ -121,7 +128,12 @@ test('the model turns on its own, at the rate the stylesheet used to animate', (
   assert.ok(Math.abs(t.state().yawVel - IDLE) < 0.4,
     `idle speed is ${t.state().yawVel.toFixed(2)} deg/s, expected ${IDLE.toFixed(2)}`);
   assert.equal(t.state().mode, 'idle');
-  assert.ok(Number(prop(t.stage, '--orr-yaw')) > 0, 'the stage was never given a yaw');
+  assert.ok(t.state().yaw > 0, 'the model never turned');
+  // And it reached the DOM, on the element that actually carries the rotation.
+  const surface = t.window.document.querySelector('.orr-surface');
+  const m = surface.style.transform.match(/translate3d\(([-\d.]+)%/);
+  assert.ok(m, 'the frame never wrote the surface transform');
+  assert.ok(Number(m[1]) > 0, 'the surface transform is not the yaw');
 });
 
 test('dragging turns the model, one property pair, once per frame', () => {
@@ -140,15 +152,16 @@ test('the frame writes the rotation, not the pointer event', () => {
   // the DOM on every one is how a drag ends up worse than no drag at all, so the
   // frame is the writer and the event only updates numbers.
   const t = boot();
+  const surface = t.window.document.querySelector('.orr-surface');
   t.pointer('pointerdown', 200, 200);
   t.pointer('pointermove', 300, 200);
-  const before = prop(t.stage, '--orr-yaw');
   t.flush();
-  const after = prop(t.stage, '--orr-yaw');
-  assert.ok(after !== '', 'the frame never wrote a yaw');
-  // The value is numeric and monotonic, which is what the transform needs.
-  assert.ok(Number.isFinite(Number(after)), `--orr-yaw is not a number: "${after}"`);
-  assert.ok(before === '' || Number(after) >= Number(before) - 0.01, 'yaw went backwards mid-drag');
+  const after = surface.style.transform;
+  const m = after.match(/translate3d\(([-\d.]+)%/);
+  assert.ok(m, `the frame did not write a surface transform: "${after}"`);
+  // Percent of the surface's own width, and it must be a clean number: this
+  // string goes straight into CSS.
+  assert.ok(Number.isFinite(Number(m[1])), `the transform is not a number: "${after}"`);
 });
 
 test('a released fling coasts, then settles back into the idle turn', () => {
@@ -249,20 +262,31 @@ test('a pointermove never writes to the DOM', () => {
   // the first implementation broke it in the next function down.
   const t = boot();
   t.pointer('pointerdown', 200, 200);
-  const writes = [];
-  const real = t.stage.style.setProperty.bind(t.stage.style);
-  t.stage.style.setProperty = (name, value) => {
-    if (name === '--orr-yaw' || name === '--orr-pitch') writes.push(name);
-    real(name, value);
+  const surface = t.window.document.querySelector('.orr-surface');
+  const pin = t.window.document.querySelector('.orr-pin');
+  let writes = 0;
+  // Count every write path the model could use: setProperty for custom
+  // properties, and the two direct assignments for left/top/transform. Wrapping
+  // the instance rather than the prototype keeps this local to the test.
+  const count = (el) => {
+    const real = el.style.setProperty.bind(el.style);
+    el.style.setProperty = (...args) => { writes += 1; return real(...args); };
+    const desc = Object.getOwnPropertyDescriptor(t.dom.window.CSSStyleDeclaration.prototype, 'transform');
+    assert.ok(desc && desc.set, 'jsdom has no transform setter to instrument');
+    Object.defineProperty(el.style, 'transform', {
+      configurable: true,
+      get: () => desc.get.call(el.style),
+      set: (v) => { writes += 1; desc.set.call(el.style, v); },
+    });
   };
-  for (let i = 1; i <= 40; i += 1) t.pointer('pointermove', 200 + i * 3, 200);
-  t.stage.style.setProperty = real;
+  count(surface); count(pin);
 
-  assert.equal(writes.length, 0, `${writes.length} DOM writes from 40 pointermoves`);
+  for (let i = 1; i <= 40; i += 1) t.pointer('pointermove', 200 + i * 3, 200);
+  assert.equal(writes, 0, `${writes} DOM writes from 40 pointermoves`);
 
   // But the frame does write, so the drag still tracks.
   t.flush();
-  assert.ok(prop(t.stage, '--orr-yaw') !== '', 'the frame did not write during a drag');
+  assert.ok(writes > 0, 'the frame wrote nothing during a drag');
 });
 
 test('a cancelled pointer does not fling the globe', () => {
@@ -356,8 +380,15 @@ test('reduced motion leaves the model still but still rendered', () => {
   const t = boot({ reducedMotion: true });
   assert.equal(t.api.active, false, 'the drag was wired up under reduced motion');
   assert.equal(t.flush(), 0, 'it scheduled frames under reduced motion');
-  // The model is still there and still readable as a globe.
-  assert.ok(t.stage, 'the model disappeared entirely');
+  // The model is still there and PAINTED — not four markers stacked at the
+  // centre of an empty ball. The projection lives in JS now, so "turn the CSS
+  // animation off" would leave it blank.
+  const pins = [...t.window.document.querySelectorAll('.orr-pin')];
+  assert.ok(pins.length > 0, 'the model disappeared entirely');
+  const placed = pins.filter((p) => p.style.left && p.style.left !== '0px');
+  assert.ok(placed.length > 0, 'no marker was given a position under reduced motion');
+  const surface = t.window.document.querySelector('.orr-surface');
+  assert.ok(surface.style.transform, 'the surface was never positioned under reduced motion');
 });
 
 /* ----------------------------------------------------------- frame budget */
@@ -471,11 +502,18 @@ test('the sticky bar does not blur what is behind it', () => {
 test('the globe runs on one transform, not eight animations', () => {
   // The model's own animations are what the user felt as lag: a masked conic
   // gradient rotating inside a subtree that transforms on every scroll tick.
-  const stage = declarations('.orr-stage');
-  assert.match(stage, /rotateY\(calc\(var\(--orr-yaw/, 'the stage does not read the JS-driven yaw');
-  assert.match(stage, /rotateX\(calc\(var\(--orr-tilt\) \+ var\(--orr-pitch/,
-    'the stage does not compose pitch with its resting tilt');
-  assert.doesNotMatch(stage, /animation:/, 'the stage is animated by CSS as well as by JS');
+  // The rotation is a translate on an oversized texture, not a transform on the
+  // scene. That IS the fix: a rotateY on a group holding a filled disc
+  // foreshortens the disc, so the silhouette has to be a fixed circle and only
+  // the texture inside it may move.
+  const surface = declarations('.orr-surface');
+  assert.match(surface, /translate3d\(calc\(var\(--orr-yaw/,
+    'the surface does not read the JS-driven yaw');
+  assert.match(surface, /width:\s*200%/, 'the surface is not oversized, so the wrap will seam');
+  const ball = declarations('.orr-ball');
+  assert.doesNotMatch(ball, /transform:/, 'the silhouette is being transformed again');
+  assert.doesNotMatch(declarations('.orr-stage'), /animation/,
+    'the stage is animated by CSS as well as by JS');
 
   // No sub-element of the model may run its own perpetual transform loop. The
   // pin ping is the one exception: it is opacity/scale on three 10px elements.
