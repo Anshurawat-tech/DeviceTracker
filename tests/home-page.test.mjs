@@ -44,6 +44,47 @@ test('every in-page nav link points at a section that exists', () => {
   }
 });
 
+test('the nav is reachable at every width, not just on desktop', () => {
+  /**
+   * The reported bug: the section links did nothing, because the nav was
+   * `display: none` and only revealed by `@media (min-width: 900px)`. On any
+   * phone, tablet, or a laptop window narrower than 900px there was no menu at
+   * all — the bar showed only the theme button and the two auth buttons.
+   */
+  const base = homeCss.match(/\n\.home-nav \{([^}]*)\}/);
+  assert.ok(base, '.home-nav rule is missing');
+  assert.doesNotMatch(base[1], /display:\s*none/, 'the nav is hidden by default again');
+  assert.match(base[1], /display:\s*flex/, 'the nav must lay out as a row');
+
+  // No breakpoint may switch it off/on; it is always available.
+  assert.doesNotMatch(homeCss, /@media[^{]*\{\s*\.home-nav \{ display: (none|flex); \}/,
+    'a media query still gates the nav on viewport width');
+});
+
+test('in-page links land below the sticky bar', () => {
+  // Without scroll-margin the browser puts the section top at y=0, under 64px
+  // of opaque sticky chrome, so a click looks like it did nothing.
+  for (const id of ['home-how', 'home-tour', 'home-why', 'home-included', 'home-faq']) {
+    assert.match(homeCss, new RegExp(`#${id}[^{]*\\{[^}]*scroll-margin-top`),
+      `#${id} does not reserve space for the sticky bar`);
+    assert.ok(ids.has(id), `#${id} is in the scroll-margin list but no element defines it`);
+  }
+});
+
+test('smooth scrolling is on, and off for reduced motion', () => {
+  assert.match(homeCss, /\.home \{[^}]*scroll-behavior:\s*smooth/, 'the home page does not scroll smoothly');
+  const reduced = homeCss.slice(homeCss.indexOf('@media (prefers-reduced-motion: reduce)'));
+  assert.match(reduced, /scroll-behavior:\s*auto/, 'reduced motion must not smooth-scroll');
+});
+
+test('the nav marks the section you are reading', () => {
+  // A click that scrolls the page gives no lasting feedback otherwise.
+  assert.match(homeCss, /\.home-nav a\[data-current='true'\]/, 'no active-section style');
+  const app = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
+  assert.match(app, /dataset\.current = String/, 'nothing ever sets data-current');
+  assert.match(app, /initHomeNavHighlight/, 'the highlight is styled but never initialised');
+});
+
 test('the tour section names every screen the app actually has', () => {
   const tour = home.slice(home.indexOf('id="home-tour"'), home.indexOf('id="home-why"'));
   assert.ok(tour.length > 500, 'the tour section exists');

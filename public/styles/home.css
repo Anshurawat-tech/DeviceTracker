@@ -16,6 +16,9 @@
   display: flex;
   flex-direction: column;
   background: var(--bg);
+  /* Nav links jump to sections. Smooth, and the reduced-motion block below
+     turns it off along with the hover lifts. */
+  scroll-behavior: smooth;
 }
 
 /* Page-wide water surface. Fixed to the viewport so rings keep appearing while
@@ -61,17 +64,40 @@
   padding-top: 8px;
   padding-bottom: 8px;
 }
-.home-nav { display: none; gap: 24px; }
+.home-nav {
+  display: flex;
+  gap: 18px;
+  /* Never shrinks to nothing, and scrolls sideways instead of wrapping into a
+     second row that would change the sticky bar's height mid-scroll. */
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.home-nav::-webkit-scrollbar { display: none; }
 .home-nav a {
   color: var(--text-2);
   text-decoration: none;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-weight: 500;
   padding: 6px 0;
+  white-space: nowrap;
   border-bottom: 2px solid transparent;
   transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 .home-nav a:hover { color: var(--text); border-bottom-color: var(--blue); }
+/* The section being read is marked, so a click that lands somewhere looks like
+   it went somewhere. app.js toggles data-current on these anchors. */
+.home-nav a[data-current='true'] {
+  color: var(--text);
+  border-bottom-color: var(--accent-bright);
+}
+
+/* Landing on #home-how used to tuck the heading under the sticky bar, because
+   the browser scrolls the element's top to y=0 and the bar is 64px of opaque
+   chrome. Every in-page target reserves that space. */
+#home-how, #home-tour, #home-why, #home-included, #home-faq {
+  scroll-margin-top: calc(64px + var(--safe-t) + 12px);
+}
 .home-topbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
 /* ------------------------------------------------------------------- hero */
@@ -1079,6 +1105,16 @@
 body.on-home { background: var(--bg); }
 
 /* ------------------------------------------------------------- responsive */
+@media (max-width: 619px) {
+  /* Six links plus two buttons will not fit on a phone. The links get the room
+     by hiding the redundant "Sign in" — the primary button below it and the
+     link in the hero both reach the same screen. */
+  .home-topbar-actions .btn-ghost[data-action='home-signin'] { display: none; }
+  .home-topbar-inner { gap: 10px; }
+  .home-nav { gap: 14px; }
+  .home-nav a { font-size: 0.82rem; }
+}
+
 @media (min-width: 620px) {
   .home-cta { flex-direction: row; justify-content: center; max-width: none; }
   .home-cta .btn { flex: 0 0 auto; }
@@ -1090,7 +1126,7 @@ body.on-home { background: var(--bg); }
 }
 
 @media (min-width: 900px) {
-  .home-nav { display: flex; }
+  .home-nav { gap: 24px; }
   .home-hero { padding: 68px 0 22px; }
   .home-section { padding: 74px 0; }
   .home-tour { grid-template-columns: repeat(3, 1fr); }

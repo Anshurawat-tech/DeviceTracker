@@ -55,6 +55,7 @@ async function boot() {
   bindAuthTabs();
   bindAuthForms();
   registerServiceWorker();
+  teardownHomeNav = initHomeNavHighlight();
 
   // The marketing page is static HTML/CSS and needs no API. If the backend is
   // unreachable the website must still be readable — replacing it with a boot
@@ -146,6 +147,7 @@ function showScreen(id) {
 }
 
 function showHome() {
+  if (!teardownHomeNav) teardownHomeNav = initHomeNavHighlight();
   realtime.disconnect();
   stopTick();
   maps.destroyMap();
@@ -616,6 +618,60 @@ function bindToggle(selector, handler) {
 }
 
 /* ============================================================ global events */
+/**
+ * Mark the section currently on screen in the marketing nav.
+ *
+ * The nav is six anchors, and without this a click gives no lasting feedback:
+ * the page scrolls, and the link you pressed looks exactly like the others once
+ * you arrive. IntersectionObserver with a band near the top of the viewport is
+ * the cheap way to do it — a scroll listener recalculating every section's
+ * offset on each frame was what the nav did not need on a page that is already
+ * animating.
+ *
+ * Only runs on the marketing page; the dashboard has no anchors to track.
+ */
+function initHomeNavHighlight() {
+  const links = [...document.querySelectorAll('.home-nav a[href^="#"]')];
+  if (!links.length || typeof window.IntersectionObserver !== 'function') return () => {};
+
+  const targets = links
+    .map((link) => {
+      const id = link.getAttribute('href').slice(1);
+      const section = document.getElementById(id);
+      return section ? { link, section } : null;
+    })
+    .filter(Boolean);
+  if (!targets.length) return () => {};
+
+  const setCurrent = (active) => {
+    for (const { link, section } of targets) {
+      link.dataset.current = String(section === active);
+    }
+  };
+
+  // rootMargin keeps the "current" band in the upper third, which is where a
+  // reader's eye is; the sticky bar covers the very top, so the band starts
+  // just under it.
+  const observer = new IntersectionObserver((entries) => {
+    const visible = entries.filter((e) => e.isIntersecting);
+    if (visible.length) {
+      // Topmost visible section wins when two are on screen at once.
+      visible.sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+      setCurrent(visible[0].target);
+      return;
+    }
+    // Nothing in the band: if we are above the first section, clear the mark.
+    if (window.scrollY < targets[0].section.offsetTop - window.innerHeight * 0.5) {
+      setCurrent(null);
+    }
+  }, { rootMargin: '-72px 0px -55% 0px', threshold: 0 });
+
+  for (const { section } of targets) observer.observe(section);
+  return () => observer.disconnect();
+}
+
+let teardownHomeNav = null;
+
 function bindGlobalActions() {
   document.addEventListener('click', async (event) => {
     const navEl = event.target.closest('[data-nav]');
