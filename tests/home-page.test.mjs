@@ -1,0 +1,129 @@
+/**
+ * The marketing page's structure and claims.
+ *
+ * This page is the only thing a visitor sees before signing up, and it is pure
+ * static HTML with no test that would notice a broken section. The failures
+ * here are the quiet kind: a nav link pointing at an id that was renamed, a
+ * feature listed twice, a section whose heading promises something the product
+ * does not do.
+ *
+ * The last two tests are the important ones. This page makes specific privacy
+ * claims — "no analytics", "deleted after 24 hours" — and a claim that quietly
+ * stops being true is worse than no claim at all. Those are pinned against the
+ * rest of the repository rather than against the paragraph itself.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+const homeCss = fs.readFileSync(path.join(ROOT, 'public/styles/home.css'), 'utf8');
+
+/**
+ * The marketing section of the document, without the app shell.
+ *
+ * Anchored on the two section *element* openings, not on the bare id strings:
+ * a nav link to #home-faq appears earlier in the document than the section it
+ * points at, and slicing on the id would cut the marketing page short.
+ */
+const homeStart = html.indexOf('<section id="home-screen"');
+const homeEnd = html.indexOf('<section', html.indexOf('id="auth-screen"'));
+const home = html.slice(homeStart, homeEnd);
+
+/** All ids the page defines. */
+const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+
+test('every in-page nav link points at a section that exists', () => {
+  const links = [...home.matchAll(/<a href="#([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(links.length >= 4, 'the nav has links');
+  for (const id of new Set(links)) {
+    assert.ok(ids.has(id), `nav links to #${id}, which no element defines`);
+  }
+});
+
+test('the tour section names every screen the app actually has', () => {
+  const tour = home.slice(home.indexOf('id="home-tour"'), home.indexOf('id="home-why"'));
+  assert.ok(tour.length > 500, 'the tour section exists');
+  // These are the view titles in app.js. A rename there should break this.
+  for (const screen of ['Dashboard', 'Live map', 'Members', 'Safety', 'Settings']) {
+    assert.ok(tour.includes(`<h3>${screen}</h3>`), `the tour is missing the ${screen} screen`);
+  }
+});
+
+test('every tour card states a limit, not just a feature', () => {
+  const tour = home.slice(home.indexOf('id="home-tour"'), home.indexOf('id="home-why"'));
+  const cards = tour.split('<article class="home-tour-card">').slice(1);
+  assert.equal(cards.length, 6, 'six screens are toured');
+  for (const card of cards) {
+    assert.match(card, /class="home-tour-note"/, 'each card must carry its own limitation');
+  }
+});
+
+test('no feature is described twice in the grid', () => {
+  const start = home.indexOf('class="home-features"');
+  assert.ok(start > -1, 'the feature grid exists');
+  // The grid closes with </div> then </div></section>; take everything from the
+  // grid up to the next id="home-... so the slice cannot run past it.
+  // Close the grid on the section that contains it. The tour sits *before*
+  // this section, so it cannot be used as the upper bound.
+  const end = home.indexOf('id="home-included"', start);
+  assert.ok(end > start, 'the included band follows the feature grid');
+  const grid = home.slice(start, end);
+  const titles = [...grid.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1]);
+  assert.ok(titles.length >= 9, `expected at least 9 feature cards, found ${titles.length}`);
+  assert.equal(new Set(titles).size, titles.length, `a feature is listed twice: ${titles}`);
+});
+
+test('the class used by each new block is styled', () => {
+  for (const cls of ['.home-tour-card', '.home-tour-note', '.home-included-item', '.home-included-n']) {
+    assert.ok(homeCss.includes(`${cls} `) || homeCss.includes(`${cls} {`) || homeCss.includes(`${cls},`),
+      `${cls} is used in markup but has no rule`);
+  }
+  // The grids must actually reflow; a two-column strip on a phone is unreadable.
+  assert.match(homeCss, /\.home-tour \{ grid-template-columns: repeat\(2, 1fr\); \}/);
+  assert.match(homeCss, /\.home-tour \{ grid-template-columns: repeat\(3, 1fr\); \}/);
+  assert.match(homeCss, /\.home-included \{ grid-template-columns: repeat\(3, 1fr\); \}/);
+});
+
+test('no block is marked as the alternate background twice in a row', () => {
+  // Two adjacent .home-section-alt bands read as one giant block and lose the
+  // separation the alternating background exists to create.
+  const sections = [...home.matchAll(/<section class="([^"]*home-section[^"]*)"/g)].map((m) => m[1]);
+  for (let i = 1; i < sections.length; i += 1) {
+    const a = sections[i - 1].includes('home-section-alt');
+    const b = sections[i].includes('home-section-alt');
+    assert.ok(!(a && b), `sections ${i - 1} and ${i} are both alt-backgrounded`);
+  }
+});
+
+test('the page claims no analytics, and nothing loads one', () => {
+  assert.match(home, /no third-party pixel|No analytics script/i);
+  // If an analytics script is ever added, the claim above becomes a lie. This
+  // fails instead of shipping.
+  const offenders = [];
+  for (const file of fs.readdirSync(path.join(ROOT, 'public/js'))) {
+    const src = fs.readFileSync(path.join(ROOT, 'public/js', file), 'utf8');
+    if (/googletagmanager|gtag\(|plausible\.io|hotjar|clarity\.ms|\.fbevents\.js/.test(src)) offenders.push(file);
+  }
+  if (/googletagmanager|gtag\(|plausible\.io|hotjar|clarity\.ms/.test(html)) offenders.push('index.html');
+  assert.deepEqual(offenders, [], `analytics found in: ${offenders}`);
+});
+
+test('the 24-hour claim matches what the server actually enforces', () => {
+  assert.match(home, /24&nbsp;h|24 hours/i, 'the page states the retention window');
+  const service = fs.readFileSync(path.join(ROOT, 'server/services/locationHistory.js'), 'utf8');
+  const match = service.match(/RETENTION_MS\s*=\s*(\d+)\s*\*\s*(\d+)\s*\*\s*(\d+)\s*\*\s*(\d+)/);
+  assert.ok(match, 'RETENTION_MS is written as an arithmetic expression');
+  const ms = Number(match[1]) * Number(match[2]) * Number(match[3]) * Number(match[4]);
+  assert.equal(ms / 3600000, 24, 'the page promises 24 hours; the server must keep 24 hours');
+});
+
+test('the page does not promise background location', () => {
+  // The app cannot track with the tab closed, and says so. The marketing page
+  // must not imply otherwise, because that is the one thing people assume.
+  assert.match(home, /cannot share a location while the browser tab is closed/i);
+  assert.doesNotMatch(home, /tracks? (?:them|your family) (?:24\/7|in the background|even when)/i);
+});

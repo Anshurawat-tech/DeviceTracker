@@ -837,6 +837,99 @@
 .home-feature h3 { margin: 0 0 6px; font-size: 0.97rem; letter-spacing: -0.01em; }
 .home-feature p { margin: 0; color: var(--text-2); font-size: 0.88rem; line-height: 1.55; }
 
+/* ------------------------------------------------------------- screen tour */
+/* Six cards, each naming a screen. The header carries an icon tile and the
+   screen name the app itself uses, so a visitor who has signed in recognises
+   the cards as the tabs they saw. The note at the bottom is the limit for that
+   screen: stating it inside the card, rather than in a footnote, is what keeps
+   this a tour instead of a brochure. */
+.home-tour { display: grid; gap: 14px; }
+.home-tour-card {
+  display: flex;
+  flex-direction: column;
+  padding: 22px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface-2);
+  transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.home-tour-card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+.home-tour-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.home-tour-ico {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+}
+.home-tour-ico .icon { width: 19px; height: 19px; stroke-width: 2; }
+.home-tour-head h3 { margin: 0; font-size: 0.97rem; letter-spacing: -0.01em; }
+.home-tour-head p { margin: 2px 0 0; color: var(--text-3); font-size: 0.78rem; }
+.home-tour-card ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+/* A drawn tick rather than a bullet glyph: it must not inherit list-marker
+   colour from the theme's accent, and it has to align with two-line items. */
+.home-tour-card li {
+  position: relative;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: 0.845rem;
+  line-height: 1.5;
+}
+.home-tour-card li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.5em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-bright);
+  opacity: 0.75;
+}
+.home-tour-note {
+  margin: 14px 0 0;
+  padding-top: 11px;
+  border-top: 1px dashed var(--border);
+  color: var(--text-3);
+  font-size: 0.775rem;
+  line-height: 1.5;
+}
+
+/* ---------------------------------------------------------------- included */
+/* A strip of countable facts. The figure is set large and in the accent colour
+   because it is the part people scan; the label and sentence are there for the
+   people who stop. */
+.home-included {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  grid-template-columns: repeat(2, 1fr);
+}
+.home-included-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 18px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+.home-included-n {
+  font-size: 1.42rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--accent-bright);
+  font-variant-numeric: tabular-nums;
+}
+.home-included-item b { font-size: 0.85rem; letter-spacing: -0.005em; }
+.home-included-item small { color: var(--text-3); font-size: 0.76rem; line-height: 1.45; }
+
 /* honest limits */
 .home-limits {
   padding: 26px 22px;
@@ -935,6 +1028,8 @@ body.on-home { background: var(--bg); }
   .home-cta .btn { flex: 0 0 auto; }
   .home-steps { grid-template-columns: repeat(3, 1fr); }
   .home-features { grid-template-columns: repeat(2, 1fr); }
+  .home-tour { grid-template-columns: repeat(2, 1fr); }
+  .home-included { grid-template-columns: repeat(3, 1fr); }
   .home-footer-inner { flex-direction: row; justify-content: space-between; text-align: left; }
 }
 
@@ -943,6 +1038,7 @@ body.on-home { background: var(--bg); }
   .home-hero { padding: 68px 0 22px; }
   .home-section { padding: 74px 0; }
   .home-features { grid-template-columns: repeat(3, 1fr); }
+  .home-tour { grid-template-columns: repeat(3, 1fr); }
   .home-cta-card { padding: 48px 40px; }
 }
 
