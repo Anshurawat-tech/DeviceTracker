@@ -192,10 +192,31 @@ export function initOrrery() {
   // place any of it lands. Keeping the reads (the ball's size) out of here is
   // deliberate: they are measured on resize, not sixty times a second.
 
-  /** Radius of the ball in px, measured once per resize. */
+  /**
+   * Geometry in px, measured on resize and never inside the frame loop — a
+   * layout read in the middle of a frame is the one thing guaranteed to cost a
+   * synchronous re-layout.
+   *
+   * `radius` comes from the ball rather than the stage, and `room` from the
+   * model's own box: the pills hang outside the ball, and how far out they can
+   * go before they push the page wider is a property of the container, not of
+   * the model.
+   */
   let radius = 0;
+  let room = 0;
+  let tagWidth = 74;
   const measure = () => {
-    radius = stage.getBoundingClientRect().width / 2 || radius;
+    const ball = stage.querySelector('.orr-ball');
+    const box = (ball || stage).getBoundingClientRect();
+    radius = box.width / 2 || radius;
+    const outer = model.getBoundingClientRect().width;
+    room = outer > 0 ? outer / 2 : radius * 1.6;
+    // The pills are different widths because the names are. Read one of them so
+    // the clamp below uses the real thing rather than a constant that is right
+    // for exactly one of the four.
+    const tag = stage.querySelector('.orr-tag');
+    const measured = tag && tag.getBoundingClientRect ? tag.getBoundingClientRect().width : 0;
+    if (measured > 0) tagWidth = measured;
   };
 
   /** True once the graticule has been painted. It never changes after that. */
@@ -210,6 +231,63 @@ export function initOrrery() {
   };
 
   const setPx = (el, name, value) => el.style.setProperty(name, `${value.toFixed(1)}px`);
+
+  /**
+   * Put marker `i`'s label beside its marker, `depth` being that marker's z
+   * (<= 0 means hidden).
+   *
+   * The pill is anchored at the far end of the leader, so it clears the ball
+   * itself: a label floating over the surface is unreadable, and at this size it
+   * is also the difference between "four places on a globe" and "four pills on
+   * top of each other". The horizontal offset therefore runs past the BALL's
+   * edge, not just past the marker.
+   */
+  const placeLabel = (i, cx, cy, depth) => {
+    const label = labels[i];
+    if (!label) return;
+    // Which side a label hangs on is a property of the PLACE, baked into the
+    // markup — not recomputed from the projection. Deriving it from the
+    // projected x flipped it as the marker crossed the middle; deriving it from
+    // the azimuth flipped it at the limb. Either way a pill jumping across the
+    // globe reads as a glitch, and fixed sides make a same-height collision
+    // impossible: only one place sits at a given height on a given side.
+    const side = Number(pins[i].style.getPropertyValue('--orr-side')) || 1;
+
+    // Push the pill out to the BALL's edge and a little past it, measured from
+    // the centre of the ball rather than from the marker.
+    //
+    // Offsetting from the marker is what put labels on top of the surface: a
+    // marker near the middle of the ball is ~0.4R from centre, so a fixed
+    // `0.42R + 6` offset from it barely clears the centre, let alone the limb.
+    // Anchoring to the silhouette instead means the pill is always in clear
+    // space, however far into the face its marker has travelled; the leader line
+    // is just as long as it needs to be to reach back to the marker.
+    const sideX = Math.max(0, side * (cx - radius));   // marker's reach on its own side
+    // Desired: well clear of the silhouette, so the pill reads as sitting beside
+    // the globe rather than stuck to it. 1.2R leaves a gap of about a fifth of
+    // the radius between the ball's edge and the near edge of the pill.
+    const want = Math.max(radius * 1.2, sideX + 16);
+    // Available: the pill has to fit inside the model's own box or it widens the
+    // page. On a phone this is the binding constraint, and the leader simply gets
+    // shorter — which is why the marker's stem, not the label, is what tells you
+    // where a place is at small sizes.
+    const most = Math.max(radius * 1.04, room - 6 - tagWidth);
+    const target = Math.min(want, most);
+    const lx = radius + side * target;
+    // Lift the pill above its own marker by a fixed amount plus its depth, so
+    // labels at the same side and similar height separate as they come forward.
+    const ly = cy - 13 - depth * 8;
+    setPx(label, '--orr-label-x', lx - radius);
+    setPx(label, '--orr-label-y', ly - radius);
+    label.setAttribute('data-side', side === 1 ? '1' : '-1');
+    // The leader always spans from the pill back to the marker, so it is the gap
+    // between the two, not a constant.
+    setPx(label, '--orr-leader-len', Math.max(8, Math.abs(lx - cx)));
+    // A hidden marker's label is parked here with zero opacity: positioned, so
+    // it cannot be caught at the centre of the ball, but invisible.
+    label.style.setProperty('--orr-label-opacity',
+      depth <= 0.02 ? '0' : Math.min(1, (depth - 0.02) * 6).toFixed(2));
+  };
 
   const render = () => {
     if (!radius) measure();
@@ -246,8 +324,12 @@ export function initOrrery() {
       pin.style.opacity = front ? '1' : '0';
 
       if (!front) {
-        const label = labels[i];
-        if (label) label.style.setProperty('--orr-label-opacity', '0');
+        // Park the label on its marker even though it is hidden. Leaving it
+        // unpositioned leaves it at left:50% top:50% — the centre of the ball —
+        // and it then appears to slide out of the middle as the marker comes
+        // round. It also means "four labels in the same place" is a state the
+        // model can actually be caught in.
+        placeLabel(i, cx, cy, 0);
         continue;
       }
 
@@ -270,32 +352,7 @@ export function initOrrery() {
       if (i === lead) pin.setAttribute('data-lead', '');
       else pin.removeAttribute('data-lead');
 
-      const label = labels[i];
-      if (!label) continue;
-      // Which side of the ball the label sits on is a property of the PLACE,
-      // baked into the markup by the generator — not something recomputed from
-      // the projection. Two earlier attempts got this wrong: deriving it from the
-      // projected x flipped the label sideways as the marker crossed the middle,
-      // and deriving it from the azimuth flipped it at the limb. Either way a
-      // pill jumping across the globe mid-drag reads as a glitch. Fixed sides
-      // also make collisions impossible: only one place can be at a given height
-      // on a given side.
-      const side = Number(pin.style.getPropertyValue('--orr-side')) || 1;
-      const out = r * 0.30 + 14;
-      const lx = cx + side * out;
-      // Lift the pill clear of its marker, and let it sit closer to the ball as
-      // the marker approaches the limb, where there is less room.
-      const ly = cy - 16 - p.z * 10;
-      setPx(label, '--orr-label-x', lx - r);
-      setPx(label, '--orr-label-y', ly - r);
-      label.setAttribute('data-side', side === 1 ? '1' : '-1');
-      setPx(label, '--orr-leader-len', out * 0.6);
-      // Fade in fast off the limb but stay legible for most of the pass, so the
-      // globe never ends up with a single lonely label on it. A marker exactly at
-      // the limb (z near 0) is half a pixel wide and its label has nothing to
-      // point at, so that one does go.
-      label.style.setProperty('--orr-label-opacity',
-        Math.min(1, Math.max(0, (p.z - 0.02) * 6)).toFixed(2));
+      placeLabel(i, cx, cy, p.z);
     }
   };
 

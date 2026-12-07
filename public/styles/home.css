@@ -1781,8 +1781,19 @@ body.on-home { background: var(--bg); }
   position: absolute;
   left: 50%;
   top: 50%;
-  /* `--orr-side` is +1 or -1: which way the leader runs. Written by JS. */
-  translate: calc(var(--orr-label-x, 0) * 1px) calc(var(--orr-label-y, 0) * 1px);
+  /* The values orrery.js writes here ALREADY CARRY their unit ("53.0px"), so
+     they are used as-is.
+
+     An earlier version wrote `calc(var(--orr-label-x, 0) * 1px)`, which is a
+     pixel length multiplied by a pixel length — not a length, so the declaration
+     was dropped and every label stayed at left:50% top:50%. All four stacked in
+     the exact middle of the ball, on top of each other. Nothing threw; the model
+     just had a pile of labels at its centre.
+
+     The sibling rules below get this right by consuming a unit-bearing value
+     directly (`width: var(--orr-anchor-w)`), which is why the markers were
+     always fine and only the labels were wrong. */
+  translate: var(--orr-label-x, 0) var(--orr-label-y, 0);
   display: flex;
   align-items: center;
   gap: 0;

@@ -200,9 +200,13 @@ test('every marker is a labelled place, and the label cannot drift off it', () =
   const labels = [...orrery().querySelectorAll('.orr-label')];
   assert.equal(labels.length, pins.length, 'a marker has no label, or a label has no marker');
 
-  const jsRender = js.slice(js.indexOf('const render = () =>'), js.indexOf('// -- the loop'));
+  const jsRender = js.slice(js.indexOf('const placeLabel ='), js.indexOf('// -- the loop'));
   assert.match(jsRender, /labels\[i\]/, 'labels are not matched to markers by index');
   assert.match(jsRender, /setPx\(label, '--orr-label-x'/, 'the label is not positioned from the projection');
+  // And the render must call it for every marker, front or back, or a hidden
+  // label is left at the centre of the ball.
+  assert.match(jsRender, /placeLabel\(i, cx, cy, 0\)/,
+    'a hidden marker label is left unpositioned, so it piles up at the centre');
 
   // Each label names a place, and the copy matches the live view's members.
   for (const label of labels) {
