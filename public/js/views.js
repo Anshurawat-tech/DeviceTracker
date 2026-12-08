@@ -324,7 +324,12 @@ function familySummaryCard() {
   </div>`;
 }
 
-export function sharingControlCard() {
+/* `variant: 'compact'` drops the GPS / realtime status rows. The dashboard uses
+   it: those two rows are the tallest thing in its right column and they restate
+   what the location card beside them already shows, which forced the whole grid
+   taller than a laptop window would fit. The Safety view keeps the full card,
+   where that detail is the point. */
+export function sharingControlCard({ variant = 'full' } = {}) {
   const me = myMember();
   if (!me || me.status !== 'approved') return '';
   const canShare = me.permissions?.canShareLocation !== false;
@@ -351,10 +356,10 @@ export function sharingControlCard() {
           ? `<button class="btn btn-sm btn-danger" type="button" data-action="stop-sharing" ${canShare ? '' : 'disabled'}>${icon('pause')} Stop sharing</button>`
           : `<button class="btn btn-sm btn-outline" type="button" data-action="start-sharing" ${canShare ? '' : 'disabled'}>${icon('navigation')} Start sharing</button>`}
       </div>
-      <div class="security-list">
+      ${variant === 'compact' ? '' : `<div class="security-list">
         <div class="security-item"><span class="dot-live ${state.geo.status === 'live' ? '' : 'paused'}"></span><span>GPS accuracy <small>${state.geo.position ? formatAccuracy(state.geo.position.accuracy) : 'waiting for a fix'}</small></span></div>
         <div class="security-item"><span class="dot-live ${state.wsStatus === 'online' ? '' : 'offline'}"></span><span>Realtime channel <small>${state.wsStatus === 'online' ? 'Encrypted WebSocket connected' : state.wsStatus}</small></span></div>
-      </div>
+      </div>`}
     </div>
   </div>`;
 }
@@ -409,7 +414,7 @@ export function renderOverview(root) {
       </div>
       <div class="stack">
         ${pendingCard()}
-        ${sharingControlCard()}
+        ${sharingControlCard({ variant: 'compact' })}
         ${currentLocationCard({ compact: true })}
         <div class="install-card" id="overview-install" hidden>
           <span class="stat-icon purple">${icon('download')}</span>

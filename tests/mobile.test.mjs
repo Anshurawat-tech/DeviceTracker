@@ -182,15 +182,75 @@ test('the live map fills the window instead of leaving an empty strip', () => {
   // 5. `:not([hidden])` is load-bearing: switchView() toggles `hidden` and never
   //    empties #map-side, so a bare `:has(.map-layout)` stays true for the rest of
   //    the session and would pin the shell on every other view too.
-  const hasSelectors = app.match(/\.shell:has\([^)]*\)/g) || [];
+  //
+  //    The selector has to be read with balanced parentheses: `[^)]*` stops at the
+  //    first `)`, which is inside `:not([hidden])`, and truncates every selector
+  //    before the part the assertion is about. That produced a false failure that
+  //    looked like a real one.
+  const hasSelectors = [...app.matchAll(/\.shell:has\(/g)].map((m) => {
+    let i = m.index + m[0].length;
+    let depth = 1;
+    while (i < app.length && depth > 0) {
+      if (app[i] === '(') depth++;
+      else if (app[i] === ')') depth--;
+      i++;
+    }
+    return app.slice(m.index, i);
+  });
   assert.ok(hasSelectors.length > 0, 'no :has() chain for the map view');
   for (const sel of hasSelectors) {
-    assert.match(sel, /#view-map:not\(\[hidden\]\)/,
-      `:has() chain is not scoped to the visible map view: ${sel}`);
+    assert.match(sel, /#view-map:not\(\[hidden\]\)|#view-overview:not\(\[hidden\]\)/,
+      `:has() chain is not scoped to a visible view: ${sel.slice(0, 90)}`);
   }
 
   // 6. The rail scrolls internally, so a long member list cannot push the page.
   assert.match(app, /\.map-rail \{[^}]*overflow-y: auto/, 'the rail does not scroll internally');
   assert.match(app, /\.map-rail-members \{[^}]*flex: 1 1 auto/,
     'the member list does not absorb the leftover rail height, leaving a gap');
+});
+
+test('the dashboard grows to fill a tall window but never crushes the map', () => {
+  // The dashboard is content-sized, which fails in both directions: too short and
+  // it leaves a band of empty page under the footer, too tall and the footer is
+  // pushed off-screen. It now grows into leftover height, but only where there is
+  // room — a forced fill would squeeze the map to ~340px on a 1280x800 laptop,
+  // because the right column needs ~456px of its own.
+
+  const chain = app.match(/\.shell:has\(#view-overview:not\(\[hidden\]\) \.grid-dash\)/);
+  assert.ok(chain, 'the dashboard has no :has() chain, so it cannot grow into the window');
+
+  // The grid flexes; head, tiles and footer keep their natural height. Without the
+  // explicit `flex: 0 0 auto` these would all share the growth and the footer
+  // would drift down the page.
+  // These three share one grouped selector, each on its own line ending in a
+  // comma, with the declaration after the final one. Find the group's body and
+  // check that all three selectors are in it.
+  const group = app.match(/#overview-content > \.page-head,[\s\S]{0,400}?\{\s*flex: 0 0 auto\s*;?\s*\}/);
+  assert.ok(group, 'the page head / tiles / footer group is missing or does not pin its height');
+  for (const part of ['dash-foot', 'stat-grid', 'page-head']) {
+    assert.ok(group[0].includes(`#overview-content > .${part}`),
+      `.${part} is allowed to stretch instead of keeping its natural height`);
+  }
+
+  // Growing must not mean shrinking: the chain deliberately omits `min-height: 0`
+  // on the flex parents so the row never compresses below its content.
+  // Strip comments first: a comment *describing* `min-height: 0` must not read as
+  // the declaration itself. That false positive cost a debugging round.
+  const appNoComments = app.replace(/\/\*[\s\S]*?\*\//g, '');
+  const main = appNoComments.match(
+    /\.shell:has\(#view-overview:not\(\[hidden\]\) \.grid-dash\) \.app-main \{([^}]*)\}/);
+  assert.ok(main, 'no .app-main rule for the dashboard chain');
+  assert.ok(!/min-height:\s*0/.test(main[1]),
+    'the dashboard app-main can shrink to 0, which clips the page instead of letting it scroll');
+
+  // The map keeps a real floor: its own children are absolutely positioned, so an
+  // auto height with no min-height collapses the map to nothing.
+  assert.match(app, /#overview-map-slot \.map-shell \{[^}]*min-height: 400px/,
+    'the dashboard map has no height floor and can collapse');
+
+  // The sharing card's status rows are what made the right column too tall for a
+  // laptop; the dashboard must ask for the compact variant.
+  const views = fs.readFileSync(path.join(ROOT, 'public/js/views.js'), 'utf8');
+  assert.match(views, /sharingControlCard\(\{ variant: 'compact' \}\)/,
+    'the dashboard renders the full sharing card, which overflows a laptop window');
 });
