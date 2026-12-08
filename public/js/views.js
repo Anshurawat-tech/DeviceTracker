@@ -145,7 +145,12 @@ export function myPosition() {
   return state.geo.position ? { ...state.geo.position, updatedAt: state.geo.position.at, ageSeconds: 0 } : null;
 }
 
-export function currentLocationCard({ compact = false } = {}) {
+/* `grow: true` marks this card as the one that absorbs leftover height in the
+   dashboard's right column. It is a data attribute rather than a positional
+   selector: the install card is conditionally rendered *after* this one, so any
+   `:last-child` / `:last-of-type` rule silently stops matching depending on
+   whether the install prompt fires. */
+export function currentLocationCard({ compact = false, grow = false } = {}) {
   const pos = myPosition();
   const me = myMember();
   const addr = me ? state.addresses.get(me.id)?.data : null;
@@ -179,7 +184,7 @@ export function currentLocationCard({ compact = false } = {}) {
     </div>` : `<p class="tiny muted" style="margin-top:10px">${state.geo.status === 'live' ? 'Looking up the address…' : 'Start sharing to see your street, colony and city.'}</p>`}
   ` : `<p class="small muted">No position yet. Tap <strong>Use my location</strong> to share where you are — your browser will ask for permission.</p>`;
 
-  return `<div class="card">
+  return `<div class="card"${grow ? ' data-grow' : ''}>
     <div class="card-header">
       <h2>${icon('map-pin')} Current location</h2>
       <div class="row" style="gap:6px">
@@ -415,7 +420,7 @@ export function renderOverview(root) {
       <div class="stack">
         ${pendingCard()}
         ${sharingControlCard({ variant: 'compact' })}
-        ${currentLocationCard({ compact: true })}
+        ${currentLocationCard({ compact: true, grow: true })}
         <div class="install-card" id="overview-install" hidden>
           <span class="stat-icon purple">${icon('download')}</span>
           <div class="grow"><strong style="font-size:.9rem">Install FamilyCircle</strong>
