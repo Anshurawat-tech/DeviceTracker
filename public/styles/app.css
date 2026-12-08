@@ -1571,12 +1571,11 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
    band of empty page under the footer, while at 1280x800 it overflows by ~124px.
 
    Filling the viewport unconditionally is not the answer either: the right column
-   needs ~456px for its two cards (after trimming the sharing card's redundant
-   status rows), so on a 1280x800 laptop there are only ~406px of row to share and
-   a forced fill would crush the map to ~340px. That trades one bad layout for
-   another. Growing only where there is room fixes the tall screens — which is
-   where the empty band was — without harming the short ones, where a little
-   scrolling is expected.
+   needs ~456px for its cards, so on a 1280x800 laptop there are only ~406px of row
+   to share and a forced fill would crush the map to ~340px. That trades one bad
+   layout for another. Growing only where there is room fixes the tall screens —
+   which is where the empty band was — without harming the short ones, where a
+   little scrolling is expected.
 
    So the chain grows but never shrinks below its content:
 
@@ -1588,6 +1587,19 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
        is what establishes its box. Without that floor an auto height collapses to
        zero: Leaflet's children are `position: absolute; inset: 0` and out-of-flow
        children contribute no height at all (the bug fixed in the live map view).
+
+   Two ancestry facts this block depends on, both of which were wrong in the first
+   version of it and both of which silently disabled most of the chain:
+
+     1. `.page-head` is a child of `#view-overview`, NOT of `#overview-content`.
+        Only the tiles, the grid and the footer live inside `#overview-content`.
+     2. The map card is not `.card > .map-shell`. `attachMap()` inserts
+        `#map-card.map-card` (toolbar + `.map-shell`) into `#overview-map-slot`,
+        so the chain is `.card-map > #overview-map-slot > #map-card > .map-shell`
+        and *every* link has to be a flex container for `flex: 1` to mean anything.
+
+   `tests/mobile.test.mjs` walks the real rendered tree and asserts each link, so a
+   selector that matches nothing fails the suite instead of shipping.
 
    The `:not([hidden])` on `#view-overview` is load-bearing. `switchView()` hides a
    view by toggling `hidden` and never empties `#overview-content`, so an unscoped
@@ -1609,8 +1621,11 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
       flex: 1 1 auto;
     }
     /* Page head, stat tiles and footer keep their natural height; the grid is the
-       only part that flexes. */
-    .shell:has(#view-overview:not([hidden]) .grid-dash) #overview-content > .page-head,
+       only part that flexes. `.page-head` sits under `#view-overview`, not under
+       `#overview-content` — the first version of this block got that wrong and the
+       head was free to absorb growth, pushing the tiles down and leaving the very
+       band this fix exists to remove. */
+    .shell:has(#view-overview:not([hidden]) .grid-dash) #view-overview > .page-head,
     .shell:has(#view-overview:not([hidden]) .grid-dash) #overview-content > .stat-grid,
     .shell:has(#view-overview:not([hidden]) .grid-dash) #overview-content > .dash-foot {
       flex: 0 0 auto;
@@ -1620,7 +1635,8 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
       align-items: stretch;
     }
 
-    /* Left column: the map takes whatever height the row ends up with. */
+    /* Left column: the map takes whatever height the row ends up with. Four links,
+       not two — the slot and the injected map card are both in the chain. */
     .shell:has(#view-overview:not([hidden]) .grid-dash) .card-map {
       display: flex;
       flex-direction: column;
@@ -1632,17 +1648,33 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
       display: flex;
       flex-direction: column;
     }
+    /* `attachMap()` injects this; without it the slot is a flex column whose only
+       child is a plain block, and the toolbar + shell inside just stack at their
+       natural heights with a gap under them. */
+    .shell:has(#view-overview:not([hidden]) .grid-dash) #overview-map-slot > #map-card {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .shell:has(#view-overview:not([hidden]) .grid-dash) #overview-map-slot #map-card .map-toolbar {
+      flex: 0 0 auto;
+    }
     .shell:has(#view-overview:not([hidden]) .grid-dash) #overview-map-slot .map-shell {
       flex: 1 1 auto;
-      /* Overrides the `.map-shell.map-mini` clamp; the 400px floor below is what
-         keeps the box from collapsing, since the map's own children are absolute. */
+      /* Overrides the `.map-shell` base clamp and `.map-shell.map-mini`, both of
+         which are higher up the sheet. The 400px floor is what keeps the box from
+         collapsing, since the map's own children are absolutely positioned. */
       height: auto;
       min-height: 400px;
     }
 
-    /* Right column: fixed cards, except the last one, which absorbs the leftover
-       height so the column has no hole under it on a tall screen. `:last-of-type`
-       targets the current-location card because the install card is not a .card. */
+    /* Right column: fixed cards, except the current-location card, which absorbs
+       the leftover height so the column has no hole under it on a tall screen.
+       This used `:last-of-type`, which matches on TAG rather than class: the last
+       div in this stack is the `.install-card`, which is not a `.card`, so the rule
+       matched nothing and the hole stayed. The card now carries an explicit marker
+       set by `currentLocationCard()`. */
     .shell:has(#view-overview:not([hidden]) .grid-dash) .grid-dash > .stack {
       display: flex;
       flex-direction: column;
@@ -1652,13 +1684,13 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
     .shell:has(#view-overview:not([hidden]) .grid-dash) .grid-dash > .stack > * {
       flex: 0 0 auto;
     }
-    .shell:has(#view-overview:not([hidden]) .grid-dash) .grid-dash > .stack > .card:last-of-type {
+    .shell:has(#view-overview:not([hidden]) .grid-dash) .grid-dash > .stack > [data-grow] {
       flex: 1 1 auto;
       min-height: 0;
       display: flex;
       flex-direction: column;
     }
-    .shell:has(#view-overview:not([hidden]) .grid-dash) .grid-dash > .stack > .card:last-of-type > .card-body {
+    .shell:has(#view-overview:not([hidden]) .grid-dash) .grid-dash > .stack > [data-grow] > .card-body {
       overflow-y: auto;
       min-height: 0;
     }

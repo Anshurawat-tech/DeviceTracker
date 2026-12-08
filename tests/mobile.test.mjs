@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const app = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
@@ -215,42 +216,143 @@ test('the dashboard grows to fill a tall window but never crushes the map', () =
   // pushed off-screen. It now grows into leftover height, but only where there is
   // room — a forced fill would squeeze the map to ~340px on a 1280x800 laptop,
   // because the right column needs ~456px of its own.
+  //
+  // The first version of this fix shipped three selectors that matched NOTHING,
+  // and a regex over the stylesheet could not see it: the text of the rule was
+  // perfect, the DOM it addressed did not exist. So this test now builds the real
+  // rendered tree — `renderOverview()`'s markup with `attachMap()`'s injected card
+  // — and asserts, for every link in the chain, the property that carries the
+  // height *and* the flex container that makes it meaningful.
 
-  const chain = app.match(/\.shell:has\(#view-overview:not\(\[hidden\]\) \.grid-dash\)/);
-  assert.ok(chain, 'the dashboard has no :has() chain, so it cannot grow into the window');
+  // Unwrap the :has() block: jsdom drops both @supports and @media rule bodies, so
+  // vendoring the block in would silently assert nothing. Strip the two at-rules
+  // and keep the declarations, then let the real cascade decide.
+  const block = app.slice(app.indexOf('@supports selector(:has(*))'));
+  const inner = block.slice(0, block.indexOf('.card-header-end {'));
+  // The two closing braces that belonged to the stripped at-rules have to go too,
+  // or the block ends as `} }` and the parser swallows every rule into a stray
+  // rule body — which reads as "all my selectors are broken" when the only fault
+  // was an unbalanced brace. Assert the balance so this cannot rot silently.
+  const unwrapped = inner
+    .replace(/@supports selector\(:has\(\*\)\) \{/, '')
+    .replace(/@media \(min-width: 1024px\) \{/, '')
+    .replace(/\}\s*\}\s*$/, '');
+  const opens = (unwrapped.match(/\{/g) || []).length;
+  const closes = (unwrapped.match(/\}/g) || []).length;
+  assert.equal(opens, closes, `the unwrapped dashboard block is unbalanced (${opens} open, ${closes} close)`);
 
-  // The grid flexes; head, tiles and footer keep their natural height. Without the
-  // explicit `flex: 0 0 auto` these would all share the growth and the footer
-  // would drift down the page.
-  // These three share one grouped selector, each on its own line ending in a
-  // comma, with the declaration after the final one. Find the group's body and
-  // check that all three selectors are in it.
-  const group = app.match(/#overview-content > \.page-head,[\s\S]{0,400}?\{\s*flex: 0 0 auto\s*;?\s*\}/);
-  assert.ok(group, 'the page head / tiles / footer group is missing or does not pin its height');
-  for (const part of ['dash-foot', 'stat-grid', 'page-head']) {
-    assert.ok(group[0].includes(`#overview-content > .${part}`),
-      `.${part} is allowed to stretch instead of keeping its natural height`);
+  // The base sheet comes along too: `display: grid` on `.grid-dash` lives in the
+  // `.grid` utility, not in the chain, and judging the chain against a tree that
+  // never got the base declarations would fail on rules that are actually fine.
+  // The unwrapped block is appended last so source order matches the real sheet.
+  const stylesheet = `${app}\n${unwrapped}`;
+
+  const dom = new JSDOM(`<!doctype html><html><head><style>${stylesheet}</style></head>
+    <body><div id="app-screen" class="shell"><main class="app-main" id="app-main">
+      <section class="view" id="view-overview">
+        <div class="page-head"><div><h1>Hi</h1></div></div>
+        <div id="overview-content" class="stack">
+          <div class="stat-grid"></div>
+          <div class="grid grid-dash">
+            <div class="card card-map">
+              <div class="card-header"><h2>Family map</h2></div>
+              <div id="overview-map-slot" data-mini="true">
+                <div class="map-card" id="map-card">
+                  <div class="map-toolbar"></div>
+                  <div class="map-shell" id="map-shell"></div>
+                </div>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="card" id="pending"></div>
+              <div class="card" data-grow><div class="card-body"></div></div>
+              <div class="install-card" id="overview-install"></div>
+            </div>
+          </div>
+          <div class="card dash-foot"></div>
+        </div>
+      </section></main></div></body></html>`);
+  const { window } = dom;
+  const doc = window.document;
+  const cs = (sel) => window.getComputedStyle(doc.querySelector(sel));
+
+  // Two different mechanisms carry the height, and conflating them is how the
+  // original bug survived review. The vertical chain is flex; the grid row is a
+  // grid, and its cells fill the row by `align-items: stretch` rather than by
+  // flex properties — so a `flex` on `.card-map` is inert there, and asserting it
+  // would be testing a fiction.
+  //
+  // flex-basis is not asserted: jsdom lays nothing out, so `0%` and `auto` both
+  // serialise to ''. The container and the shrink factor carry the real meaning.
+  const flexChain = [
+    ['#app-main', 'the app main column'],
+    ['#view-overview', 'the dashboard section'],
+    ['#overview-content', 'the dashboard content stack'],
+    ['#overview-map-slot', 'the map slot'],
+    ['#overview-map-slot > #map-card', 'the map card attached by attachMap()'],
+  ];
+  for (const [sel, label] of flexChain) {
+    const el = doc.querySelector(sel);
+    assert.ok(el, `${label} (${sel}) is not in the dashboard tree at all`);
+    const style = window.getComputedStyle(el);
+    assert.equal(style.display, 'flex',
+      `${label} (${sel}) is not a flex container, so flex on its child is inert`);
+    if (sel !== '#app-main') {
+      assert.equal(style.flexGrow, '1', `${label} (${sel}) cannot absorb leftover height`);
+      assert.equal(style.flexShrink, '1', `${label} (${sel}) cannot give height back on a short window`);
+    }
   }
 
-  // Growing must not mean shrinking: the chain deliberately omits `min-height: 0`
-  // on the flex parents so the row never compresses below its content.
-  // Strip comments first: a comment *describing* `min-height: 0` must not read as
-  // the declaration itself. That false positive cost a debugging round.
-  const appNoComments = app.replace(/\/\*[\s\S]*?\*\//g, '');
-  const main = appNoComments.match(
-    /\.shell:has\(#view-overview:not\(\[hidden\]\) \.grid-dash\) \.app-main \{([^}]*)\}/);
-  assert.ok(main, 'no .app-main rule for the dashboard chain');
-  assert.ok(!/min-height:\s*0/.test(main[1]),
-    'the dashboard app-main can shrink to 0, which clips the page instead of letting it scroll');
+  // The grid must stay a grid — it is the two-column dashboard — while still being
+  // the one flex item that grows to fill the window.
+  const grid = cs('.grid-dash');
+  assert.equal(grid.display, 'grid', 'the dashboard grid stopped being a grid');
+  assert.equal(grid.flexGrow, '1', 'the dashboard grid cannot absorb leftover height');
+  assert.equal(grid.alignItems, 'stretch', 'the map card would not fill the grid row');
+
+  // The map card is the grid cell: it is a flex column so its own child (the slot)
+  // can absorb the row height that grid stretch hands it.
+  const cardMap = cs('.card-map');
+  assert.equal(cardMap.display, 'flex', 'the map card is not a flex column, so the slot cannot fill it');
+  assert.equal(cardMap.flexDirection, 'column', 'the map card flexes the wrong way');
+
+  // The leaves that must NOT absorb height, or they steal it from the map.
+  assert.equal(cs('#view-overview > .page-head').flex, '0 0 auto',
+    'the page head can absorb growth — it is a child of #view-overview, not of #overview-content');
+  assert.equal(cs('#overview-content > .stat-grid').flex, '0 0 auto', 'the stat tiles can absorb growth');
+  assert.equal(cs('.dash-foot').flex, '0 0 auto', 'the footer can absorb growth');
+  assert.equal(cs('#overview-map-slot #map-card .map-toolbar').flex, '0 0 auto',
+    'the map toolbar competes with the map for height');
 
   // The map keeps a real floor: its own children are absolutely positioned, so an
   // auto height with no min-height collapses the map to nothing.
-  assert.match(app, /#overview-map-slot \.map-shell \{[^}]*min-height: 400px/,
-    'the dashboard map has no height floor and can collapse');
+  const shell = cs('#overview-map-slot .map-shell');
+  assert.equal(shell.minHeight, '400px', 'the dashboard map has no height floor and can collapse');
+  assert.equal(shell.height, 'auto', 'the map shell is pinned to a fixed height instead of taking the row');
+  assert.equal(shell.flexGrow, '1', 'the map does not fill the height its card was given');
+
+  // Right column: the current-location card absorbs the leftover height. It is
+  // marked explicitly — an install card renders after it conditionally, so any
+  // positional rule (`:last-child`, `:last-of-type`) stops matching depending on
+  // whether the install prompt fires. The shipped version used `:last-of-type`,
+  // which matches on tag: the last div is the install card, so it matched nothing.
+  const grow = doc.querySelector('#overview-content .grid-dash > .stack > [data-grow]');
+  assert.ok(grow, 'no card claims the right column\'s leftover height');
+  assert.equal(window.getComputedStyle(grow).flexGrow, '1',
+    'the right column\'s growth card cannot absorb the leftover height');
+  assert.equal(window.getComputedStyle(grow.querySelector('.card-body')).overflowY, 'auto',
+    'the growth card clips instead of scrolling its own body');
+
+  // The real markup must actually carry that hook — the tree above is modelled on
+  // renderOverview(), so assert the source agrees with the model.
+  const views = fs.readFileSync(path.join(ROOT, 'public/js/views.js'), 'utf8');
+  assert.match(views, /currentLocationCard\(\{ compact: true, grow: true \}\)/,
+    'the dashboard does not mark its current-location card as the growth card');
+  assert.match(views, /\$\{grow \? ' data-grow' : ''\}/,
+    'currentLocationCard cannot emit the data-grow hook the CSS keys on');
 
   // The sharing card's status rows are what made the right column too tall for a
   // laptop; the dashboard must ask for the compact variant.
-  const views = fs.readFileSync(path.join(ROOT, 'public/js/views.js'), 'utf8');
   assert.match(views, /sharingControlCard\(\{ variant: 'compact' \}\)/,
     'the dashboard renders the full sharing card, which overflows a laptop window');
 });
