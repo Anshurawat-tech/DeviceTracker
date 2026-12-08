@@ -2023,6 +2023,12 @@ body.is-offline .offline-bar { display: flex; }
   gap: var(--map-gap);
   align-items: stretch;
   min-height: 0;
+  /* A definite height, not just a max-height. Everything inside — the stage, the
+     card, the shell — is stretched or percentage-sized from this box, so without
+     it the map collapses to the height of nothing (see the shell rule below).
+     `:has()` later overrides it with `100%` where the shell can be made exactly
+     one viewport tall. */
+  height: var(--map-h);
 }
 
 @media (min-width: 900px) {
@@ -2031,19 +2037,37 @@ body.is-offline .offline-bar { display: flex; }
   .map-layout { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); --map-gap: 16px; }
 }
 
-.map-stage { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.map-stage > #map-view-slot { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* The card fills the stage instead of sizing to its own content, so the bottom of
-   the map lines up with the bottom of the rail rather than stopping short. */
-.map-stage #map-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.map-stage .map-shell { flex: 1; height: auto; min-height: 320px; }
+/* The stage and the card are plain blocks whose height comes from the grid row,
+   and the shell is then stretched to the card's full height.
+
+   The previous version made all three a flex column and put `flex: 1` on the
+   shell. That collapsed the map to a short strip with dead space under it,
+   because `.map-shell` has nothing to give it an intrinsic content height:
+   Leaflet's own containers are `position: absolute; inset: 0`
+   (see `#map, #map-3d, #overview-map`), and absolutely positioned children are
+   out of flow, so `height: auto` resolves to 0 and only the 320px `min-height`
+   keeps the shell visible at all. `flex: 1` cannot rescue it either: the flex
+   parent (`#map-card`) was itself collapsed by the same problem.
+
+   Stretching instead of flexing avoids the question entirely — the grid row
+   already has a definite height, and `height: 100%` resolves against it. */
+.map-stage { min-width: 0; min-height: 0; }
+.map-stage > #map-view-slot { height: 100%; }
+.map-stage #map-card { height: 100%; }
+/* Percentage stretch for the fallback path (no `:has()`), where `.map-layout` is
+   sized by `height: var(--map-h)`. The desktop `:has()` block further down
+   replaces this with `flex: 1`, because there the card is a flex column and a
+   percentage would resolve against a content-sized parent. */
+.map-stage .map-shell { height: 100%; min-height: 260px; }
 
 /* The rail: current location, then the member list. It never grows the page —
    it scrolls internally — so a long member list cannot push the map away. */
 .map-rail {
   display: flex; flex-direction: column; gap: 14px;
   min-width: 0; min-height: 0;
-  max-height: var(--map-h);
+  /* The rail is a grid item in a row of definite height, so `stretch` gives it
+     the full column height; it scrolls internally instead of growing the page. */
+  max-height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -2070,50 +2094,108 @@ body.is-offline .offline-bar { display: flex; }
   /* Stacked: the rail takes its natural height and the map keeps a usable
      minimum, which is the whole point of opening this view. */
   .map-rail { max-height: none; overflow: visible; }
-  .map-stage .map-shell { min-height: 360px; }
+  /* Below 1024px the :has() chain does not apply, so this floor is what keeps the
+     map usable when the rail is stacked under it. */
+  .map-stage .map-shell { height: auto; min-height: 360px; }
   /* On mobile .app-main reserves 88px for the fixed nav bar; the map should end
      above it, not behind it. */
   .map-layout { --map-bottom: 88px; }
 }
 
-/* ---- fill the viewport exactly (desktop) ------------------------------
-   `height: 100%` cannot be used here: `.app-main` is a grid item whose row is
-   `1fr`, so it has no definite height for a percentage to resolve against. The
-   explicit calc below does not depend on that inheritance chain at all.
+/* ---- fill the viewport exactly ----------------------------------------
+   No arithmetic, no magic numbers.
 
-   The page head is compacted to a single strip so the room goes to the map
-   instead of to a subtitle that repeats "Street, satellite and 3D views". That
-   52px is then subtracted, along with the 10px margin beneath it.
+   The map has a problem that most layouts do not: `.map-shell` has **no
+   intrinsic content height**. Leaflet's containers are `position: absolute;
+   inset: 0` (`#map, #map-3d, #overview-map`), and absolutely positioned children
+   are out of flow, so `height: auto` on the shell resolves to 0. Only the base
+   `height: clamp(320px, 52vh, 520px)` keeps it visible at all — which is exactly
+   why setting `height: auto` there (to let `flex: 1` take over) collapsed the map
+   to a short strip with dead page underneath.
 
-   `:has()` scopes everything to the map view, so every other view keeps its
-   normal scrolling flow. Where `:has()` is unsupported these rules are dropped
-   wholesale and the map still fills its own clamped height from above — it just
-   leaves the usual page padding at the bottom. */
+   So the shell needs a *definite* height from a real chain, and the chain has to
+   start at the window:
+
+     .shell         full viewport height, rows `auto 1fr`
+     .app-main      the 1fr row → definite height
+     #view-map      flex column, fills the remainder
+     #map-side      flex: 1 → whatever the page head leaves
+     .map-layout    height: 100%
+     .map-stage     stretched by the grid row
+     #map-card      height: 100%, flex column; toolbar is auto
+     .map-shell     flex: 1 → the rest of the card
+
+   Every step has a definite height to resolve against, so `flex: 1` on the shell
+   finally means what it looks like it means.
+
+   The `:not([hidden])` on `#view-map` is load-bearing, not defensive.
+   `switchView()` hides a view by toggling its `hidden` attribute and does not
+   empty `#map-side`, so `:has(.map-layout)` stays true for the rest of the
+   session once the map view has been opened — which would have pinned the shell
+   to one viewport tall on the dashboard and every other view too.
+
+   Where
+   `:has()` is unsupported the rules drop out and the base `height: var(--map-h)`
+   clamp above applies instead — a good height, just computed rather than exact. */
 @supports selector(:has(*)) {
-  @media (min-width: 900px) {
-    /* Pin the head to a known height instead of inferring it from font metrics:
-       the budget below subtracts this number, and if the h1's line-height ever
-       changes a guessed value would silently overflow (or leave a gap). With the
-       subtitle hidden and the line box fixed, 52px is exact. */
-    .app-main:has(.map-layout) #view-map > .page-head {
-      align-items: center;
-      margin-bottom: 10px;
-      min-height: 52px;
+  @media (min-width: 1024px) {
+    /* Two declarations, not one: `height: 100dvh` must be preceded on its own
+       line by a plain `vh` value, or a browser without `dvh` drops it and the
+       shell falls back to content height. tests/mobile.test.mjs enforces this. */
+    .shell:has(#view-map:not([hidden]) .map-layout) {
+      height: 100vh;
+      height: 100dvh;
     }
-    .app-main:has(.map-layout) #view-map > .page-head h1 {
-      margin-bottom: 0;
-      font-size: 1.5rem;
-      line-height: 1.2;
+    /* The 40px bottom padding on desktop exists to clear the fixed bottom nav,
+       which is `display: none` above 1024px — so on this one view, where the whole
+       point is to reach the window edge, that padding is 40px of dead space under
+       the map. Trim it here only, keeping a token amount so the map does not touch
+       the edge of the browser. */
+    .shell:has(#view-map:not([hidden]) .map-layout) .app-main {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      padding-bottom: var(--page-pad);
     }
-    .app-main:has(.map-layout) #view-map > .page-head p { display: none; }
-
-    .app-main:has(.map-layout) .map-layout {
-      --map-head: 52px;
-      height: calc(100vh - var(--header-h) - (var(--page-pad) * 2) - var(--map-head) - 10px - var(--map-slack));
-      height: calc(100dvh - var(--header-h) - (var(--page-pad) * 2) - var(--map-head) - 10px - var(--map-slack));
-      max-height: none;
+    .shell:has(#view-map:not([hidden]) .map-layout) #view-map {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      min-height: 0;
     }
-    .app-main:has(.map-layout) .map-rail { max-height: none; }
+    .shell:has(#view-map:not([hidden]) .map-layout) #view-map > .page-head {
+      flex: 0 0 auto;
+      margin-bottom: 12px;
+    }
+    .shell:has(#view-map:not([hidden]) .map-layout) #view-map > .page-head p { display: none; }
+    .shell:has(#view-map:not([hidden]) .map-layout) #map-side {
+      flex: 1 1 auto;
+      min-height: 0;
+      margin-top: 0 !important;
+      display: flex;
+      flex-direction: column;
+    }
+    .shell:has(#view-map:not([hidden]) .map-layout) .map-layout {
+      height: 100%;
+      min-height: 0;
+      flex: 1 1 auto;
+    }
+    /* Inside this chain the card can size the shell itself, so the base clamp and
+       the 100% stretch give way to flex. No min-height: a floor here would push
+       the page past the window on a short screen, which is the bug we are fixing. */
+    .shell:has(#view-map:not([hidden]) .map-layout) .map-rail { max-height: none; }
+    .shell:has(#view-map:not([hidden]) .map-layout) .map-stage .map-shell {
+      height: auto;
+      min-height: 0;
+      flex: 1 1 auto;
+    }
+    .shell:has(#view-map:not([hidden]) .map-layout) .map-stage #map-card {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
+    }
+    .shell:has(#view-map:not([hidden]) .map-layout) .map-stage #map-card .map-toolbar { flex: 0 0 auto; }
   }
 }
 

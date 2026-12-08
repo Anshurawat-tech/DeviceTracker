@@ -141,34 +141,55 @@ test('no stylesheet points at a script that no longer exists', () => {
 });
 
 test('the live map fills the window instead of leaving an empty strip', () => {
-  // The map view used to be a single column of stacked cards: the map, the
-  // "Current location" card, then the member list. On a 900px-tall screen the map
-  // ended around 640px and the rest of the window was empty page.
+  // The map view used to be a single column of stacked cards, and then briefly it
+  // was a flex layout that collapsed: `.map-shell` was given `height: auto` so
+  // that `flex: 1` could size it, but the shell has NO intrinsic content height.
+  // Leaflet's containers are `position: absolute; inset: 0`, and out-of-flow
+  // children contribute nothing, so `auto` resolved to 0 and only the 320px
+  // `min-height` kept the map visible — leaving a strip of empty page underneath.
   //
-  // It is now one row — map stage plus a rail — and the height is a single budget
-  // so the bottom of the layout meets the bottom of the window.
-  const layout = app.match(/\.map-layout \{([\s\S]*?)\n\}/);
-  assert.ok(layout, '.map-layout has no rule');
+  // The fix is a chain of definite heights from the window down to the shell, so
+  // that `flex: 1` actually has something to resolve against.
 
-  // The rail sits beside the map on desktop, not under it.
+  // 1. Two columns on desktop: map flexible, rail fixed.
   const wide = app.match(/@media \(min-width: 900px\) \{\s*\/\*[^*]*\*\/\s*\.map-layout \{ ([^}]*)\}/);
   assert.ok(wide, 'no desktop breakpoint for .map-layout');
   assert.match(wide[1], /grid-template-columns: minmax\(0, 1fr\) minmax\(300px, 360px\)/,
     'the map and the rail are not two columns on desktop');
 
-  // The height budget subtracts the chrome. If any of these terms is dropped the
-  // layout either overflows the window or stops short of it.
-  assert.match(app, /\.app-main:has\(\.map-layout\) \.map-layout \{[\s\S]*?height: calc\(100dvh - var\(--header-h\)/,
-    'the map layout height does not subtract the header');
-  assert.match(app, /height: calc\(100dvh - var\(--header-h\) - \(var\(--page-pad\) \* 2\)/,
-    'the height budget ignores the page padding, so it will overflow by 64px');
+  // 2. The base rule must have a definite height, not merely a max-height. This is
+  //    what the shell and the rail are percentage-sized and stretched against.
+  const base = app.match(/^\.map-layout \{([\s\S]*?)\n\}/m);
+  assert.ok(base, '.map-layout has no rule');
+  assert.match(base[1], /\n\s*height: var\(--map-h\)/, 
+    '.map-layout has no definite height, so everything inside it is sized from nothing');
 
-  // The map has to stretch to that height; a fixed clamp inside a flex parent
-  // leaves a gap under the map when the rail is taller.
-  assert.match(app, /\.map-stage \.map-shell \{[^}]*flex: 1/,
-    'the map shell does not stretch inside its stage');
+  // 3. The shell must never be `height: auto` outside the flex chain, or it
+  //    collapses to its min-height. Guard the base .map-shell rule directly.
+  const shell = app.match(/^\.map-shell \{([^}]*)\}/m);
+  assert.ok(shell, '.map-shell has no base rule');
+  assert.ok(!/height:\s*auto/.test(shell[1]),
+    '.map-shell base height is auto, which collapses the map: its Leaflet children are absolutely positioned');
 
-  // The rail scrolls internally, so a long member list cannot push the page.
+  // 4. The window-height chain: shell -> app-main -> view -> map-side -> layout,
+  //    each with a definite height. Without `100dvh` on .shell the 1fr row has no
+  //    height, and without `flex: 1` on #map-side the layout is sized by content.
+  assert.match(app, /\.shell:has\(#view-map:not\(\[hidden\]\) \.map-layout\) \{[^}]*height: 100dvh/,
+    'the shell is not pinned to the viewport on the map view');
+  assert.match(app, /#map-side \{[^}]*flex: 1 1 auto/,
+    '#map-side does not fill the space the page head leaves');
+
+  // 5. `:not([hidden])` is load-bearing: switchView() toggles `hidden` and never
+  //    empties #map-side, so a bare `:has(.map-layout)` stays true for the rest of
+  //    the session and would pin the shell on every other view too.
+  const hasSelectors = app.match(/\.shell:has\([^)]*\)/g) || [];
+  assert.ok(hasSelectors.length > 0, 'no :has() chain for the map view');
+  for (const sel of hasSelectors) {
+    assert.match(sel, /#view-map:not\(\[hidden\]\)/,
+      `:has() chain is not scoped to the visible map view: ${sel}`);
+  }
+
+  // 6. The rail scrolls internally, so a long member list cannot push the page.
   assert.match(app, /\.map-rail \{[^}]*overflow-y: auto/, 'the rail does not scroll internally');
   assert.match(app, /\.map-rail-members \{[^}]*flex: 1 1 auto/,
     'the member list does not absorb the leftover rail height, leaving a gap');
