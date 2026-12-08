@@ -344,8 +344,12 @@ export function sharingControlCard() {
         </label>
       </div>
       <div class="row">
-        <button class="btn btn-sm btn-primary" type="button" data-action="start-sharing" ${canShare ? '' : 'disabled'}>${icon('navigation')} Use my location</button>
-        <button class="btn btn-sm btn-danger" type="button" data-action="stop-sharing" ${sharing ? '' : 'disabled'}>${icon('pause')} Stop sharing</button>
+        ${sharing
+          // While sharing is on, calling the button "Use my location" again is a
+          // lie about what it does, and the page head above already owns that
+          // exact action. This one becomes the stop switch.
+          ? `<button class="btn btn-sm btn-danger" type="button" data-action="stop-sharing" ${canShare ? '' : 'disabled'}>${icon('pause')} Stop sharing</button>`
+          : `<button class="btn btn-sm btn-outline" type="button" data-action="start-sharing" ${canShare ? '' : 'disabled'}>${icon('navigation')} Start sharing</button>`}
       </div>
       <div class="security-list">
         <div class="security-item"><span class="dot-live ${state.geo.status === 'live' ? '' : 'paused'}"></span><span>GPS accuracy <small>${state.geo.position ? formatAccuracy(state.geo.position.accuracy) : 'waiting for a fix'}</small></span></div>
@@ -373,41 +377,56 @@ export function renderOverview(root) {
   }
 
   const members = (fs.members || []).filter((m) => !m.isSelf);
-  const memberCards = members.slice(0, 4).map((m) => memberCard(m, { manageable: fs.canManage })).join('');
+
+  // THREE things, not six cards in two columns.
+  //
+  // The previous layout put a map, a location card, a members card, a pending
+  // card, a family-summary card and a sharing card on one screen in two equal
+  // columns. Every one was a bordered panel of roughly the same weight, so the
+  // page read as a list of panels rather than a dashboard: the map — the thing
+  // this whole product is for — got the same 300px column as a five-row key/value
+  // table of family settings nobody came here to read.
+  //
+  // The map now owns the width. Sharing control sits beside it because it is the
+  // one thing a person actually operates from this screen. Everything that is
+  // reference rather than action (your role, member visibility, family since)
+  // moves behind the one link that says so. Per-member detail already has its own
+  // view; showing a second copy of it here was the fourth kind of duplication.
   root.innerHTML = `
     ${familySwitcher()}
     ${alertsCard()}
     ${statTiles()}
-    <div class="grid grid-main">
-      <div class="stack">
-        <div class="card">
-          <div class="card-header">
-            <h2>${icon('map')} Family map</h2>
+    <div class="grid grid-dash">
+      <div class="card card-map">
+        <div class="card-header">
+          <h2>${icon('map')} Family map</h2>
+          <div class="card-header-end">
             <span class="card-sub">${renderMapHint()}</span>
-          </div>
-          <div id="overview-map-slot" data-mini="true"></div>
-        </div>
-        ${currentLocationCard()}
-        <div class="card">
-          <div class="card-header">
-            <h2>${icon('users')} Family members</h2>
-            <button class="btn btn-sm btn-ghost" type="button" data-nav="members">View all ${icon('chevron-right')}</button>
-          </div>
-          <div class="card-body">
-            ${memberCards ? `<div class="grid grid-2">${memberCards}</div>` : `<p class="small muted">No other approved members yet. Use Add member to invite your family.</p>`}
+            <button class="btn btn-sm btn-ghost" type="button" data-nav="map">Open${icon('chevron-right')}</button>
           </div>
         </div>
+        <div id="overview-map-slot" data-mini="true"></div>
       </div>
       <div class="stack">
         ${pendingCard()}
-        ${familySummaryCard()}
         ${sharingControlCard()}
+        ${currentLocationCard({ compact: true })}
         <div class="install-card" id="overview-install" hidden>
           <span class="stat-icon purple">${icon('download')}</span>
           <div class="grow"><strong style="font-size:.9rem">Install FamilyCircle</strong>
             <p class="tiny muted">Add it to your home screen for a full-screen, app-like experience.</p></div>
           <button class="btn btn-sm btn-outline" type="button" data-action="open-install">Install</button>
         </div>
+      </div>
+    </div>
+    <div class="card dash-foot">
+      <div class="dash-foot-main">
+        <strong>${esc(activeFamily()?.name || 'Your circle')}</strong>
+        <span class="small muted">${members.length} other member${members.length === 1 ? '' : 's'} · ${fs.canManage ? 'you approve everyone who joins' : 'a host approves who joins'}</span>
+      </div>
+      <div class="row">
+        <button class="btn btn-sm btn-outline" type="button" data-nav="members">${icon('users')} Members</button>
+        <button class="btn btn-sm btn-ghost" type="button" data-nav="permissions">${icon('key')} Permissions</button>
       </div>
     </div>`;
   attachMap(document.getElementById('overview-map-slot'));
@@ -427,7 +446,7 @@ function renderMapHint() {
 
 function skeletonOverview() {
   return `<div class="stat-grid">
-      ${'<div class="stat"><span class="skeleton" style="width:38px;height:38px;border-radius:11px"></span><div class="grow"><div class="skeleton skeleton-line w-60"></div><div class="skeleton skeleton-line w-40"></div></div></div>'.repeat(4)}
+      ${'<div class="stat"><div class="skeleton skeleton-line" style="height:26px;width:52px;margin-bottom:8px"></div><div class="skeleton skeleton-line" style="height:11px;width:80%"></div><span class="skeleton" style="position:absolute;top:12px;right:12px;width:30px;height:30px;border-radius:9px"></span></div>'.repeat(4)}
     </div>
     <div class="grid grid-main">
       <div class="card"><div class="card-body"><div class="skeleton skeleton-block"></div></div></div>

@@ -1030,11 +1030,15 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
   --btn-fg: var(--text);
   --btn-border: var(--border-strong);
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 42px; padding: 0 16px;
-  border-radius: var(--radius-sm);
+  /* 44px rather than 42: the old box was just under a comfortable thumb target,
+     and the type was 0.9rem against 16px body copy, so buttons read as fine
+     print next to everything around them. 0.94rem at weight 650 holds its own.
+     The radius moves from 10 to 12 to match cards and icon buttons. */
+  min-height: 44px; padding: 0 16px;
+  border-radius: 12px;
   background: var(--btn-bg); color: var(--btn-fg);
   border: 1px solid var(--btn-border);
-  font-weight: 600; font-size: 0.9rem; letter-spacing: -0.01em;
+  font-weight: 650; font-size: 0.94rem; letter-spacing: -0.01em;
   transition: transform var(--dur) var(--ease), background var(--dur) var(--ease), box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease), opacity var(--dur) var(--ease);
   white-space: nowrap; user-select: none; text-decoration: none;
   position: relative;
@@ -1053,10 +1057,12 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .btn-danger-solid { background: var(--grad-danger); border-color: transparent; color: var(--on-accent); }
 .btn-ghost { background: transparent; border-color: transparent; color: var(--text-2); }
 .btn-ghost:hover { background: var(--tint-hover); color: var(--text); }
-.btn-outline { background: transparent; border-color: var(--border-strong); color: var(--text); }
+.btn-outline { background: transparent; border-color: var(--border); color: var(--text); }
+/* An outline button's hairline is now the same weight as a card border, so a row
+   of mixed buttons reads as one row instead of a box with a heavier box in it. */
 .btn-outline:hover { background: var(--wine-soft); border-color: var(--wine); }
-.btn-sm { min-height: 34px; padding: 0 12px; font-size: 0.82rem; border-radius: var(--radius-xs); }
-.btn-lg { min-height: 50px; padding: 0 22px; font-size: 0.98rem; border-radius: var(--radius); }
+.btn-sm { min-height: 36px; padding: 0 12px; font-size: 0.84rem; border-radius: var(--radius-sm); }
+.btn-lg { min-height: 52px; padding: 0 24px; font-size: 1.02rem; border-radius: var(--radius); }
 .btn-block { width: 100%; }
 .btn-icon { width: 40px; min-width: 40px; padding: 0; }
 .btn-icon.btn-sm { width: 32px; min-width: 32px; }
@@ -1303,21 +1309,50 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 
 .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (min-width: 768px) { .stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; } }
+
+/* A stat tile is a number with a label, not a box with an icon in it.
+
+   The old version was four equally-weighted bordered boxes with a 1.18rem
+   numeral and a 0.74rem caption, which read as four pieces of chrome. Now the
+   numeral is 1.9rem, the caption sits under it in small caps, and the icon is a
+   small mark in the corner of the tile rather than the first thing you see.
+   The border stays — these sit on a gradient, and a borderless tile loses its
+   edge there. */
 .stat {
-  display: flex; align-items: center; gap: 12px; padding: 14px 15px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  position: relative;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 15px 16px 14px;
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
+  border: 1px solid var(--border); border-radius: var(--radius);
   box-shadow: var(--shadow-sm); min-width: 0;
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 .stat:hover { border-color: var(--border-strong); box-shadow: var(--shadow); transform: translateY(-1px); }
 .stat-icon { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; flex: 0 0 auto; background: var(--wine-soft); color: var(--wine-bright); }
+/* Corner mark, scoped to the tile. `.stat-icon` is also used inline as a bullet
+   in SOS alerts, trusted contacts and session rows, so it must stay in normal
+   flow everywhere else — positioning it globally would have pulled those out of
+   their rows and stacked them in the corner of the viewport. */
+.stat .stat-icon { position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; border-radius: 9px; }
+.stat .stat-icon .icon { width: 15px; height: 15px; }
 .stat-icon.green { background: rgba(var(--green-rgb), 0.14); color: var(--green-bright); }
 .stat-icon.purple { background: rgba(var(--accent-2-rgb), 0.15); color: var(--purple-bright); }
 .stat-icon.amber { background: rgba(var(--amber-rgb), 0.14); color: var(--amber-ink); }
 .stat-icon.red { background: rgba(var(--red-rgb), 0.14); color: var(--red-ink); }
-.stat-meta { min-width: 0; }
-.stat-meta strong { display: block; font-size: 1.18rem; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1.2; }
-.stat-meta span { font-size: 0.74rem; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.stat-meta { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+/* Order matters: the number, then what it counts. `.stat-meta` is a column now,
+   so the icon no longer sits beside a horizontal pair. */
+.stat-meta strong {
+  font-size: 1.9rem; font-weight: 700; line-height: 1.05;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.035em;
+  color: var(--text);
+}
+.stat-meta span {
+  font-size: 0.7rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block;
+  /* Leave room for the corner icon so a long label never runs under it. */
+  padding-right: 34px;
+}
 
 .avatar {
   --size: 40px;
@@ -1455,7 +1490,57 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 20px; }
 .page-head h1 { margin-bottom: 4px; }
 .page-head p { color: var(--text-3); font-size: 0.88rem; }
-.page-head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.page-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* One dominant action per view.
+
+   The dashboard used to open with "Refresh" and "Use my location" as the same
+   weight of button, side by side: a 42px grey pill next to a 42px accent pill.
+   Nothing on the screen said which one mattered, and the thing that matters on
+   this page is unambiguously "start sharing, so your family can see you".
+
+   So the primary action is bigger (52px against 40px), heavier type, a wider
+   accent fill and a real shadow. Refresh — which is not an action so much as a
+   retry — drops to a quiet outline at a smaller size, and on a phone it moves to
+   its own line under the primary where it cannot compete. */
+/* Scoped to the overview on purpose. The members view also puts a small
+   .btn-primary in its page head ("Add member", 36px), and a global rule here
+   would have blown it up to hero size on a page whose main action is the invite
+   code, not that button. */
+#view-overview .page-head-actions .btn-primary {
+  min-height: 52px;
+  padding: 0 24px;
+  /* Overrides .btn-sm, which this button also carries. */
+  font-size: 1rem;
+  font-weight: 700;
+  border-radius: var(--radius);
+  box-shadow: 0 10px 26px -12px var(--wine-glow), 0 2px 6px rgba(var(--shadow-rgb), 0.35);
+}
+#view-overview .page-head-actions .btn-primary .icon { width: 20px; height: 20px; }
+#view-overview .page-head-actions .btn-primary:hover { transform: translateY(-1px); }
+#view-overview .page-head-actions .btn-primary:active { transform: translateY(0); }
+
+/* A secondary action in the page head is deliberately quiet: no fill, a hairline
+   border, smaller type. It is here for the people who know they want it, not to
+   be found. */
+#view-overview .page-head-actions .btn-outline {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 0.84rem;
+  font-weight: 550;
+  color: var(--text-2);
+  border-color: var(--border);
+  background: transparent;
+}
+#view-overview .page-head-actions .btn-outline:hover { color: var(--text); border-color: var(--border-strong); background: var(--tint-hover); }
+
+@media (max-width: 560px) {
+  /* The primary action goes full width and the secondary sits under it, so the
+     thumb lands on the one that matters rather than between two of them. */
+  #view-overview .page-head-actions { flex-direction: column-reverse; align-items: stretch; width: 100%; }
+  #view-overview .page-head-actions .btn-primary { width: 100%; justify-content: center; }
+  #view-overview .page-head-actions .btn-outline { align-self: flex-start; }
+}
 
 .grid { display: grid; gap: 16px; }
 .grid-2 { grid-template-columns: 1fr; }
@@ -1463,6 +1548,48 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 @media (min-width: 900px) {
   .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-main { grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); }
+
+/* ---- dashboard: map, controls, footer ---------------------------------
+   The map is the product, so it gets the space and the height: 1fr of vertical
+   room with a floor, and roughly three fifths of the width. The controls column
+   is capped at 360px — wider than that and the sharing toggle turns into a
+   lonely panel with a desert of padding. Anything narrower than 900px stacks,
+   because a 280px map is not a map. */
+.grid-dash { grid-template-columns: 1fr; gap: 14px; align-items: start; }
+@media (min-width: 900px) {
+  .grid-dash { grid-template-columns: minmax(0, 1.7fr) minmax(300px, 360px); gap: 16px; }
+}
+.card-map { display: flex; flex-direction: column; overflow: hidden; }
+/* The borderless, square-cornered map inside the card is already handled by the
+   #overview-map-slot rules further down; the only thing missing was a height
+   floor, so the map could not collapse to a ~100px strip in a short column. */
+#overview-map-slot .map-shell { min-height: 340px; }
+
+.card-header-end { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.card-header-end .card-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 520px) { .card-header-end .card-sub { display: none; } }
+
+/* The footer bar: what this circle is, and the two links that go deeper. It
+   replaces a five-row key/value card that repeated data available on the
+   members and permissions views. */
+.dash-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 14px; padding: 12px 16px; border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.dash-foot-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.dash-foot-main strong { font-size: 0.9rem; letter-spacing: -0.01em; }
+.dash-foot .row { gap: 8px; flex-wrap: wrap; }
+
+/* ---- icon buttons: one size, one radius -------------------------------
+   Three sizes of icon button were in play in the header alone (menu, bell,
+   refresh, avatar), each with its own radius, and the bell carried a counter
+   that pushed the icon off centre. One 40px square, one 12px radius, and the
+   counter is positioned rather than laid out, so it cannot shift the glyph. */
+.app-header .btn-icon { width: 40px; height: 40px; border-radius: 12px; }
+.app-header .btn-icon .icon { width: 19px; height: 19px; }
+.app-header .brand-mark { width: 34px; height: 34px; border-radius: 10px; }
+
 }
 @media (min-width: 1200px) {
 }
@@ -1866,9 +1993,14 @@ body.is-offline .offline-bar { display: flex; }
 @media (max-width: 560px) {
   .header-title span { font-size: .68rem; }
   .page-head h1 { font-size: 1.4rem; }
-  .stat { padding: 11px 12px; gap: 10px; }
-  .stat-icon { width: 34px; height: 34px; }
-  .stat-meta strong { font-size: 1.05rem; }
+  /* The tile is a column now, so the phone override trims padding and the
+     numeral rather than the horizontal gap it no longer has. The icon stays in
+     its corner at 26px so the label keeps its full width. */
+  .stat { padding: 11px 12px 10px; }
+  .stat .stat-icon { width: 26px; height: 26px; top: 9px; right: 9px; border-radius: 8px; }
+  .stat .stat-icon .icon { width: 13px; height: 13px; }
+  .stat-meta strong { font-size: 1.5rem; }
+  .stat-meta span { font-size: 0.64rem; padding-right: 26px; }
   .map-toolbar { padding: 8px; gap: 6px; }
   .segmented button { padding: 0 9px; font-size: .75rem; }
 
