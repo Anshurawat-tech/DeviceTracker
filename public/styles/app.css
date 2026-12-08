@@ -1548,6 +1548,7 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 @media (min-width: 900px) {
   .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-main { grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); }
+}
 
 /* ---- dashboard: map, controls, footer ---------------------------------
    The map is the product, so it gets the space and the height: 1fr of vertical
@@ -1589,10 +1590,6 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .app-header .btn-icon { width: 40px; height: 40px; border-radius: 12px; }
 .app-header .btn-icon .icon { width: 19px; height: 19px; }
 .app-header .brand-mark { width: 34px; height: 34px; border-radius: 10px; }
-
-}
-@media (min-width: 1200px) {
-}
 .stack { display: grid; gap: 16px; }
 .stack-sm { display: grid; gap: 10px; }
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

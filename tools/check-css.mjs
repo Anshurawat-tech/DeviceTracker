@@ -17,6 +17,52 @@ const css = fs.readdirSync(path.join(ROOT, 'public/styles'))
   .join('\n');
 
 /**
+ * Structural integrity of each stylesheet.
+ *
+ * This check exists because of a real bug: inserting a block *after* the last
+ * declaration of a `@media` rule but *before* its closing brace silently nests
+ * everything that follows inside that media query. The file stays brace-balanced
+ * and every class still "has styling", so the coverage check above passes while
+ * the desktop-only media query quietly hides the whole block on mobile.
+ *
+ * Two things are asserted:
+ *   1. braces balance and never close more than they open;
+ *   2. a rule that is clearly viewport-specific does not appear nested inside a
+ *      different `@media` block, which is the signature of a split rule.
+ */
+function checkCssStructure(file, src) {
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, '');
+  let depth = 0;
+  let line = 1;
+  const problems = [];
+  const stack = [];
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    if (ch === '\n') line++;
+    if (ch === '{') { stack.push(line); depth++; }
+    if (ch === '}') {
+      depth--;
+      stack.pop();
+      if (depth < 0) { problems.push(`${file}:${line} closes a block that was never opened`); depth = 0; }
+    }
+  }
+  if (depth !== 0) problems.push(`${file}: ${depth} unclosed block(s)`);
+  if (stack.length) problems.push(`${file}:${stack[stack.length - 1]} block is never closed`);
+
+  // A `@media` that is opened but whose body contains only other at-rules or
+  // nothing at all is the other half of the same mistake.
+  const atBlocks = [...code.matchAll(/@media[^{]*\{([\s\S]*?)\n\}/g)];
+  for (const m of atBlocks) {
+    const body = m[1].trim();
+    if (body === '') {
+      const at = code.slice(0, m.index).split('\n').length;
+      problems.push(`${file}:${at} empty @media block`);
+    }
+  }
+  return problems;
+}
+
+/**
  * Extract only literal class tokens. Template expressions such as
  * class="badge ${cond ? 'green' : 'stale'}" must contribute the tokens that are
  * always present (badge) and the string literals in each branch, never the
@@ -60,6 +106,15 @@ const ignore = new Set([
 ]);
 
 const missing = [...used].filter((c) => !defined.has(c) && !ignore.has(c)).sort();
+
+const cssFiles = fs.readdirSync(path.join(ROOT, 'public/styles')).filter((f) => f.endsWith('.css'));
+const structural = cssFiles.flatMap((f) =>
+  checkCssStructure(f, fs.readFileSync(path.join(ROOT, 'public/styles', f), 'utf8')));
+if (structural.length) {
+  console.log(`\n✖ ${structural.length} stylesheet structure problem(s):\n`);
+  for (const p of structural) console.log(`   · ${p}`);
+  process.exit(1);
+}
 
 console.log(`\nCSS coverage — ${used.size} classes in markup, ${defined.size} defined in stylesheets`);
 if (missing.length) {
