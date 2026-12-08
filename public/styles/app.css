@@ -1982,7 +1982,140 @@ body.is-offline .offline-bar { display: flex; }
 .map-toolbar { border-bottom: 1px solid var(--border-soft); }
 #overview-map-slot .map-shell { border-radius: 0; }
 #map-view-slot { border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--border); background: var(--surface); }
-#overview-map-slot { border-top: 1px solid var(--border-soft); }
+
+/* ---- live map: a map and a rail, sized to the window ------------------
+   Three problems this solves:
+
+   1. The view was a single column of stacked cards, so on a tall screen the map
+      ended around 640px and everything below it was empty page.
+   2. `#map-side` was `grid grid-2` — two equal columns — holding three children.
+      The map got half the width, "Current location" sat beside it in a narrow
+      strip, and "On the map" wrapped into a lonely second row.
+   3. The rail could grow taller than the map, pushing the page into a scroll for
+      no reason.
+
+   Now it is one row: the map is the flexible column, everything else is a fixed
+   rail down the right. The height is one budget, expressed once:
+
+     window − header − page padding (top and bottom) − head strip − gap − slack
+
+   `dvh` rather than `vh`, because on mobile `vh` counts the space behind the
+   collapsing browser toolbar and a `100vh` box always overflows by a little. */
+
+.map-layout {
+  --map-gap: 14px;
+  --map-slack: 8px;
+  --map-bottom: var(--page-pad);
+  /* The vh line is the fallback: browsers without dvh (Android WebView before
+     108, older Samsung Internet) drop the dvh declaration whole, and without a
+     preceding plain-vh value the whole clamp would vanish and the rail would be
+     unbounded. `tests/mobile.test.mjs` enforces that ordering. */
+  /* --map-head is 62px here, not the 52px the compacted desktop head uses: this
+     value also covers the fallback path where `:has()` is unsupported and the
+     page head keeps its subtitle, so it has to budget for the taller head.
+     Without that term the layout overflowed the window by 54px. */
+  --map-head: 62px;
+  --map-h: clamp(380px, calc(100vh - var(--header-h) - var(--page-pad) - var(--map-bottom) - var(--map-head) - var(--map-slack)), 1000px);
+  --map-h: clamp(380px, calc(100dvh - var(--header-h) - var(--page-pad) - var(--map-bottom) - var(--map-head) - var(--map-slack)), 1000px);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--map-gap);
+  align-items: stretch;
+  min-height: 0;
+}
+
+@media (min-width: 900px) {
+  /* The map is the flexible column; the rail is fixed. Extra width belongs to the
+     map, and 360px is already enough for a key/value block and a list of rows. */
+  .map-layout { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); --map-gap: 16px; }
+}
+
+.map-stage { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.map-stage > #map-view-slot { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* The card fills the stage instead of sizing to its own content, so the bottom of
+   the map lines up with the bottom of the rail rather than stopping short. */
+.map-stage #map-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.map-stage .map-shell { flex: 1; height: auto; min-height: 320px; }
+
+/* The rail: current location, then the member list. It never grows the page —
+   it scrolls internally — so a long member list cannot push the map away. */
+.map-rail {
+  display: flex; flex-direction: column; gap: 14px;
+  min-width: 0; min-height: 0;
+  max-height: var(--map-h);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.map-rail > * { flex: 0 0 auto; }
+/* The member list is the part that absorbs whatever height is left, so the rail
+   reaches the bottom of the map instead of ending at its last row and leaving a
+   gap. It shrinks (min-height: 0) and scrolls internally rather than growing the
+   page, so a 20-member family still fits the window. */
+.map-rail-members {
+  display: flex; flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.map-rail-members .card-body { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+/* One-line rows: in a narrow rail a wrapping name and timestamp triple the height
+   of every row, and the list stops being scannable. */
+.map-rail-members .list-row { flex-wrap: nowrap; }
+.map-rail-members .list-row .grow { min-width: 0; }
+.map-rail-members .list-row .grow strong,
+.map-rail-members .list-row .grow span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 899px) {
+  /* Stacked: the rail takes its natural height and the map keeps a usable
+     minimum, which is the whole point of opening this view. */
+  .map-rail { max-height: none; overflow: visible; }
+  .map-stage .map-shell { min-height: 360px; }
+  /* On mobile .app-main reserves 88px for the fixed nav bar; the map should end
+     above it, not behind it. */
+  .map-layout { --map-bottom: 88px; }
+}
+
+/* ---- fill the viewport exactly (desktop) ------------------------------
+   `height: 100%` cannot be used here: `.app-main` is a grid item whose row is
+   `1fr`, so it has no definite height for a percentage to resolve against. The
+   explicit calc below does not depend on that inheritance chain at all.
+
+   The page head is compacted to a single strip so the room goes to the map
+   instead of to a subtitle that repeats "Street, satellite and 3D views". That
+   52px is then subtracted, along with the 10px margin beneath it.
+
+   `:has()` scopes everything to the map view, so every other view keeps its
+   normal scrolling flow. Where `:has()` is unsupported these rules are dropped
+   wholesale and the map still fills its own clamped height from above — it just
+   leaves the usual page padding at the bottom. */
+@supports selector(:has(*)) {
+  @media (min-width: 900px) {
+    /* Pin the head to a known height instead of inferring it from font metrics:
+       the budget below subtracts this number, and if the h1's line-height ever
+       changes a guessed value would silently overflow (or leave a gap). With the
+       subtitle hidden and the line box fixed, 52px is exact. */
+    .app-main:has(.map-layout) #view-map > .page-head {
+      align-items: center;
+      margin-bottom: 10px;
+      min-height: 52px;
+    }
+    .app-main:has(.map-layout) #view-map > .page-head h1 {
+      margin-bottom: 0;
+      font-size: 1.5rem;
+      line-height: 1.2;
+    }
+    .app-main:has(.map-layout) #view-map > .page-head p { display: none; }
+
+    .app-main:has(.map-layout) .map-layout {
+      --map-head: 52px;
+      height: calc(100vh - var(--header-h) - (var(--page-pad) * 2) - var(--map-head) - 10px - var(--map-slack));
+      height: calc(100dvh - var(--header-h) - (var(--page-pad) * 2) - var(--map-head) - 10px - var(--map-slack));
+      max-height: none;
+    }
+    .app-main:has(.map-layout) .map-rail { max-height: none; }
+  }
+}
 
 .fc-3d-marker { filter: drop-shadow(0 6px 10px var(--scrim-3)); }
 .fc-3d-marker .fc-marker { transform: scale(1.15); }

@@ -468,12 +468,28 @@ export function renderMapView(root) {
     root.innerHTML = fs.family.myStatus === 'pending' ? pendingFamilyCard(fs.family) : revokedFamilyCard(fs.family);
     return;
   }
+  // Map view: map on the left, a fixed panel down the right, one row.
+  //
+  // This used to be a single-column `grid grid-2` holding three children: the
+  // map, the "Current location" card and the "On the map" list. Two equal columns
+  // with three items means the map got half the width, "Current location" sat to
+  // its right in a narrow column, and "On the map" wrapped alone into the next
+  // row — leaving an empty quadrant under the map on every tall screen.
+  //
+  // Now: the map is the flexible column, and current location sits beside it as
+  // asked, with the member list under it in the same rail and the rail scrolling
+  // internally when it runs out of room. The whole thing is sized to the viewport
+  // by `.map-layout` so there is no dead space at the bottom of the window.
   root.innerHTML = `
-    <div id="map-view-slot"></div>
-    ${currentLocationCard()}
-    <div class="card">
-      <div class="card-header"><h2>${icon('users')} On the map</h2><span class="card-sub">Tap a marker for details</span></div>
-      <div class="card-body">${mapMemberList()}</div>
+    <div class="map-layout">
+      <div class="map-stage"><div id="map-view-slot"></div></div>
+      <aside class="map-rail" aria-label="Location and members">
+        ${currentLocationCard({ compact: true })}
+        <div class="card map-rail-members">
+          <div class="card-header"><h2>${icon('users')} On the map</h2><span class="card-sub">Tap a marker for details</span></div>
+          <div class="card-body">${mapMemberList()}</div>
+        </div>
+      </aside>
     </div>`;
   attachMap(document.getElementById('map-view-slot'));
   requestAnimationFrame(() => updateMapData());

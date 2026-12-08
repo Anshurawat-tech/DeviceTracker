@@ -168,7 +168,43 @@ export function attachMap(slot) {
     leafletMap?.invalidateSize();
     maplibreMap?.resize();
   });
+  watchMapSize(shell);
   ensureMode(currentMode);
+}
+
+/**
+ * Keep the map canvases matching their container.
+ *
+ * The card is moved between the overview and the live map, and the live map sizes
+ * itself from the viewport with a `calc()` height. Leaflet measures its container
+ * once at construction, so if that measurement happens before the CSS height has
+ * settled — which it does on the map view, where the `:has()` rule applies after
+ * the card is already in the DOM — the map renders tiles for the wrong size and
+ * leaves a blank band until something forces a redraw (a window resize, or
+ * switching modes).
+ *
+ * A ResizeObserver makes that impossible: whenever the shell's box changes, both
+ * engines are re-measured. It is created once and reused, since the card element
+ * itself is never recreated.
+ */
+let mapResizeObserver = null;
+function watchMapSize(shell) {
+  if (!shell || typeof ResizeObserver === 'undefined') return;
+  if (!mapResizeObserver) {
+    let frame = 0;
+    mapResizeObserver = new ResizeObserver(() => {
+      // Coalesce to one redraw per frame: the observer fires for every layout
+      // pass, and Leaflet's invalidateSize is not free.
+      if (frame) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        leafletMap?.invalidateSize({ animate: false });
+        maplibreMap?.resize();
+      });
+    });
+  }
+  mapResizeObserver.disconnect();
+  mapResizeObserver.observe(shell);
 }
 
 /* ------------------------------------------------------------- leaflet */

@@ -1116,7 +1116,11 @@
              and attaches it to #map-view-slot, which renderMapView() writes into
              #map-side. A second, hardcoded card used to sit here; nothing ever
              filled it, so it rendered as an empty grey box above the real map. -->
-        <div id="map-side" class="grid grid-2" style="margin-top:16px"></div>
+        <!-- #map-side is only a mount point now: renderMapView() writes the whole
+             .map-layout grid into it (map stage + rail). It used to carry
+             `grid grid-2` itself, which fought the inner layout — two equal
+             columns applied to three children is what left the empty quadrant. -->
+        <div id="map-side" style="margin-top:16px"></div>
         <!-- The 24-hour trail summary is written here by app.js when a member's
              journey is drawn; it floats above the map card so it stays readable
              while the path itself is being looked at. -->

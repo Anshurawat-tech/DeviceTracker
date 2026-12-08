@@ -139,3 +139,37 @@ test('no stylesheet points at a script that no longer exists', () => {
     assert.ok(fs.existsSync(file), `index.html loads ${m[1]}, which does not exist`);
   }
 });
+
+test('the live map fills the window instead of leaving an empty strip', () => {
+  // The map view used to be a single column of stacked cards: the map, the
+  // "Current location" card, then the member list. On a 900px-tall screen the map
+  // ended around 640px and the rest of the window was empty page.
+  //
+  // It is now one row — map stage plus a rail — and the height is a single budget
+  // so the bottom of the layout meets the bottom of the window.
+  const layout = app.match(/\.map-layout \{([\s\S]*?)\n\}/);
+  assert.ok(layout, '.map-layout has no rule');
+
+  // The rail sits beside the map on desktop, not under it.
+  const wide = app.match(/@media \(min-width: 900px\) \{\s*\/\*[^*]*\*\/\s*\.map-layout \{ ([^}]*)\}/);
+  assert.ok(wide, 'no desktop breakpoint for .map-layout');
+  assert.match(wide[1], /grid-template-columns: minmax\(0, 1fr\) minmax\(300px, 360px\)/,
+    'the map and the rail are not two columns on desktop');
+
+  // The height budget subtracts the chrome. If any of these terms is dropped the
+  // layout either overflows the window or stops short of it.
+  assert.match(app, /\.app-main:has\(\.map-layout\) \.map-layout \{[\s\S]*?height: calc\(100dvh - var\(--header-h\)/,
+    'the map layout height does not subtract the header');
+  assert.match(app, /height: calc\(100dvh - var\(--header-h\) - \(var\(--page-pad\) \* 2\)/,
+    'the height budget ignores the page padding, so it will overflow by 64px');
+
+  // The map has to stretch to that height; a fixed clamp inside a flex parent
+  // leaves a gap under the map when the rail is taller.
+  assert.match(app, /\.map-stage \.map-shell \{[^}]*flex: 1/,
+    'the map shell does not stretch inside its stage');
+
+  // The rail scrolls internally, so a long member list cannot push the page.
+  assert.match(app, /\.map-rail \{[^}]*overflow-y: auto/, 'the rail does not scroll internally');
+  assert.match(app, /\.map-rail-members \{[^}]*flex: 1 1 auto/,
+    'the member list does not absorb the leftover rail height, leaving a gap');
+});
