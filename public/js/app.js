@@ -1996,6 +1996,24 @@ function hydrateFromUrl() {
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   if (!window.isSecureContext) return;
+  // A fix that only lands on the user's *second* visit reads as a fix that did
+  // not work, and that has already cost this project a round: the old worker
+  // keeps serving cache-first assets, so the deployment is live while the page
+  // is not. sw.js has called skipWaiting() on install for a while, but nothing
+  // reloaded the tab once the new worker took over, so the first page still ran
+  // the old scripts. Reloading on `controllerchange` closes that gap: one visit
+  // gets the new build, not two.
+  //
+  // The reload is suppressed on the very first install, where there is no
+  // controller being replaced and the page is already running the new assets.
+  let reloading = false;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
+
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).then((reg) => {
       reg.addEventListener('updatefound', () => {
@@ -2007,6 +2025,11 @@ function registerServiceWorker() {
         });
       });
     }).catch((err) => console.warn('[sw] registration failed', err.message));
+
+    // Ask for a fresh sw.js on every load rather than letting the old one sit
+    // until the browser's 24-hour check. The navigation is already network-first
+    // (see sw.js), so a stale shell should not survive a reload.
+    navigator.serviceWorker.ready.then((reg) => reg.update()).catch(() => {});
   });
 }
 

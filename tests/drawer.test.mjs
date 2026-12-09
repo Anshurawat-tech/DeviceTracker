@@ -192,14 +192,98 @@ test('closing returns focus to the button that opened it', () => {
   assert.equal(document.activeElement, button, 'focus was left inside the closed drawer');
 });
 
-test('the header button does nothing on a desktop layout', () => {
-  // Above 1023px the sidebar is a permanent column, not a drawer. Toggling a
-  // class there would hide it entirely.
+test('the header button collapses the navigation column on a desktop layout', () => {
+  // This test previously asserted the opposite — that the button "does nothing
+  // on a desktop" — which was the reported bug, written down and defended.
+  // The sidebar is a permanent column above 1023px, but the button is rendered
+  // in the header at every width, so leaving it inert put a visible control on
+  // screen that ignored every click. If there is a control, it acts.
   const { document, window } = makeDom();
   bind(document, window, { mobile: false });
-  document.getElementById('btn-sidebar').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  const button = document.getElementById('btn-sidebar');
+  const sidebar = document.getElementById('sidebar');
+  const click = () => button.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+
+  click();
+  assert.equal(drawer.isNavCollapsed(document), true, 'first click did not collapse the column');
+  assert.ok(sidebar.classList.contains('is-collapsed'), 'the sidebar itself was not marked collapsed');
+  assert.equal(button.getAttribute('aria-expanded'), 'false');
+  // Collapsed means gone, so it must not take focus either.
+  assert.equal(sidebar.getAttribute('aria-hidden'), 'true');
+  assert.ok(sidebar.hasAttribute('inert'));
+
+  click();
+  assert.equal(drawer.isNavCollapsed(document), false, 'second click did not restore the column');
+  assert.ok(!sidebar.classList.contains('is-collapsed'));
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  assert.equal(sidebar.hasAttribute('inert'), false);
+
+  // Collapsing the column must never be mistaken for opening the drawer: the
+  // two states style different elements and one of them would cover the page.
   assert.equal(drawer.isDrawerOpen(document), false);
-  assert.ok(!document.getElementById('sidebar').classList.contains('open'));
+  assert.ok(!sidebar.classList.contains('open'));
+});
+
+test('a desktop bind announces the navigation as open, not collapsed', () => {
+  // The markup ships aria-expanded="false" for the closed drawer. On a desktop
+  // the column is open by default, so that attribute would tell a screen reader
+  // the exact opposite of what is on screen — and the button's name would be
+  // "Open navigation" for a thing that is already open.
+  const { document, window } = makeDom();
+  bind(document, window, { mobile: false });
+  const button = document.getElementById('btn-sidebar');
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  assert.equal(button.getAttribute('aria-label'), 'Hide navigation');
+  // Announcing expanded must not mean the module collapsed anything on boot.
+  assert.equal(drawer.isNavCollapsed(document), false);
+  assert.equal(document.getElementById('sidebar').hasAttribute('inert'), false);
+
+  // And a mobile bind keeps the closed-drawer description.
+  const mobile = makeDom();
+  bind(mobile.document, mobile.window, { mobile: true });
+  const mBtn = mobile.document.getElementById('btn-sidebar');
+  assert.equal(mBtn.getAttribute('aria-expanded'), 'false');
+  assert.equal(mBtn.getAttribute('aria-label'), 'Open navigation');
+});
+
+test('a collapsed column does not survive into a drawer width', () => {
+  // Collapse on a laptop, narrow the window, and the drawer mode would still
+  // see `nav-collapsed` on the body — a state it has no rule for, with the
+  // sidebar hidden by `visibility` at a width that expects a panel.
+  const { document, window } = makeDom();
+  let mobile = false;
+  // Installed *before* binding: `bindDrawer` reads `matchMedia` at bind time, so
+  // a stub applied afterwards is the stub the module never saw.
+  window.matchMedia = (q) => ({ matches: mobile, media: q, addEventListener() {}, removeEventListener() {} });
+  // Bound directly, not through the `bind` helper: the helper snapshots the
+  // breakpoint as a boolean, and this test is specifically about what happens
+  // when it changes. A snapshot here would test nothing.
+  drawer.bindDrawer(document, window, { isMobile: () => mobile });
+
+  document.getElementById('btn-sidebar').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  assert.equal(drawer.isNavCollapsed(document), true);
+
+  // Cross the breakpoint, then interact. Drawer mode must clear the desktop
+  // collapse itself rather than trusting a resize listener to have fired.
+  mobile = true;
+  document.getElementById('btn-sidebar').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+
+  assert.equal(drawer.isNavCollapsed(document), false, 'drawer mode inherited the desktop collapse');
+  assert.equal(drawer.isDrawerOpen(document), true, 'the button did not open the drawer after the width change');
+  assert.ok(!document.getElementById('sidebar').classList.contains('is-collapsed'));
+});
+
+test('the hamburger is never rendered at a width where it does nothing', () => {
+  // The reported bug, twice over: a header control that exists at every width
+  // but only acts below one. Either it acts everywhere, or it should not be on
+  // screen. This asserts the first, because a hamburger that folds the
+  // navigation is expected behaviour on a desktop too.
+  const drawerSrc = fs.readFileSync(path.join(ROOT, 'public/js/drawer.js'), 'utf8');
+  assert.match(drawerSrc, /if \(isMobile\(\)\) \{[\s\S]{0,600}?toggleDrawer\(doc\)/,
+    'the button no longer branches on the breakpoint');
+  // Both branches must change something; an empty else is the old bug.
+  assert.match(drawerSrc, /setNavCollapsed\(doc, !isNavCollapsed\(doc\)\)/,
+    'the desktop branch does not collapse the column, so the button is inert there again');
 });
 
 test('binding twice does not double-handle a click', () => {
@@ -210,6 +294,23 @@ test('binding twice does not double-handle a click', () => {
   bind(document, window);
   document.getElementById('btn-sidebar').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
   assert.equal(drawer.isDrawerOpen(document), true);
+});
+
+test('collapsing the column actually takes the space away', () => {
+  // The JS can set every class it likes; if no rule consumes them the button
+  // still looks dead. Mutation-testing the class wiring alone passed while the
+  // grid was untouched, which is the same shape of mistake as the last round.
+  const css = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
+  const noComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const desktop = noComments.slice(noComments.indexOf('@media (min-width: 1024px)'));
+
+  // The column width is a token on the grid, so collapsing has to zero the
+  // grid template — a `display: none` would leave the column's track behind.
+  assert.match(desktop, /body\.nav-collapsed \.shell \{ grid-template-columns: 0 1fr; \}/,
+    'nothing shrinks the grid when the navigation is collapsed');
+  // And the column itself must stop painting, or it stays on screen at zero width.
+  assert.match(desktop, /body\.nav-collapsed \.sidebar \{ visibility: hidden; \}/,
+    'the collapsed sidebar is still rendered');
 });
 
 test('the open drawer never covers the button that closes it', () => {
