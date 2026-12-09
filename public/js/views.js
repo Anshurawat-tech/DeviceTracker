@@ -492,9 +492,22 @@ export function renderMapView(root) {
   // asked, with the member list under it in the same rail and the rail scrolling
   // internally when it runs out of room. The whole thing is sized to the viewport
   // by `.map-layout` so there is no dead space at the bottom of the window.
+  // The refresh action lives directly above the map, not in the page head
+  // beside it. The page head is the page's own header; refreshing the *map* is
+  // an action on the thing below it, and at 1024px the head's right-hand column
+  // put it a long way from the map it refreshes. A bar attached to the stage
+  // keeps it where the eye already is.
   root.innerHTML = `
     <div class="map-layout">
-      <div class="map-stage"><div id="map-view-slot"></div></div>
+      <div class="map-stage">
+        <div class="map-stage-bar">
+          <span class="map-stage-label">${icon('map')} Family map</span>
+          <button class="btn btn-outline btn-sm" type="button" data-action="refresh">
+            ${icon('refresh')} Refresh map
+          </button>
+        </div>
+        <div id="map-view-slot"></div>
+      </div>
       <aside class="map-rail" aria-label="Location and members">
         ${currentLocationCard({ compact: true, dense: true })}
         <div class="card map-rail-members">

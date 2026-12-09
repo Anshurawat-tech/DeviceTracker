@@ -2107,6 +2107,12 @@ body.is-offline .offline-bar { display: flex; }
 .boot-splash .spinner { width: 22px; height: 22px; color: var(--blue-bright); border-width: 2.5px; }
 
 @media (max-width: 1023px) {
+  /* The header carries the toggle, so it has to stay above the scrim that the
+     open drawer casts. 40 (its own z-index) is below the scrim's 55; raising it
+     only while the drawer is open keeps the header where it was for everything
+     else. Without this the button is visible but not clickable. */
+  body.sidebar-open .app-header { z-index: 70; }
+
   /* The drawer starts *below* the header, not at the top of the viewport.
      At top: 0 it slid over the header and covered the hamburger, so the button
      that opens the drawer was the one thing you could not reach to close it
@@ -2115,9 +2121,17 @@ body.is-offline .offline-bar { display: flex; }
      drawer is open or shut, which is also what makes it read as a toggle. */
   .sidebar {
     display: flex; position: fixed; z-index: 60;
-    top: 0; bottom: 0; left: 0; width: min(84vw, 300px);
+    /* Starts BELOW the header, at the header's own height.
+       This said `top: 0` with a padding-top that reserved the header's space —
+       visually similar, behaviourally the opposite. The panel then covered the
+       hamburger, and the scrim (z 55) covered it too, so the button that opens
+       the drawer was the one thing you could not click to close it. The comment
+       above this rule already described the correct behaviour; the declaration
+       never matched it. */
+    top: calc(var(--header-h) + var(--safe-t)); bottom: 0; left: 0;
+    width: min(84vw, 300px);
     flex-direction: column; gap: 4px;
-    padding: calc(var(--header-h) + var(--safe-t) + 10px) 14px calc(18px + var(--safe-b));
+    padding: 10px 14px calc(18px + var(--safe-b));
     background: var(--surface); border-right: 1px solid var(--border-strong);
     transform: translateX(-102%); transition: transform .26s var(--ease);
     overflow-y: auto; overscroll-behavior: contain;
@@ -2129,8 +2143,13 @@ body.is-offline .offline-bar { display: flex; }
 
   .sidebar .side-nav > .side-label:first-child { padding-top: 2px; }
 
+  /* The scrim covers the page but NOT the header, because the header holds the
+     toggle. At `inset: 0` it sat over the hamburger at z 55 against the header's
+     40 and swallowed the click meant to close the drawer. */
   body.sidebar-open::after {
-    content: ''; position: fixed; inset: 0; z-index: 55; background: var(--scrim-3);
+    content: ''; position: fixed;
+    top: calc(var(--header-h) + var(--safe-t)); right: 0; bottom: 0; left: 0;
+    z-index: 55; background: var(--scrim-3);
     backdrop-filter: blur(2px);
   }
   body.sidebar-open { overflow: hidden; }
@@ -2241,9 +2260,29 @@ body.is-offline .offline-bar { display: flex; }
 
    Stretching instead of flexing avoids the question entirely — the grid row
    already has a definite height, and `height: 100%` resolves against it. */
-.map-stage { min-width: 0; min-height: 0; }
-.map-stage > #map-view-slot { height: 100%; }
+/* The stage is a flex column: a fixed bar on top, then the map card filling
+   whatever is left. It used to be a plain block whose only child was
+   percentage-sized from it, which is why the bar needs the card's height to be
+   derived from the bar's absence rather than added to it. */
+.map-stage { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.map-stage-bar {
+  display: flex; align-items: center; gap: 10px; flex: 0 0 auto;
+  padding: 0 0 10px;
+}
+.map-stage-label {
+  display: inline-flex; align-items: center; gap: 7px; min-width: 0;
+  font-size: 0.86rem; font-weight: 600; color: var(--text-2);
+}
+.map-stage-label .icon { width: 16px; height: 16px; color: var(--blue-bright); flex: 0 0 auto; }
+.map-stage-bar .btn { margin-left: auto; flex: 0 0 auto; }
+/* The slot takes the rest. `min-height: 0` is what lets it shrink when the
+   window is short — without it the flex item refuses to go below its content
+   and the map pushes the page past the viewport. */
+.map-stage > #map-view-slot { flex: 1 1 auto; min-height: 0; height: auto; }
 .map-stage #map-card { height: 100%; }
+/* In the map-view flex chain the slot is a flex item, not a definite-height
+   block, so the card fills it with a percentage against a resolved height. */
+.shell:has(#view-map:not([hidden]) .map-layout) .map-stage #map-view-slot { height: 100%; }
 /* Percentage stretch for the fallback path (no `:has()`), where `.map-layout` is
    sized by `height: var(--map-h)`. The desktop `:has()` block further down
    replaces this with `flex: 1`, because there the card is a flex column and a

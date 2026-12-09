@@ -215,6 +215,34 @@ test('the live map fills the window instead of leaving an empty strip', () => {
     'the member list does not absorb the leftover rail height, leaving a gap');
 });
 
+test('the map refresh control sits above the map, not beside the page head', () => {
+  // It was a button in the page head's right-hand column: an action on the map,
+  // parked in the page's own header, a long way from the thing it refreshes at
+  // wide widths. It now lives in a bar attached to the map stage.
+  const views = fs.readFileSync(path.join(ROOT, 'public/js/views.js'), 'utf8');
+  const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+
+  assert.match(views, /class="map-stage-bar"[\s\S]{0,400}?data-action="refresh"/,
+    'the map stage has no bar containing the refresh action');
+  // Scoped to the live map section: other views legitimately have a Refresh
+  // button in their own page head (the dashboard does), so an unscoped match
+  // reads a correct page as a broken one.
+  const mapSection = html.slice(html.indexOf('id="view-map"'), html.indexOf('id="view-members"'));
+  assert.ok(mapSection.length > 0, 'the live map section is missing from index.html');
+  assert.ok(!/data-action="refresh"\s*>\s*(<svg[^>]*>[\s\S]*?<\/svg>)?\s*Refresh map/.test(mapSection),
+    'the refresh button is still in the live map page head');
+
+  // The stage must be a column so the bar does not eat the map's height, and
+  // the slot must be able to shrink or the page overflows on a short window.
+  const noComments = app.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(noComments, /\.map-stage \{[^}]*display: flex; flex-direction: column/,
+    'the map stage is not a flex column, so the bar adds to the page height');
+  assert.match(noComments, /\.map-stage-bar \{[^}]*flex: 0 0 auto/,
+    'the refresh bar can grow and steal height from the map');
+  assert.match(noComments, /\.map-stage > #map-view-slot \{[^}]*flex: 1 1 auto; min-height: 0/,
+    'the map slot cannot shrink, so the bar pushes the map past the window');
+});
+
 test('the route line is a solid blue line, not a dotted trail', () => {
   // `dashArray: '1 8'` is a 1px dash every 8px: a row of dots. On a map that
   // reads as footprints or a breadcrumb of where someone has already been, which
