@@ -145,12 +145,26 @@ export function myPosition() {
   return state.geo.position ? { ...state.geo.position, updatedAt: state.geo.position.at, ageSeconds: 0 } : null;
 }
 
-/* `grow: true` marks this card as the one that absorbs leftover height in the
-   dashboard's right column. It is a data attribute rather than a positional
-   selector: the install card is conditionally rendered *after* this one, so any
-   `:last-child` / `:last-of-type` rule silently stops matching depending on
-   whether the install prompt fires. */
-export function currentLocationCard({ compact = false, grow = false } = {}) {
+/* Two independent flags, because the card has two different jobs.
+   
+   `compact` drops the boilerplate paragraph at the bottom.
+   
+   `grow` marks this as the card that absorbs leftover height in the dashboard's
+   right column. It is a data attribute rather than a positional selector: the
+   install card is conditionally rendered *after* this one, so any `:last-child`
+   or `:last-of-type` rule silently stops matching depending on whether the
+   install prompt fires.
+
+   `dense` is the live map's rail. That column is ~616px tall at 1280x800 and
+   holds two cards, so the location card cannot afford to be 475px of it — the
+   member list below then had ~56px of usable rows, which is the "On the map"
+   card the user could not read. Dense renders one line per tile, drops the
+   redundant full address label (the parts below already say road, colony, city
+   and PIN), and puts the three actions on one row instead of two.
+
+   Which fields exist does not change — `hiddenReason` and the permissions behind
+   these actions are the same in every variant. Only spacing and repetition do. */
+export function currentLocationCard({ compact = false, grow = false, dense = false } = {}) {
   const pos = myPosition();
   const me = myMember();
   const addr = me ? state.addresses.get(me.id)?.data : null;
@@ -174,7 +188,7 @@ export function currentLocationCard({ compact = false, grow = false } = {}) {
     </div>
     ${addr ? `<div class="address-block">
       <span class="addr-main">${esc(addr.name || addr.shortLabel || addr.displayName || 'Address unavailable')}</span>
-      <span class="addr-sub">${esc(addr.displayName || '')}</span>
+      ${dense ? '' : `<span class="addr-sub">${esc(addr.displayName || '')}</span>`}
       <div class="addr-parts">
         ${addr.road ? `<span class="addr-part">${icon('road')}<span>Road</span>${esc(addr.road)}</span>` : ''}
         ${addr.neighbourhood ? `<span class="addr-part">${icon('home')}<span>Colony</span>${esc(addr.neighbourhood)}</span>` : ''}
@@ -184,7 +198,7 @@ export function currentLocationCard({ compact = false, grow = false } = {}) {
     </div>` : `<p class="tiny muted" style="margin-top:10px">${state.geo.status === 'live' ? 'Looking up the address…' : 'Start sharing to see your street, colony and city.'}</p>`}
   ` : `<p class="small muted">No position yet. Tap <strong>Use my location</strong> to share where you are — your browser will ask for permission.</p>`;
 
-  return `<div class="card"${grow ? ' data-grow' : ''}>
+  return `<div class="card${dense ? ' card-dense' : ''}"${grow ? ' data-grow' : ''}>
     <div class="card-header">
       <h2>${icon('map-pin')} Current location</h2>
       <div class="row" style="gap:6px">
@@ -494,7 +508,7 @@ export function renderMapView(root) {
     <div class="map-layout">
       <div class="map-stage"><div id="map-view-slot"></div></div>
       <aside class="map-rail" aria-label="Location and members">
-        ${currentLocationCard({ compact: true })}
+        ${currentLocationCard({ compact: true, dense: true })}
         <div class="card map-rail-members">
           <div class="card-header"><h2>${icon('users')} On the map</h2><span class="card-sub">Tap a marker for details</span></div>
           <div class="card-body">${mapMemberList()}</div>
