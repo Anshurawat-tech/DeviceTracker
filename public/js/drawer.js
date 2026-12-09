@@ -23,6 +23,8 @@
  */
 
 const BODY_CLASS = 'sidebar-open';
+/** Desktop: the navigation column is folded away. */
+const COLLAPSED_CLASS = 'nav-collapsed';
 /** Horizontal travel that counts as a deliberate swipe, not a scroll. */
 export const SWIPE_THRESHOLD = 64;
 /**
@@ -35,6 +37,49 @@ const HORIZONTAL_RATIO = 1.6;
 /** Is the drawer currently open? Reads the DOM, so it cannot drift from reality. */
 export function isDrawerOpen(doc) {
   return doc.body.classList.contains(BODY_CLASS);
+}
+
+/**
+ * Above the drawer breakpoint there is no drawer to open: the sidebar is a
+ * permanent column. The hamburger there means "collapse the navigation", and
+ * that is a different piece of state with a different class, because reusing
+ * `sidebar-open` would slide a fixed panel over a layout that has no room for
+ * one.
+ */
+export function isNavCollapsed(doc) {
+  return doc.body.classList.contains(COLLAPSED_CLASS);
+}
+
+/**
+ * Collapse or expand the desktop column.
+ *
+ * Returns false without touching anything when there is no sidebar, or when the
+ * collapse is a deliberate no-op because we are back at a drawer width — a
+ * laptop resized below the breakpoint must not inherit a collapsed column that
+ * the drawer mode does not understand.
+ */
+export function setNavCollapsed(doc, collapsed) {
+  const sidebar = doc.getElementById('sidebar');
+  const button = doc.getElementById('btn-sidebar');
+  if (!sidebar) return false;
+
+  doc.body.classList.toggle(COLLAPSED_CLASS, collapsed);
+  sidebar.classList.toggle('is-collapsed', collapsed);
+  // The column is not merely narrow when collapsed: it is gone. Anything still
+  // tabbable in it would take keyboard focus somewhere with nothing on screen.
+  if (collapsed) {
+    sidebar.setAttribute('aria-hidden', 'true');
+    sidebar.setAttribute('inert', '');
+  } else {
+    sidebar.removeAttribute('aria-hidden');
+    sidebar.removeAttribute('inert');
+  }
+  if (button) {
+    button.setAttribute('aria-expanded', String(!collapsed));
+    button.setAttribute('aria-label', collapsed ? 'Show navigation' : 'Hide navigation');
+    button.dataset.collapsed = String(collapsed);
+  }
+  return collapsed;
 }
 
 /** Open or close, updating every piece of state that has to agree. */
@@ -107,18 +152,73 @@ export function bindDrawer(doc, win, { isMobile }) {
     cleanups.push(() => target.removeEventListener(type, handler, opts));
   };
 
-  // The hamburger. Toggles, because the drawer no longer covers it — it starts
-  // below the header, so the button stays visible and usable while open.
+  // The hamburger.
   //
-  // The `isMobile()` guard matters on a desktop: there the sidebar is a
-  // permanent column, and toggling `.open` on it would hide it entirely. The
-  // breakpoint is read here rather than assumed, because this module is also
-  // driven by tests and by harnesses with no real viewport.
+  // This button used to *return early* on a desktop, on the theory that the
+  // sidebar is a permanent column there and there is nothing to toggle. That
+  // was half right and wholly wrong in practice: the button is still rendered
+  // in the header at every width, so above 1024px it was a visible control that
+  // did nothing at all when clicked — which is exactly how it was reported, and
+  // twice. "There is nothing to toggle here" is not a reason to leave a control
+  // on screen that silently ignores you.
+  //
+  // So it acts at every width, in whichever sense fits what is on screen:
+  //   drawer mode  (<= 1023px) — open / hide the overlay drawer
+  //   column mode  (>= 1024px) — collapse / expand the navigation column
+  // The breakpoint is read through `isMobile()` rather than assumed, because
+  // this module is also driven by tests and harnesses with no real viewport.
   on(button, 'click', (event) => {
     event.stopPropagation();
-    if (!isMobile()) return;
-    toggleDrawer(doc);
+    if (isMobile()) {
+      // A drawer opening must not inherit a column collapsed earlier at a
+      // desktop width — the two states describe the same navigation and must
+      // never both be in force.
+      setNavCollapsed(doc, false);
+      toggleDrawer(doc);
+      return;
+    }
+    setNavCollapsed(doc, !isNavCollapsed(doc));
   });
+
+  // Crossing the breakpoint invalidates both states: a drawer left open on a
+  // phone must not become a scroll-locked desktop page, and a column collapsed
+  // on a laptop must not survive into a width that has no column. Reconcile on
+  // resize rather than waiting for the next click to discover the mess.
+  if (win.matchMedia) {
+    const mq = win.matchMedia('(max-width: 1023px)');
+    const reconcile = () => {
+      if (mq.matches) {
+        if (isDrawerOpen(doc)) closeDrawer(doc);
+        if (isNavCollapsed(doc)) setNavCollapsed(doc, false);
+      } else if (isDrawerOpen(doc)) {
+        closeDrawer(doc);
+      }
+    };
+    // `change` fires only on a real crossing; Safari below 14 only shipped
+    // `addListener`, and a test harness may supply neither.
+    if (mq.addEventListener) {
+      mq.addEventListener('change', reconcile);
+      cleanups.push(() => mq.removeEventListener('change', reconcile));
+    } else if (mq.addListener) {
+      mq.addListener(reconcile);
+      cleanups.push(() => mq.removeListener(reconcile));
+    }
+  }
+
+  // The markup ships `aria-expanded="false"` and "Open navigation", which is
+  // correct for a closed drawer and a lie for an expanded desktop column: the
+  // button would announce itself as collapsed while the navigation sits open on
+  // screen. Sync the announced state to what is actually rendered.
+  if (isMobile()) {
+    if (button) {
+      button.setAttribute('aria-expanded', 'false');
+      button.setAttribute('aria-label', 'Open navigation');
+    }
+  } else {
+    // Re-applying the current state is how the labels get written; it does not
+    // change whether the column is collapsed.
+    setNavCollapsed(doc, isNavCollapsed(doc));
+  }
 
   // Tapping the dimmed page behind the drawer closes it — the gesture every
   // mobile user tries first.
