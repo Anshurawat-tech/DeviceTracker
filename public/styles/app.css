@@ -2236,10 +2236,57 @@ body.is-offline .offline-bar { display: flex; }
   scrollbar-width: thin;
 }
 .map-rail > * { flex: 0 0 auto; }
+/* The member list is the flexible one. Without this the location card keeps its
+   natural height and the list below ends wherever its rows happen to end, which
+   is how the rail ended up with a starved member card at the bottom. */
+.map-rail > .map-rail-members { flex: 1 1 auto; min-height: 0; }
 /* The member list is the part that absorbs whatever height is left, so the rail
    reaches the bottom of the map instead of ending at its last row and leaving a
    gap. It shrinks (min-height: 0) and scrolls internally rather than growing the
    page, so a 20-member family still fits the window. */
+/* ---- dense current-location card: one line per tile ----------------------
+   The live map's rail is one column of ~616px at 1280x800 holding two cards.
+   The location card was 475px of it, which left the member list ~56px of usable
+   rows — the "On the map" card was there but unreadable. The address block was
+   the bulk: a full displayName plus four rows of label-above-value.
+
+   Dense keeps every field and drops the repetition: the displayName was the same
+   address the parts below spell out, and each part's label is worth 9px, not the
+   ~28px of a stacked caption. One line per tile instead of two.
+
+   Height, measured: 475px -> ~290px, which is ~225px back to the member list. */
+.card-dense .card-body { padding: 12px 14px; }
+.card-dense .loc-grid { gap: 6px; }
+.card-dense .loc-item {
+  display: flex; align-items: baseline; gap: 6px;
+  padding: 5px 9px; background: transparent; border: 0;
+  border-bottom: 1px solid var(--border-soft); border-radius: 0;
+}
+.card-dense .loc-item dt { font-size: 0.62rem; margin: 0; flex: 0 0 auto; }
+.card-dense .loc-item dd { font-size: 0.82rem; margin-left: auto; }
+.card-dense .address-block { margin-top: 10px; padding: 9px 11px; gap: 0; }
+.card-dense .addr-main { font-size: 0.84rem; }
+.card-dense .addr-parts { margin-top: 4px; }
+.card-dense .addr-part {
+  display: flex; align-items: baseline; gap: 6px;
+  padding: 3px 0; font-size: 0.76rem;
+}
+.card-dense .addr-part + .addr-part { border-top: 0; }
+.card-dense .addr-part .icon { width: 12px; height: 12px; align-self: center; margin-top: 0; }
+.card-dense .addr-part span {
+  font-size: 0.66rem; letter-spacing: 0.03em;
+  flex: 0 0 52px; text-transform: uppercase;
+}
+.card-dense .addr-part span + span {
+  flex: 1; font-size: 0.76rem; text-transform: none; letter-spacing: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* Three actions on one row. At this width "Center map" and "Refresh address" are
+   the ones that wrap, and each wrapped row costs 36px + gap. */
+.card-dense .card-body > .row { margin-top: 10px; gap: 6px; flex-wrap: nowrap; }
+.card-dense .card-body > .row .btn { padding: 0 9px; font-size: 0.78rem; }
+.card-dense .card-body > .row .btn .icon { width: 14px; height: 14px; }
+
 .map-rail-members {
   display: flex; flex-direction: column;
   min-height: 0;

@@ -210,6 +210,48 @@ test('the live map fills the window instead of leaving an empty strip', () => {
     'the member list does not absorb the leftover rail height, leaving a gap');
 });
 
+test('the live map rail gives its leftover height to the member list', () => {
+  // The rail is one column, ~616px tall at 1280x800, holding two cards. The
+  // current-location card grew to 475px — a full displayName plus four rows of
+  // label-above-value in the address block — which left the member list ~56px of
+  // usable rows. "On the map" was present and unreadable.
+  //
+  // Two things have to hold: the location card has to be short (dense), and the
+  // member list has to be the item that absorbs the height. Without the second,
+  // shortening the card just leaves a gap under the list instead of filling it.
+  const noComments = app.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  // Dense: one line per tile, one line per address part, actions on one row.
+  assert.match(noComments, /\.card-dense \.loc-item \{[^}]*display: flex/,
+    'the dense location tiles are still two-line blocks');
+  assert.match(noComments, /\.card-dense \.addr-part \{[^}]*display: flex/,
+    'the dense address parts still stack label above value');
+  assert.match(noComments, /\.card-dense \.card-body > \.row \{[^}]*flex-wrap: nowrap/,
+    'the dense actions wrap onto a second row, costing 36px each time');
+
+  // The member list absorbs the leftover, the location card does not.
+  assert.match(noComments, /\.map-rail > \.map-rail-members \{[^}]*flex: 1 1 auto/,
+    'the member list cannot absorb the rail\'s leftover height, so the rail will have a gap under it');
+  assert.match(noComments, /\.map-rail > \* \{[^}]*flex: 0 0 auto/,
+    'the location card is allowed to grow, competing with the member list');
+
+  // The rail must actually ask for the dense variant.
+  const views = fs.readFileSync(path.join(ROOT, 'public/js/views.js'), 'utf8');
+  assert.match(views, /currentLocationCard\(\{ compact: true, dense: true \}\)/,
+    'the live map renders the full-size location card, which starves the member list');
+
+  // Dense drops the redundant full address label (the parts below repeat it) but
+  // must not drop any *data*. The four parts and the coordinate tiles stay.
+  assert.match(views, /\$\{dense \? '' : `<span class="addr-sub">/,
+    'dense still renders the displayName that the address parts already spell out');
+  for (const field of ['Latitude', 'Longitude', 'Accuracy', 'Last updated']) {
+    assert.ok(views.includes(`<dt>${field}</dt>`), `the location card no longer shows ${field}`);
+  }
+  for (const part of ['Road', 'Colony', 'City', 'PIN']) {
+    assert.ok(views.includes(`<span>${part}</span>`), `the address block no longer shows ${part}`);
+  }
+});
+
 test('the location card is sized by its column, not by the window', () => {
   // This card only ever renders in a column capped at 360px — the dashboard's
   // right stack and the live map's rail. It used to switch its 4-tile grid on
