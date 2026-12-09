@@ -210,6 +210,41 @@ test('the live map fills the window instead of leaving an empty strip', () => {
     'the member list does not absorb the leftover rail height, leaving a gap');
 });
 
+test('the location card is sized by its column, not by the window', () => {
+  // This card only ever renders in a column capped at 360px — the dashboard's
+  // right stack and the live map's rail. It used to switch its 4-tile grid on
+  // `@media (min-width: 640px)`, a viewport query, so on any desktop screen it
+  // went four-across inside ~284px of card body: 63.5px per tile, 39.5px of text
+  // room for a coordinate that needs ~78px and a label that needs ~86px. Every
+  // value was clipped by that element's own `text-overflow: ellipsis`.
+  //
+  // A viewport query cannot answer a question about a 320px column, so the rule
+  // must now be container-based. Assert the absence of the bad rule and the
+  // presence of the good one — a stray `@media` reintroducing 4 columns is the
+  // exact regression this guards.
+  const noComments = app.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  const viewportFour = noComments.match(/@media[^{]*\{[^}]*\.loc-grid[^}]*\}/g) || [];
+  assert.equal(viewportFour.length, 0,
+    'the location grid switches columns on a viewport query, but it only ever lives in a <=360px column');
+
+  assert.match(noComments, /\.loc-grid \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
+    'the location grid must default to two columns, which is what fits 284px');
+
+  // The container must be declared, or the @container rule never matches.
+  assert.match(noComments, /\{[^}]*container-type: inline-size/,
+    'nothing declares a container, so the container query for 4 tiles can never match');
+  assert.match(noComments, /@container \(min-width: 560px\)[\s\S]{0,200}?\.loc-grid/,
+    'the 4-column layout is not gated on container width');
+
+  // The address parts read as one sentence when inline; the label must be a
+  // caption above its value, one part per row.
+  assert.match(noComments, /\.addr-parts \{[^}]*grid-template-columns: 1fr/,
+    'the address parts are still an inline wrap, which reads as one run-on sentence');
+  assert.match(noComments, /\.addr-part span \{[^}]*text-transform: uppercase/,
+    'the address label is not styled as a caption');
+});
+
 test('the dashboard grows to fill a tall window but never crushes the map', () => {
   // The dashboard is content-sized, which fails in both directions: too short and
   // it leaves a band of empty page under the footer, too tall and the footer is
