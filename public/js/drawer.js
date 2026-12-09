@@ -109,14 +109,14 @@ export function bindDrawer(doc, win, { isMobile }) {
 
   // The hamburger. Toggles, because the drawer no longer covers it — it starts
   // below the header, so the button stays visible and usable while open.
+  //
+  // The `isMobile()` guard matters on a desktop: there the sidebar is a
+  // permanent column, and toggling `.open` on it would hide it entirely. The
+  // breakpoint is read here rather than assumed, because this module is also
+  // driven by tests and by harnesses with no real viewport.
   on(button, 'click', (event) => {
     event.stopPropagation();
-    if (!isMobile()) {
-      // On a desktop the sidebar is a permanent column, not a drawer. The
-      // button is hidden there, but a keyboard user can still reach a
-      // display:none element's handler in some browsers.
-      return;
-    }
+    if (!isMobile()) return;
     toggleDrawer(doc);
   });
 

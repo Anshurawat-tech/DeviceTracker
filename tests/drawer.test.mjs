@@ -8,6 +8,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -209,4 +210,33 @@ test('binding twice does not double-handle a click', () => {
   bind(document, window);
   document.getElementById('btn-sidebar').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
   assert.equal(drawer.isDrawerOpen(document), true);
+});
+
+test('the open drawer never covers the button that closes it', () => {
+  // The reported bug: "clicking it opens, clicking again does not hide".
+  // The button *was* toggling correctly — drawer.test.mjs proved that — but once
+  // the drawer was open the button sat underneath it, so the second click landed
+  // on the drawer panel instead. The module was right and the geometry was wrong,
+  // which is why this test reads CSS rather than behaviour.
+  const css = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
+  const mobile = css.slice(css.indexOf('@media (max-width: 1023px)'));
+  const noComments = mobile.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  // The drawer must start below the header, not at the top of the viewport.
+  const drawer = noComments.match(/\.sidebar \{([^}]*)\}/);
+  assert.ok(drawer, 'no mobile .sidebar rule');
+  assert.ok(!/(^|[\s;{])top: 0\s*;/.test(drawer[1]),
+    'the drawer is pinned to top: 0, so it covers the header button that toggles it');
+  assert.match(drawer[1], /top: calc\(var\(--header-h\)/,
+    'the drawer does not start below the header');
+
+  // The scrim must leave the header uncovered for the same reason.
+  const scrim = noComments.match(/body\.sidebar-open::after \{([^}]*)\}/);
+  assert.ok(scrim, 'no scrim rule');
+  assert.ok(!/inset: 0\s*;/.test(scrim[1]),
+    'the scrim covers the whole viewport including the header, so it eats the close click');
+
+  // And the header must be lifted above the scrim while the drawer is open.
+  assert.match(noComments, /body\.sidebar-open \.app-header \{ z-index: 70/,
+    'the header is below the scrim (z 55) when the drawer opens, so its button is visible but not clickable');
 });
