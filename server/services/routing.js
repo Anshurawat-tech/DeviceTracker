@@ -126,6 +126,34 @@ export async function profiles({ force = false } = {}) {
   return available;
 }
 
+/**
+ * Read a traffic level off a route, if the engine provided one.
+ *
+ * Kept deliberately permissive and deliberately silent: any of `traffic`,
+ * `congestion`, or an annotations array of per-segment congestion levels is
+ * understood, and everything else returns undefined so the UI can say it does
+ * not know. There is no default, because a default would be an invention.
+ */
+export function normaliseTraffic(route) {
+  if (!route) return undefined;
+  const direct = route.traffic || route.congestion;
+  if (typeof direct === 'string') {
+    const v = direct.toLowerCase();
+    if (['light', 'low', 'clear', 'free'].includes(v)) return 'light';
+    if (['medium', 'moderate'].includes(v)) return 'medium';
+    if (['heavy', 'high', 'severe', 'jam'].includes(v)) return 'heavy';
+    return undefined;
+  }
+  // A congestion annotation per segment, as an engine with live data would give.
+  const anno = route.annotation?.congestion;
+  if (Array.isArray(anno) && anno.length) {
+    const rank = { low: 0, moderate: 1, heavy: 2, severe: 3 };
+    const worst = anno.reduce((acc, v) => Math.max(acc, rank[v] ?? 0), 0);
+    return ['light', 'medium', 'heavy', 'heavy'][worst];
+  }
+  return undefined;
+}
+
 /** Normalise one OSRM step into the shape the UI renders. */
 function normalizeStep(step) {
   const m = step.maneuver || {};
@@ -286,11 +314,22 @@ export async function planRoute({ from, to, profile }) {
     .filter((s) => s.distance > 0 || s.type === 'arrive')
     .map((s) => ({ ...s, instruction: instruction(s) }));
 
+  // Traffic, but only when the engine actually reports it.
+  //
+  // OSRM computes on the road network's speed limits, not on the state of the
+  // road right now, so it has nothing to say here and this stays undefined. An
+  // engine that does report it (a hosted matrix, or a self-hosted OSRM with live
+  // speeds) can set `routes[0].traffic` or per-annotation congestion and it will
+  // flow through to the panel unchanged. `undefined` is deliberate: the UI says
+  // "not live" rather than inventing a congestion band a user would plan around.
+  const traffic = normaliseTraffic(best);
+
   const value = {
     profile: mode,
     profileLabel: TRAVEL_MODES[mode].label,
     distance: Math.round(best.distance),
     duration: Math.round(best.duration),
+    traffic,
     // Straight-line distance is worth returning: when the route is 4x longer
     // than the straight line, the user is looking at a bridge or a river.
     straightLine: Math.round(straightLine),
