@@ -155,8 +155,13 @@ test('the live map fills the window instead of leaving an empty strip', () => {
   // 1. Two columns on desktop: map flexible, rail fixed.
   const wide = app.match(/@media \(min-width: 900px\) \{\s*\/\*[^*]*\*\/\s*\.map-layout \{ ([^}]*)\}/);
   assert.ok(wide, 'no desktop breakpoint for .map-layout');
-  assert.match(wide[1], /grid-template-columns: minmax\(0, 1fr\) minmax\(300px, 360px\)/,
-    'the map and the rail are not two columns on desktop');
+  // The rail width is asserted as a range, not a fixed pair: it was widened from
+  // 300-360 to 380-440 so the location card's three actions fit on one line and
+  // member names stop truncating. A hardcoded pair here fails on every deliberate
+  // change to the split, which is not what this assertion is about.
+  const cols = wide[1].match(/grid-template-columns: minmax\(0, 1fr\) minmax\((\d+)px, (\d+)px\)/);
+  assert.ok(cols, 'the map and the rail are not two columns on desktop');
+  assert.ok(Number(cols[1]) >= 380, `the rail collapsed to ${cols[1]}px, which overflows the location actions`);
 
   // 2. The base rule must have a definite height, not merely a max-height. This is
   //    what the shell and the rail are percentage-sized and stretched against.
@@ -208,6 +213,75 @@ test('the live map fills the window instead of leaving an empty strip', () => {
   assert.match(app, /\.map-rail \{[^}]*overflow-y: auto/, 'the rail does not scroll internally');
   assert.match(app, /\.map-rail-members \{[^}]*flex: 1 1 auto/,
     'the member list does not absorb the leftover rail height, leaving a gap');
+});
+
+test('the route line is a solid blue line, not a dotted trail', () => {
+  // `dashArray: '1 8'` is a 1px dash every 8px: a row of dots. On a map that
+  // reads as footprints or a breadcrumb of where someone has already been, which
+  // is the opposite of what a route to a target means. Same for MapLibre's
+  // `'line-dasharray': [0.2, 2]`.
+  const route = fs.readFileSync(path.join(ROOT, 'public/js/route-ui.js'), 'utf8');
+  // Strip both comment styles: a comment *explaining* why the dash was wrong
+  // must not read as a dash declaration. That false positive has cost this
+  // suite a round before, in the CSS.
+  const noComments = route
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
+
+  assert.ok(!/dashArray/.test(noComments),
+    'the Leaflet route line is still dashed/dotted');
+  assert.ok(!/line-dasharray/.test(noComments),
+    'the MapLibre route line is still dashed/dotted');
+
+  // Blue core, white casing, soft halo — three layers on each engine.
+  assert.match(noComments, /drawLeafletRoute\(L, map, route, \{ color = '#2563eb'/,
+    'the Leaflet route is not the solid blue core colour');
+  assert.match(noComments, /return \{ halo, casing, line \}/,
+    'the Leaflet route has no white casing, so it disappears on a dark basemap');
+  assert.match(noComments, /for \(const layer of \[drawn\.halo, drawn\.casing, drawn\.line\]\)/,
+    'the casing layer is never removed, so the next route leaves a white line behind');
+
+  // MapLibre: all three layers added, all three removed.
+  for (const id of ['-halo', '-casing', 'LAYER_LINE,']) {
+    assert.ok(noComments.includes(id), `the MapLibre stack is missing its ${id} layer`);
+  }
+  assert.match(noComments, /for \(const id of \[`\$\{LAYER_LINE\}-halo`, `\$\{LAYER_LINE\}-casing`, LAYER_LINE\]\)/,
+    'MapLibre clears only some of its route layers');
+
+  // The panel reports the time, and says honestly what it knows about traffic.
+  assert.match(noComments, /export function trafficStrip/,
+    'the route panel has no time/traffic summary');
+  assert.match(noComments, /not live/, 'the panel claims live traffic the engine cannot provide');
+  assert.match(noComments, /Traffic does not apply/,
+    'the panel shows a traffic band for walking and cycling, where it means nothing');
+});
+
+test('the dashboard no longer offers to install the app', () => {
+  // The install prompt was a card in the dashboard's right column. The same
+  // action stays in Account settings; the dashboard reads as the family state,
+  // not a changelog of ways to install.
+  const views = fs.readFileSync(path.join(ROOT, 'public/js/views.js'), 'utf8');
+  assert.ok(!/overview-install/.test(views),
+    'the dashboard still renders the install card');
+  assert.ok(!/Install FamilyCircle/.test(views),
+    'the dashboard still advertises installing the app');
+  // ...but the capability must still exist somewhere.
+  assert.match(views, /action: 'open-install'/,
+    'installing the app is no longer offered anywhere');
+});
+
+test('the live map gives the rail a real width', () => {
+  // The rail holds two cards. At 300-360px it was the map that took every spare
+  // pixel, and the location card's three actions did not fit on one line.
+  const noComments = app.replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = noComments.match(/\.map-layout \{ grid-template-columns: minmax\(0, 1fr\) minmax\((\d+)px, (\d+)px\)/);
+  assert.ok(rule, 'the map/rail split is not the expected two-column grid');
+  const min = Number(rule[1]);
+  assert.ok(min >= 380, `the rail collapses to ${min}px, which the location actions overflow`);
+  // Scoped to .map-layout: the dashboard's own .grid-dash is also 300-360px, and
+  // that column holds different cards with different content.
+  assert.ok(!/\.map-layout \{[^}]*minmax\(300px, 360px\)/.test(noComments),
+    'the map rail is still 300-360px');
 });
 
 test('the live map rail gives its leftover height to the member list', () => {

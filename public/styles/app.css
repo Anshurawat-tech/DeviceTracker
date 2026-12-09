@@ -1777,6 +1777,30 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
   background: rgba(var(--accent-rgb), 0.16); color: var(--wine-bright);
 }
 .route-badge .icon { width: 17px; height: 17px; }
+/* The time + traffic strip. Four tones, and none of them is invented: see
+   trafficStrip() in route-ui.js for why "not live" is a state and not a lie.
+   The dot carries the colour so the text stays readable in all three themes —
+   amber-on-amber was the version that failed Bloom. */
+.route-traffic {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  margin-top: 8px; padding: 7px 10px; border-radius: var(--radius-sm);
+  background: var(--bg-2); border: 1px solid var(--border-soft);
+  font-size: 0.8rem;
+}
+.route-traffic strong { font-size: 0.92rem; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.route-traffic-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; background: var(--text-3); }
+.route-traffic-label { color: var(--text-2); }
+.route-traffic-eta { margin-left: auto; color: var(--text-3); font-size: 0.76rem; font-variant-numeric: tabular-nums; }
+.route-traffic[data-tone="clear"] .route-traffic-dot { background: var(--green); }
+.route-traffic[data-tone="medium"] .route-traffic-dot { background: var(--amber); }
+.route-traffic[data-tone="heavy"] .route-traffic-dot { background: var(--red); }
+.route-traffic[data-tone="typical"] .route-traffic-dot {
+  background: var(--blue);
+  /* Hollow, because "typical" is an estimate and solid means measured. */
+  box-shadow: inset 0 0 0 2px var(--bg-2);
+}
+.route-traffic[data-tone="na"] .route-traffic-dot { background: var(--border-strong); }
+
 .route-notes { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 7px; }
 .route-fresh { font-size: 0.72rem; color: var(--green-bright); font-weight: 600; }
 .route-stale { font-size: 0.72rem; color: var(--amber-ink); font-weight: 600; }
@@ -2196,8 +2220,11 @@ body.is-offline .offline-bar { display: flex; }
 
 @media (min-width: 900px) {
   /* The map is the flexible column; the rail is fixed. Extra width belongs to the
-     map, and 360px is already enough for a key/value block and a list of rows. */
-  .map-layout { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); --map-gap: 16px; }
+     map, and the rail is now wide enough to be the wider of the two at laptop
+     widths — the rail holds the location card and the member list, and at 300-360
+     it was the map that took everything spare. 380-440 is where the member rows
+     stop truncating names and the location actions fit on one line. */
+  .map-layout { grid-template-columns: minmax(0, 1fr) minmax(380px, 440px); --map-gap: 16px; }
 }
 
 /* The stage and the card are plain blocks whose height comes from the grid row,
@@ -2283,8 +2310,21 @@ body.is-offline .offline-bar { display: flex; }
 }
 /* Three actions on one row. At this width "Center map" and "Refresh address" are
    the ones that wrap, and each wrapped row costs 36px + gap. */
-.card-dense .card-body > .row { margin-top: 10px; gap: 6px; flex-wrap: nowrap; }
-.card-dense .card-body > .row .btn { padding: 0 9px; font-size: 0.78rem; }
+/* Three actions on one row, and they fit rather than overflow. `nowrap` with a
+   fixed-size button was my earlier shortcut, and it clipped: at a 320px rail the
+   row needs ~285px for "Stop sharing" + "Center map" + "Refresh address" and had
+   ~250. The buttons now shrink and drop their icons before the label ellipsises,
+   so the row stays one line at any rail width and the text stays readable. */
+.card-dense .card-body > .row {
+  margin-top: 10px; gap: 5px; flex-wrap: nowrap; align-items: stretch;
+}
+.card-dense .card-body > .row .btn {
+  flex: 1 1 auto; min-width: 0;
+  padding: 0 7px; font-size: 0.76rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  justify-content: center;
+}
+.card-dense .card-body > .row .btn .icon { flex: 0 0 auto; width: 13px; height: 13px; }
 .card-dense .card-body > .row .btn .icon { width: 14px; height: 14px; }
 
 .map-rail-members {

@@ -150,10 +150,9 @@ export function myPosition() {
    `compact` drops the boilerplate paragraph at the bottom.
    
    `grow` marks this as the card that absorbs leftover height in the dashboard's
-   right column. It is a data attribute rather than a positional selector: the
-   install card is conditionally rendered *after* this one, so any `:last-child`
-   or `:last-of-type` rule silently stops matching depending on whether the
-   install prompt fires.
+   right column. It is a data attribute rather than a positional selector, so
+   inserting or removing a sibling (the install card used to sit after this one)
+   cannot silently break which card grows.
 
    `dense` is the live map's rail. That column is ~616px tall at 1280x800 and
    holds two cards, so the location card cannot afford to be 475px of it — the
@@ -435,12 +434,6 @@ export function renderOverview(root) {
         ${pendingCard()}
         ${sharingControlCard({ variant: 'compact' })}
         ${currentLocationCard({ compact: true, grow: true })}
-        <div class="install-card" id="overview-install" hidden>
-          <span class="stat-icon purple">${icon('download')}</span>
-          <div class="grow"><strong style="font-size:.9rem">Install FamilyCircle</strong>
-            <p class="tiny muted">Add it to your home screen for a full-screen, app-like experience.</p></div>
-          <button class="btn btn-sm btn-outline" type="button" data-action="open-install">Install</button>
-        </div>
       </div>
     </div>
     <div class="card dash-foot">
@@ -455,11 +448,6 @@ export function renderOverview(root) {
     </div>`;
   attachMap(document.getElementById('overview-map-slot'));
   requestAnimationFrame(() => updateMapData());
-  const installCard = document.getElementById('overview-install');
-  const browserMode = typeof window.matchMedia === 'function'
-    ? window.matchMedia('(display-mode: browser)').matches
-    : true;
-  if (installCard && (state.installPrompt || browserMode)) installCard.hidden = false;
 }
 
 function renderMapHint() {
