@@ -137,6 +137,14 @@
   --pin-host: #b14a6d;
 
   --grad-primary: linear-gradient(135deg, var(--accent) 0%, var(--accent-deep) 100%);
+  /* The primary button's fill is its own token, separate from --grad-primary.
+     On Midnight it is the wine gradient; on Daylight it is graphite (see the
+     Daylight block). They are separate because --grad-primary also paints the
+     "Circle" wordmark and the numbered steps in the auth card, and those are
+     brand marks rather than controls — darkening the token would have made the
+     logo a black smear on paper along with the button. */
+  --grad-btn: var(--grad-primary);
+  --btn-glow: var(--wine-glow);
 
   --grad-green: linear-gradient(135deg, #2f7d61 0%, #3f9e7a 100%);
   --grad-danger: linear-gradient(135deg, #a83232 0%, #e05252 100%);
@@ -367,6 +375,16 @@
   --card-veil: rgba(255, 253, 249, 0.94);
   --card-veil-2: rgba(247, 243, 236, 0.97);
   --grad-primary: linear-gradient(135deg, #a02c46 0%, #8a2340 100%);
+  /* The primary button on paper is graphite, not wine. On a pale page the wine
+     fill competed with the wine text links that sit right beside it — two deep
+     reds at two sizes, doing two different jobs. Graphite separates the control
+     from the links, and it is the darkest thing on the page, which is what a
+     primary action should be. White text on it measures 16.7:1.
+
+     It is the same ink as --text, so the button and the heading above it are
+     drawn from one colour rather than two that nearly match. */
+  --grad-btn: linear-gradient(135deg, #2b2520 0%, #171310 100%);
+  --btn-glow: rgba(23, 19, 16, 0.34);
   --grad-green: linear-gradient(135deg, #256a4c 0%, #2e7d5b 100%);
   --grad-danger: linear-gradient(135deg, #9b2828 0%, #c03434 100%);
   --mesh-3: rgba(160, 44, 70, 0.045);
@@ -816,8 +834,12 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .btn:disabled, .btn[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
 .btn .icon { width: 18px; height: 18px; }
 
-.btn-primary { background: var(--grad-primary); border-color: transparent; color: var(--on-accent); box-shadow: 0 8px 20px -10px var(--wine-glow); }
-.btn-primary:hover { filter: brightness(1.08); background: var(--grad-primary); }
+.btn-primary { background: var(--grad-btn); border-color: transparent; color: var(--on-accent); box-shadow: 0 8px 20px -10px var(--btn-glow); }
+/* brightness() would lift a graphite fill toward grey and drain the contrast;
+   darkening on hover keeps the button reading as "pressed in", not "washed
+   out", and it works for both themes because both fills are darker at the deep
+   end. */
+.btn-primary:hover { filter: brightness(0.92); background: var(--grad-btn); }
 .btn-green { background: var(--grad-green); border-color: transparent; color: var(--on-accent); box-shadow: 0 8px 20px -10px rgba(var(--green-rgb), 0.8); }
 .btn-green:hover { filter: brightness(1.06); background: var(--grad-green); }
 .btn-danger { background: rgba(var(--red-rgb), 0.12); border-color: rgba(var(--red-rgb), 0.42); color: var(--red-ink); }

@@ -234,3 +234,64 @@ test('no view still refers to a theme picker that no longer exists', () => {
     assert.doesNotMatch(src, /renderThemePickerSheet/, `${file} still calls the removed picker`);
   }
 });
+
+/* -------------------------------------------------------------- primary button */
+
+const themeBlock = (name) => {
+  const marker = name === 'midnight' ? ':root {' : `[data-theme='${name}'] {`;
+  const start = css.indexOf(marker);
+  const block = css.slice(start);
+  return block.slice(0, block.indexOf('\n}'));
+};
+
+test('the primary button is graphite on paper and wine at night', () => {
+  // On Daylight the wine fill competed with the wine text links beside it: two
+  // deep reds at two sizes doing two jobs. Graphite is the darkest thing on a
+  // pale page, which is what a primary action should be.
+  const day = themeBlock('daylight');
+  const night = themeBlock('midnight');
+
+  assert.match(day, /--grad-btn:\s*linear-gradient\([^)]*#2b2520/i,
+    'the Daylight primary button is not the graphite fill');
+  // Midnight keeps the wine fill it has always had: the dark theme was not part
+  // of this request, and a graphite button on near-black would disappear.
+  assert.match(night, /--grad-btn:\s*var\(--grad-primary\)/,
+    'Midnight\'s button fill changed, and the dark theme was not part of the request');
+});
+
+test('the button fill is not the same token as the wordmark', () => {
+  // --grad-primary paints the "Circle" in the logo and the numbered step
+  // badges. Pointing those at graphite would have turned the logo into a black
+  // smear along with the button, which is why the button got its own token.
+  assert.match(css, /\.brand-name span \{[^}]*var\(--grad-primary\)/,
+    'the wordmark stopped using the brand gradient');
+  assert.doesNotMatch(css, /--grad-primary:\s*linear-gradient\([^)]*#2b2520/i,
+    'the brand gradient itself was darkened, so the logo went with it');
+});
+
+test('white text on the graphite button clears AA with room to spare', () => {
+  const lum = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a, b) => {
+    const [x, y] = [lum(a), lum(b)];
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  // Read the ends out of the stylesheet rather than hard-coding them, so the
+  // contrast check follows the palette if the graphite is ever retuned.
+  const grad = themeBlock('daylight').match(/--grad-btn:\s*linear-gradient\([^)]*\)/)[0];
+  const ends = [...grad.matchAll(/#([0-9a-f]{6})/gi)].map((m) => `#${m[1]}`);
+  assert.ok(ends.length >= 2, 'the button fill is no longer a two-stop gradient');
+  // Both ends must carry the label, not just the lighter one.
+  for (const end of ends) {
+    const r = ratio(end, '#ffffff');
+    assert.ok(r >= 4.5, `white on ${end} is ${r.toFixed(2)}:1, below AA for button text`);
+  }
+  // And the button must stand off the page it sits on.
+  const against = ratio(ends[0], '#f7f3ec');
+  assert.ok(against >= 3, `the button fill is only ${against.toFixed(2)}:1 against the page`);
+});
