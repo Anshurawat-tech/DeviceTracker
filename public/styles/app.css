@@ -1,16 +1,17 @@
 /* ============================================================================
    FamilyCircle — design system
-   Two themes, one token set. "Midnight" is the default: near-black surfaces
-   stepping up a grey ramp, near-white type, wine accent. "Soft" is a light
-   theme built from blue, purple and white — lavender-tinted paper, blue for
-   structure, purple taking over the wine role.
+   One design, two lights. "Midnight" is the default: near-black surfaces
+   stepping up a grey ramp, near-white type, wine accent. "Daylight" is the
+   same brand with the lights on — warm paper surfaces, graphite type, and the
+   same wine accent deepened until it can carry text on paper. They are a
+   day/night pair, not two products: there is no second hue anywhere.
 
    Nothing below the token blocks hard-codes a palette colour, because a rule
    that does will look right in one theme and broken in the other. Components
    read tokens only; a theme swaps tokens, never rules.
 
-   The switch is [data-theme] on <html>, set before first paint by an inline
-   script in index.html so a soft-theme user never sees a dark flash.
+   The switch is [data-theme] on <html>, set before first paint by a blocking
+   script in <head> so a daylight user never sees a dark flash.
    Mobile-first: every layout starts single column and grows at breakpoints.
    ========================================================================== */
 
@@ -239,101 +240,89 @@
 }
 
 /* ============================================================================
-   Theme: Soft — blue, purple and white
+   Theme: Daylight — the same brand, with the lights on
    ----------------------------------------------------------------------------
-   Not a light-mode afterthought. The three colours have different jobs:
+   A day/night pair, not two products. Three colours, each with one job:
 
-     white   the paper. Surfaces step *up* from #f7f7ff to pure white, so cards
-             lift off the page instead of sinking into it.
-     blue    structure. Borders, dividers, placeholders, the map frame.
-     purple  the accent, inheriting wine's role (primary buttons, focus, links).
+     paper   the page. Surfaces step *up* from warm off-white to pure white, so
+             cards lift off the page rather than sinking into it.
+     ink     graphite, not black. Pure black on warm paper reads as a printout;
+             #221d17 keeps the paper's warmth in the text as well as the ground.
+     wine    the accent, straight from Midnight (#a02c46), darkened from the
+             screen's #8e2c48 until it carries body text on paper.
 
-   Tinted rather than neutral: the paper is lavender-leaning (#f7f7ff), the
-   borders are blue-leaning, and the accent pools in the mesh are violet. That
-   mixture is what keeps it soft instead of clinical.
+   Warm rather than neutral, deliberately. The previous light theme was
+   lavender-leaning (#f7f7ff) with blue structure and a violet accent — a
+   second brand sharing this layout. Daylight has no hue that Midnight does not
+   already have: the only thing that changes between the two is the light.
 
-   Every status colour is re-tinted for a light background. The dark theme's
-   bright inks (#7ddcb4 mint, #f2d29b sand) are unreadable on white, so Soft
-   uses deep inks with a wash behind them.
+   Every status colour is re-tinted for paper. Midnight's bright inks (#7ddcb4
+   mint, #f2d29b sand) are unreadable on a pale ground, so this uses deep inks
+   with a wash behind them. Shadows are warm brown-grey for the same reason a
+   blue-tinted shadow on cream looks like dirt.
    ========================================================================== */
-[data-theme='soft'] {
+[data-theme='daylight'] {
   color-scheme: light;
 
-  /* Paper steps up to white. --field sits *above* the page here because on a
-     light theme an input is a recessed white box, not a dark well. */
-  --bg: #f7f7ff;
-  --bg-2: #f1f1fb;
-  --surface: #ffffff;
-  --surface-2: #fafaff;
-  --surface-3: #f0f0fa;
-  --surface-hover: #e8e8f6;
-
-  --border: #e2e2f2;
-  --border-soft: #eaeaf6;
-  --border-strong: #cdcde8;
-
-  --text: #1a1a2e;
-  --text-2: #4a4a70;
-  --text-3: #6b6b90;
-
+  /* Paper, not screen-white. Midnight's brand seen in daylight: warm off-white
+     surfaces, graphite text, and the same wine accent — darkened until it can
+     carry body text on paper (#a02c46 is 6.4:1 on --bg). Nothing blue survives:
+     the old Soft/Bloom palettes were saturated product colours, and this pair is
+     meant to read as one site with the lights on or off. */
+  --bg: #f7f3ec;
+  --bg-2: #f2ece2;
+  --surface: #fffdf9;
+  --surface-2: #fdf9f2;
+  --surface-3: #f4ede1;
+  --surface-hover: #ece3d4;
+  --border: #e4d9c8;
+  --border-soft: #efe7da;
+  --border-strong: #cdbea6;
+  --text: #221d17;
+  --text-2: #574d42;
+  --text-3: #6f6357;
   --ink: #ffffff;
-
-  --accent: #6d4aff;
-  /* Does double duty: accent *text* on white (link colour) and the lighter end
-     of the primary gradient as a fill under white text. #8b6cff failed the first
-     job at 3.69:1, so it sits at #6142e8 — 6.08:1 as text, 6.08:1 under white. */
-  --accent-bright: #6142e8;
-  --accent-deep: #5034c9;
-  --accent-soft: rgba(109, 74, 255, 0.10);
-  --accent-glow: rgba(109, 74, 255, 0.30);
-  --accent-rgb: 109, 74, 255;
-  --accent-bright-rgb: 97, 66, 232;
-  --trail: #6d3fc4;
-  --trail-rgb: 109, 63, 196;
-  --accent-2: #8b5cf6;
-  --accent-2-rgb: 139, 92, 246;
-  --accent-tint: #5034c9;
+  --accent: #a02c46;
+  --accent-bright: #8a2340;
+  --accent-deep: #6d1b31;
+  --accent-soft: rgba(160, 44, 70, 0.09);
+  --accent-glow: rgba(160, 44, 70, 0.26);
+  --accent-rgb: 160, 44, 70;
+  --accent-bright-rgb: 138, 35, 64;
+  --trail: #8a3f6e;
+  --trail-rgb: 138, 63, 110;
+  --accent-2: #b04a5e;
+  --accent-2-rgb: 176, 74, 94;
+  --accent-tint: #7a1f38;
   --on-accent: #ffffff;
-
-  --wine: #6d4aff;
-  --wine-bright: #5034c9;
-  --wine-deep: #3f28a8;
+  --wine: #a02c46;
+  --wine-bright: #8a2340;
+  --wine-deep: #6d1b31;
   --wine-soft: var(--accent-soft);
   --wine-glow: var(--accent-glow);
-
-  /* The hue aliases resolve against Soft's own accent ramp. They cannot be left
-     to the :root values: an alias is substituted where it is *defined*, so
-     --blue would keep pointing at Midnight's var(--accent) = wine. */
   --blue: var(--accent);
   --blue-bright: var(--accent-bright);
   --blue-deep: var(--accent-deep);
-
   --purple-bright: var(--accent-bright);
-
-  --green: #0f8a6a;
-  --green-bright: #0b7358;
-  --green-rgb: 15, 138, 106;
-
-  --green-ink: #0b7358;
-  --amber: #b07800;
-  --amber-rgb: 176, 120, 0;
-
-  --amber-ink: #8a5d00;
-
-  --red: #d6303c;
-  --red-rgb: 214, 48, 60;
-
-  --red-ink: #b0242f;
-
-  --scrim: rgba(255, 255, 255, 0.82);
-  --scrim-2: rgba(255, 255, 255, 0.94);
-  --scrim-3: rgba(250, 250, 255, 0.70);
-  --tint-hover: rgba(109, 74, 255, 0.06);
-  --tint-hover-strong: rgba(109, 74, 255, 0.14);
-  --hairline: rgba(109, 74, 255, 0.10);
-  --bevel: rgba(255, 255, 255, 0.9);
+  --green: #2e7d5b;
+  --green-bright: #256a4c;
+  --green-rgb: 46, 125, 91;
+  --green-ink: #1f5c42;
+  --amber: #8a6208;
+  --amber-rgb: 138, 98, 8;
+  --amber-ink: #6d4c05;
+  --red: #c03434;
+  --red-rgb: 192, 52, 52;
+  --red-ink: #9b2828;
+  --scrim: rgba(255, 253, 249, 0.84);
+  --scrim-2: rgba(255, 253, 249, 0.95);
+  --scrim-3: rgba(250, 246, 239, 0.72);
+  --tint-hover: rgba(160, 44, 70, 0.055);
+  --tint-hover-strong: rgba(160, 44, 70, 0.13);
+  --hairline: rgba(160, 44, 70, 0.09);
+  --bevel: rgba(255, 255, 255, 0.92);
   --marker-ring: #ffffff;
-  --globe-sea: #eef0ff;
+  --globe-sea: #f0eadf;
   --bubble-core: rgba(255, 255, 255, 0.96);
   --bubble-mid: rgba(255, 255, 255, 0.62);
   --bubble-fill: rgba(var(--accent-bright-rgb), 0.18);
@@ -341,319 +330,98 @@
   --bubble-spec: rgba(255, 255, 255, 0.98);
   --bubble-spec-2: rgba(255, 255, 255, 0.6);
   --bubble-rim: rgba(255, 255, 255, 0.55);
-
   --bubble-scan-glow: rgba(var(--accent-bright-rgb), 0.26);
-
-  --globe-land: #7b6bff;
-
-  --shadow-rgb: 60, 40, 130;
+  --globe-land: #c07488;
+  --shadow-rgb: 92, 72, 46;
   --shadow-sm: 0 1px 2px rgba(var(--shadow-rgb), 0.08);
   --shadow: 0 2px 4px rgba(var(--shadow-rgb), 0.06), 0 12px 28px -14px rgba(var(--shadow-rgb), 0.18);
   --shadow-lg: 0 4px 10px rgba(var(--shadow-rgb), 0.08), 0 30px 64px -26px rgba(var(--shadow-rgb), 0.22);
-
-  --scrollbar-thumb: #cdcde8;
-  --scrollbar-thumb-hover: #b6b6dd;
-  --selection-bg: rgba(109, 74, 255, 0.18);
-
-  --spin-rgb: 109, 74, 255;
-  --badge-gray-soft: rgba(107, 107, 144, 0.10);
-  --badge-gray-line: rgba(107, 107, 144, 0.20);
-
-  --map-frame: #e8ecf8;
-  --pin-self: #0b7358;
-  --pin-host: #6d4aff;
+  --scrollbar-thumb: #d8c9b4;
+  --scrollbar-thumb-hover: #c4b197;
+  --selection-bg: rgba(160, 44, 70, 0.18);
+  --spin-rgb: 160, 44, 70;
+  --badge-gray-soft: rgba(111, 99, 87, 0.10);
+  --badge-gray-line: rgba(111, 99, 87, 0.20);
+  --map-frame: #eee6d9;
+  --pin-self: #1f5c42;
+  --pin-host: #a02c46;
   --map-ctrl-invert: invert(0.45);
   --noise-blend: multiply;
   --noise-opacity: 0.35;
-  --backdrop: rgba(26, 26, 46, 0.42);
-  --shimmer: rgba(109, 74, 255, 0.10);
-  --ripple-rgb: 109, 74, 255;
-  --ripple-rgb-2: 139, 92, 246;
+  --backdrop: rgba(34, 29, 23, 0.42);
+  --shimmer: rgba(160, 44, 70, 0.09);
+  --ripple-rgb: 160, 44, 70;
+  --ripple-rgb-2: 176, 74, 94;
   --ripple-alpha: 0.30;
   --ripple-alpha-page: 0.14;
-  --field-bg: #ffffff;
-  --field-border: #8888cc;
-  --field-border-hover: #6d6dbe;
-  --field-disabled: #f6f6ff;
+  --field-bg: #fffdf9;
+  --field-border: #94826a;
+  --field-border-hover: #7d6b53;
+  --field-disabled: #f6f0e7;
   --tone-1: linear-gradient(135deg, #4f8dff, #2f5fd8);
   --tone-2: linear-gradient(135deg, #8b5cf6, #b47bff);
   --tone-3: linear-gradient(135deg, #12b886, #3fc1a8);
   --tone-4: linear-gradient(135deg, #f59e0b, #ef6c4a);
   --tone-5: linear-gradient(135deg, #e05fa8, #a76bf0);
   --tone-6: linear-gradient(135deg, #0ea5b7, #22b573);
-  --card-veil: rgba(255, 255, 255, 0.94);
-  --card-veil-2: rgba(252, 252, 255, 0.97);
-
-  --grad-primary: linear-gradient(135deg, #6d4aff 0%, #7554f0 100%);
-  --grad-green: linear-gradient(135deg, #0b7358 0%, #0f8a6a 100%);
-  --grad-danger: linear-gradient(135deg, #b0242f 0%, #d6303c 100%);
-
-  --mesh-3: rgba(109, 74, 255, 0.05);
-  --grad-mesh:
-    radial-gradient(900px 540px at 6% -8%, rgba(109, 74, 255, 0.12), transparent 62%),
-    radial-gradient(760px 520px at 98% 4%, rgba(56, 132, 255, 0.10), transparent 58%),
-    radial-gradient(820px 600px at 50% 108%, rgba(109, 74, 255, 0.05), transparent 66%);
-
-
-  /* --------------------------------------------------------- hologram rig
-     On a light page the light table cannot be the brightest thing in the room,
-     or every paragraph below it looks like a mistake. The desk stays a
-     *photographed* object — a slate tray on white paper — and the projection is
-     a cool blue-white, the colour of a phone held over a desk in daylight.
-     Amber survives only in the route and the ripple, where it means "movement"
-     rather than "the whole scene is warm". */
+  --card-veil: rgba(255, 253, 249, 0.94);
+  --card-veil-2: rgba(247, 243, 236, 0.97);
+  --grad-primary: linear-gradient(135deg, #a02c46 0%, #8a2340 100%);
+  --grad-green: linear-gradient(135deg, #256a4c 0%, #2e7d5b 100%);
+  --grad-danger: linear-gradient(135deg, #9b2828 0%, #c03434 100%);
+  --mesh-3: rgba(160, 44, 70, 0.045);
+  --grad-mesh: radial-gradient(900px 540px at 6% -8%, rgba(160, 44, 70, 0.10), transparent 62%),
+    radial-gradient(760px 520px at 98% 4%, rgba(196, 140, 80, 0.10), transparent 58%),
+    radial-gradient(820px 600px at 50% 108%, rgba(160, 44, 70, 0.045), transparent 66%);
   --holo-warm: #7a5b33;
   --holo-warm-rgb: 205, 166, 116;
-  --holo-cool: #33546f;
-  --holo-cool-rgb: 108, 152, 190;
-  --holo-room: rgba(232, 238, 246, 0.34);
-  --holo-room-edge: rgba(72, 106, 140, 0.16);
-  --holo-desk: #232831;
-  --holo-desk-2: #2e3541;
-  --holo-sheen: rgba(226, 242, 255, 0.06);
+  --holo-cool: #4a5568;
+  --holo-cool-rgb: 130, 141, 158;
+  --holo-room: rgba(238, 231, 219, 0.34);
+  --holo-room-edge: rgba(120, 100, 72, 0.16);
+  --holo-desk: #26221d;
+  --holo-desk-2: #322c25;
+  --holo-sheen: rgba(255, 246, 232, 0.06);
   --holo-grain: rgba(255, 255, 255, 0.026);
-  --holo-field: rgba(214, 236, 255, 0.12);
-  --holo-spill: rgba(190, 224, 255, 0.18);
-  --holo-glow: rgba(150, 200, 255, 0.15);
-  --holo-glass-a: rgba(150, 196, 240, 0.14);
-  --holo-glass-b: rgba(52, 66, 84, 0.44);
+  --holo-field: rgba(255, 240, 220, 0.12);
+  --holo-spill: rgba(255, 228, 190, 0.18);
+  --holo-glow: rgba(255, 214, 160, 0.15);
+  --holo-glass-a: rgba(240, 214, 178, 0.14);
+  --holo-glass-b: rgba(74, 66, 56, 0.44);
   --holo-glass-edge: rgba(255, 255, 255, 0.20);
-  --holo-glass-inner: rgba(170, 214, 255, 0.09);
-  --holo-shadow: rgba(28, 34, 48, 0.42);
-  --holo-grid: rgba(214, 236, 255, 0.13);
-  --holo-land: rgba(158, 208, 190, 0.18);
-  --holo-land-line: rgba(186, 224, 255, 0.13);
-  --holo-water: rgba(120, 190, 235, 0.24);
-  --holo-scan: rgba(226, 244, 255, 0.14);
-  --holo-beam: rgba(212, 236, 255, 0.20);
-  --holo-beam-core: rgba(246, 252, 255, 0.66);
-  --holo-route: rgba(255, 196, 128, 0.95);
-  --holo-route-glow: rgba(255, 178, 102, 0.30);
-  --holo-ghost: rgba(170, 216, 255, 0.60);
-  --holo-ripple: rgba(226, 246, 255, 0.9);
-  --holo-card-a: rgba(38, 46, 58, 0.60);
-  --holo-card-b: rgba(24, 30, 39, 0.72);
+  --holo-glass-inner: rgba(255, 232, 200, 0.09);
+  --holo-shadow: rgba(48, 40, 30, 0.42);
+  --holo-grid: rgba(255, 240, 220, 0.13);
+  --holo-land: rgba(190, 208, 168, 0.18);
+  --holo-land-line: rgba(224, 212, 186, 0.13);
+  --holo-water: rgba(150, 178, 196, 0.24);
+  --holo-scan: rgba(255, 246, 232, 0.14);
+  --holo-beam: rgba(255, 240, 216, 0.20);
+  --holo-beam-core: rgba(255, 252, 246, 0.66);
+  --holo-route: rgba(255, 178, 96, 0.95);
+  --holo-route-glow: rgba(255, 158, 72, 0.30);
+  --holo-ghost: rgba(255, 226, 186, 0.60);
+  --holo-ripple: rgba(255, 246, 232, 0.9);
+  --holo-card-a: rgba(48, 42, 35, 0.60);
+  --holo-card-b: rgba(32, 28, 23, 0.72);
   --holo-card-edge: rgba(255, 255, 255, 0.22);
-  --holo-card-edge-hot: rgba(232, 246, 255, 0.62);
+  --holo-card-edge-hot: rgba(255, 244, 226, 0.62);
   --holo-card-rim: rgba(255, 255, 255, 0.26);
   --holo-card-rim-hot: rgba(255, 255, 255, 0.42);
-  --holo-pill: rgba(16, 22, 30, 0.55);
+  --holo-pill: rgba(26, 22, 18, 0.55);
   --holo-pill-edge: rgba(255, 255, 255, 0.14);
-  --holo-text: #f4faff;
+  --holo-text: #fbf7f1;
   --holo-avatar-gloss: rgba(255, 255, 255, 0.45);
   --holo-edge: rgba(255, 255, 255, 0.12);
   --holo-edge-side: rgba(255, 255, 255, 0.06);
   --holo-edge-bright: rgba(255, 255, 255, 0.34);
-
 }
 
-/* ============================================================ Bloom =========
-   A third theme: the pink / magenta / white mixture from the brief. Warm paper,
-   hot-pink accent, deep plum ink — the same three-lightness accent ramp as the
-   other two so every component keeps its hover/active relationship.
+[data-theme='daylight'] .fc-marker .pin { border-color: var(--marker-ring); }
 
-   Contrast was the whole constraint. The pink that reads as "hot pink" on white
-   (#ff3d8b) is only 3.34:1, so it is used for *fills under white text only*,
-   never for text on paper. Text gets --accent-bright = #b8135c (6.39:1 on
-   white), and the gradient's light end stops at #d81b6c so white labels on the
-   primary button clear AA. Same rule the other themes follow: hues lift,
-   contrast does not move.
-   ========================================================================== */
-[data-theme='bloom'] {
-  color-scheme: light;
+[data-theme='daylight'] .app-header { backdrop-filter: blur(14px) saturate(1.15); }
 
-  --bg: #fff7fa;
-  --bg-2: #fdeff5;
-  --surface: #ffffff;
-  --surface-2: #fffafd;
-  --surface-3: #fbeaf1;
-  --surface-hover: #f7dfe9;
-
-  --border: #f2dbe6;
-  --border-soft: #f8eaf1;
-  --border-strong: #e3bfd0;
-
-  --text: #241018;
-  --text-2: #5a3a4a;
-  --text-3: #7d5a6b;
-
-  --ink: #ffffff;
-
-  /* The reference's hot pink is #e91e63, which is only 4.35:1 under white
-     text — just under AA, and this token *is* used as a fill behind white
-     labels (the active settings tab). #d81b6c is the same pink one notch
-     deeper: 4.89:1 under white, still unmistakably hot pink. The brighter
-     original survives as --pink for decoration that carries no text. */
-  --accent: #d81b6c;
-  --accent-bright: #b8135c;
-  --accent-deep: #8c0f46;
-  --accent-soft: rgba(216, 27, 108, 0.10);
-  --accent-glow: rgba(216, 27, 108, 0.30);
-  --accent-rgb: 216, 27, 108;
-  --accent-bright-rgb: 184, 19, 92;
-  --trail: #8a3f9e;
-  --trail-rgb: 138, 63, 158;
-  --accent-2: #c026a3;
-  --accent-2-rgb: 192, 38, 163;
-  --accent-tint: #8c0f46;
-  --on-accent: #ffffff;
-
-  --wine: #d81b6c;
-  --wine-bright: #b8135c;
-  --wine-deep: #8c0f46;
-  --wine-soft: var(--accent-soft);
-  --wine-glow: var(--accent-glow);
-
-  --blue: var(--accent);
-  --blue-bright: var(--accent-bright);
-  --blue-deep: var(--accent-deep);
-
-  --purple-bright: var(--accent-bright);
-
-  --green: #0f8a6a;
-  --green-bright: #0b7358;
-  --green-rgb: 15, 138, 106;
-
-  --green-ink: #0b7358;
-  --amber: #b07800;
-  --amber-rgb: 176, 120, 0;
-
-  --amber-ink: #8a5d00;
-
-  --red: #d6303c;
-  --red-rgb: 214, 48, 60;
-
-  --red-ink: #b0242f;
-
-  /* Chrome: white scrims, faintly rose, so frosted bars sit *over* the paper. */
-  --scrim: rgba(255, 255, 255, 0.84);
-  --scrim-2: rgba(255, 255, 255, 0.95);
-  --scrim-3: rgba(255, 250, 253, 0.72);
-  --tint-hover: rgba(216, 27, 108, 0.06);
-  --tint-hover-strong: rgba(216, 27, 108, 0.14);
-  --hairline: rgba(216, 27, 108, 0.10);
-  --bevel: rgba(255, 255, 255, 0.9);
-  --marker-ring: #ffffff;
-  --globe-sea: #fbe7f0;
-  --bubble-core: rgba(255, 255, 255, 0.96);
-  --bubble-mid: rgba(255, 255, 255, 0.60);
-  --bubble-fill: rgba(var(--accent-bright-rgb), 0.20);
-  --bubble-edge: rgba(var(--accent-rgb), 0.24);
-  --bubble-spec: rgba(255, 255, 255, 0.98);
-  --bubble-spec-2: rgba(255, 255, 255, 0.58);
-  --bubble-rim: rgba(255, 255, 255, 0.52);
-
-  --bubble-scan-glow: rgba(var(--accent-bright-rgb), 0.30);
-
-  --globe-land: #e0417f;
-
-  --shadow-rgb: 120, 20, 60;
-  --shadow-sm: 0 1px 2px rgba(var(--shadow-rgb), 0.08);
-  --shadow: 0 2px 4px rgba(var(--shadow-rgb), 0.06), 0 12px 28px -14px rgba(var(--shadow-rgb), 0.18);
-  --shadow-lg: 0 4px 10px rgba(var(--shadow-rgb), 0.08), 0 30px 64px -26px rgba(var(--shadow-rgb), 0.22);
-
-  --scrollbar-thumb: #e9c8d7;
-  --scrollbar-thumb-hover: #dcb0c5;
-  --selection-bg: rgba(216, 27, 108, 0.18);
-
-  --spin-rgb: 216, 27, 108;
-  --badge-gray-soft: rgba(125, 90, 107, 0.10);
-  --badge-gray-line: rgba(125, 90, 107, 0.20);
-
-  --map-frame: #f8e8ef;
-  --pin-self: #0b7358;
-  --pin-host: #d81b6c;
-  --map-ctrl-invert: invert(0.45);
-  --noise-blend: multiply;
-  --noise-opacity: 0.32;
-  --backdrop: rgba(36, 16, 24, 0.42);
-  --shimmer: rgba(216, 27, 108, 0.10);
-  --ripple-rgb: 216, 27, 108;
-  --ripple-rgb-2: 192, 38, 163;
-  --ripple-alpha: 0.28;
-  --ripple-alpha-page: 0.13;
-  --field-bg: #ffffff;
-  --field-border: #bd6a8c;
-  --field-border-hover: #a94d73;
-  --field-disabled: #fdf2f7;
-  --tone-1: linear-gradient(135deg, #4f8dff, #2f5fd8);
-  --tone-2: linear-gradient(135deg, #a855f7, #c026a3);
-  --tone-3: linear-gradient(135deg, #12b886, #3fc1a8);
-  --tone-4: linear-gradient(135deg, #f59e0b, #ef6c4a);
-  --tone-5: linear-gradient(135deg, #e05fa8, #a76bf0);
-  --tone-6: linear-gradient(135deg, #0ea5b7, #22b573);
-  --card-veil: rgba(255, 255, 255, 0.94);
-  --card-veil-2: rgba(255, 250, 253, 0.97);
-
-  --grad-primary: linear-gradient(135deg, #d81b6c 0%, #a3125c 100%);
-  --grad-green: linear-gradient(135deg, #0b7358 0%, #0f8a6a 100%);
-  --grad-danger: linear-gradient(135deg, #b0242f 0%, #d6303c 100%);
-
-  --mesh-3: rgba(216, 27, 108, 0.05);
-  --grad-mesh:
-    radial-gradient(900px 540px at 6% -8%, rgba(216, 27, 108, 0.12), transparent 62%),
-    radial-gradient(760px 520px at 98% 4%, rgba(192, 38, 163, 0.10), transparent 58%),
-    radial-gradient(820px 600px at 50% 108%, rgba(216, 27, 108, 0.05), transparent 66%);
-
-
-
-  /* --------------------------------------------------------- hologram rig
-     Bloom is warm-white paper with a hot pink accent. The table keeps the same
-     slate, but the light leans amber rather than sky blue: a projection in a
-     warm room, so the amber route and the cool glass do not fight the pink. */
-  --holo-warm: #6f5230;
-  --holo-warm-rgb: 198, 156, 108;
-  --holo-cool: #3b5570;
-  --holo-cool-rgb: 118, 156, 192;
-  --holo-room: rgba(240, 233, 226, 0.32);
-  --holo-room-edge: rgba(104, 84, 68, 0.16);
-  --holo-desk: #262129;
-  --holo-desk-2: #312a34;
-  --holo-sheen: rgba(255, 238, 224, 0.055);
-  --holo-grain: rgba(255, 255, 255, 0.022);
-  --holo-field: rgba(255, 236, 214, 0.12);
-  --holo-spill: rgba(255, 216, 178, 0.18);
-  --holo-glow: rgba(255, 200, 150, 0.16);
-  --holo-glass-a: rgba(170, 186, 214, 0.12);
-  --holo-glass-b: rgba(48, 46, 60, 0.44);
-  --holo-glass-edge: rgba(255, 250, 245, 0.18);
-  --holo-glass-inner: rgba(190, 210, 250, 0.08);
-  --holo-shadow: rgba(30, 24, 34, 0.44);
-  --holo-grid: rgba(220, 230, 255, 0.11);
-  --holo-land: rgba(150, 200, 168, 0.17);
-  --holo-land-line: rgba(200, 220, 255, 0.12);
-  --holo-water: rgba(116, 176, 224, 0.22);
-  --holo-scan: rgba(240, 236, 255, 0.12);
-  --holo-beam: rgba(255, 224, 184, 0.20);
-  --holo-beam-core: rgba(255, 246, 232, 0.64);
-  --holo-route: rgba(255, 198, 132, 0.94);
-  --holo-route-glow: rgba(255, 180, 108, 0.32);
-  --holo-ghost: rgba(186, 214, 252, 0.58);
-  --holo-ripple: rgba(230, 240, 255, 0.9);
-  --holo-card-a: rgba(40, 38, 48, 0.60);
-  --holo-card-b: rgba(26, 24, 31, 0.72);
-  --holo-card-edge: rgba(255, 248, 244, 0.20);
-  --holo-card-edge-hot: rgba(255, 240, 226, 0.60);
-  --holo-card-rim: rgba(255, 255, 255, 0.24);
-  --holo-card-rim-hot: rgba(255, 255, 255, 0.40);
-  --holo-pill: rgba(20, 17, 22, 0.55);
-  --holo-pill-edge: rgba(255, 250, 245, 0.13);
-  --holo-text: #fff7f0;
-  --holo-avatar-gloss: rgba(255, 255, 255, 0.45);
-  --holo-edge: rgba(255, 255, 255, 0.11);
-  --holo-edge-side: rgba(255, 255, 255, 0.055);
-  --holo-edge-bright: rgba(255, 255, 255, 0.32);
-
-}
-
-[data-theme='soft'] .fc-marker .pin,
-[data-theme='bloom'] .fc-marker .pin { border-color: var(--marker-ring); }
-
-[data-theme='soft'] .app-header,
-[data-theme='bloom'] .app-header { backdrop-filter: blur(14px) saturate(1.15); }
-
-[data-theme='soft'] .home-phone,
-[data-theme='bloom'] .home-phone { box-shadow: 0 46px 70px -34px rgba(var(--shadow-rgb), 0.35), 0 0 0 1px var(--border-strong); }
+[data-theme='daylight'] .home-phone { box-shadow: 0 46px 70px -34px rgba(var(--shadow-rgb), 0.35), 0 0 0 1px var(--border-strong); }
 
 *, *::before, *::after { box-sizing: border-box; }
 /* ------------------------------ crystal bubbles */
@@ -968,48 +736,48 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .settings-tab.is-active { color: var(--on-accent); background: var(--accent); }
 .settings-tab.is-active .icon { color: var(--on-accent); }
 
-/* Two cards, each showing its own palette so the choice is made by looking
-   rather than by reading. Swatch colours are inline styles from THEME_META
-   because they must show the *other* theme's colours, which tokens cannot do. */
-.theme-grid { display: grid; gap: 10px; grid-template-columns: 1fr; }
-@media (min-width: 560px) {
-  .theme-grid { grid-template-columns: 1fr 1fr; }
-  .theme-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* ---- day / night ---------------------------------------------------------
+   One switch between two icons, which is the whole control. The old version
+   was a grid of swatches — a comparison task where a preference was wanted.
+   Sun on the left, moon on the right, and the thumb travels between them.
+
+   The track is deliberately wider than the stock switch: at 42px the two ends
+   are 20px apart, which reads as a generic on/off rather than as day and
+   night. 64px gives each icon its own end to sit on. */
+.theme-switch-card {
+  display: flex; align-items: center; justify-content: center; gap: 16px;
+  padding: 22px 18px; margin: 2px 0 0;
+  border-radius: var(--radius); background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.theme-switch-ico {
+  display: grid; place-items: center; flex: 0 0 auto;
+  width: 34px; height: 34px; border-radius: 50%;
+  color: var(--text-3); background: var(--surface-3);
+  transition: color var(--dur) var(--ease), background var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.theme-switch-ico .icon { width: 18px; height: 18px; }
+/* Whichever end is *not* selected is the quiet one. `:has()` is progressive
+   here: without it both icons are simply quiet, which is not a broken state. */
+.theme-switch-card:has(input:not(:checked)) .theme-switch-ico:first-child,
+.theme-switch-card:has(input:checked) .theme-switch-ico:last-child {
+  color: var(--accent-bright); background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent-soft);
 }
 
-.theme-option {
-  display: flex; align-items: center; gap: 12px; text-align: left;
-  padding: 12px; border-radius: var(--radius);
-  background: var(--surface-2); border: 1px solid var(--border);
-  color: var(--text); transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease), transform var(--dur) var(--ease);
+.theme-switch { cursor: pointer; }
+.theme-switch .switch-track { width: 64px; height: 30px; }
+.theme-switch .switch-track::after {
+  width: 24px; height: 24px; top: 2px; left: 2px;
 }
-.theme-option:hover { border-color: var(--border-strong); background: var(--surface-3); }
-.theme-option:active { transform: scale(0.99); }
-.theme-option.is-active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.theme-option:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+.theme-switch input:checked + .switch-track::after { transform: translateX(34px); }
 
-.theme-swatch {
-  flex: 0 0 auto; display: flex; overflow: hidden;
-  width: 54px; height: 40px; border-radius: 10px;
-  border: 1px solid var(--border-strong);
+.theme-switch-state {
+  display: flex; flex-direction: column; gap: 1px; align-items: center;
+  margin: 12px 0 0; text-align: center;
 }
-.theme-swatch i { flex: 1; }
-
-.theme-option { position: relative; }
-.theme-option-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
-.theme-option-text strong { display: flex; align-items: center; gap: 5px; font-size: 0.92rem; }
-.theme-option-text strong .icon { width: 15px; height: 15px; color: var(--accent-bright); }
-.theme-option-text small { color: var(--text-3); font-size: 0.76rem; line-height: 1.35; }
-
-.theme-option-check {
-  flex: 0 0 auto; display: grid; place-items: center;
-  width: 22px; height: 22px; border-radius: 50%;
-  background: var(--accent); color: var(--on-accent);
-  visibility: hidden; scale: 0.7;
-  transition: scale var(--dur) var(--ease-spring), visibility var(--dur);
-}
-.theme-option-check .icon { width: 13px; height: 13px; }
-.theme-option.is-active .theme-option-check { visibility: visible; scale: 1; }
+.theme-switch-state strong { font-size: 0.92rem; }
+.theme-switch-state span { font-size: 0.78rem; color: var(--text-3); }
 
 .theme-sheet-foot {
   display: flex; align-items: center; gap: 7px;

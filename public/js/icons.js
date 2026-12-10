@@ -10,5 +10,5 @@ export const ICON_NAMES = [
   'plus', 'trash', 'clock', 'wifi', 'wifi-off', 'navigation', 'compass', 'info', 'key', 'smartphone',
   'monitor', 'share', 'globe', 'home', 'siren', 'message', 'arrow-left', 'edit', 'crown', 'server',
   'database', 'zap', 'maximize', 'heart', 'rotate', 'pause', 'play', 'external', 'road', 'mail',
-  'terminal', 'loader', 'palette',
+  'terminal', 'loader', 'palette', 'sun', 'moon',
 ];

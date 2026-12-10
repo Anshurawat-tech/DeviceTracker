@@ -257,7 +257,11 @@ test('the model re-themes: every colour is a token, not a literal', () => {
   for (const token of ['--holo-grid', '--holo-land', '--holo-water', '--holo-glass-edge',
     '--holo-warm-rgb', '--holo-pill', '--holo-route']) {
     const defs = appCss.match(new RegExp(`${token}:`, 'g')) || [];
-    assert.ok(defs.length >= 3, `${token} is not defined in every theme`);
+    // Two themes: Midnight and Daylight. Counted against the block count rather
+    // than a hardcoded 3, so this keeps meaning "in every theme" rather than
+    // "in the number of themes that existed when it was written".
+    const themeCount = (appCss.match(/^:root \{|^\[data-theme='[a-z-]+'\] \{/gm) || []).length;
+    assert.ok(defs.length >= themeCount, `${token} is defined ${defs.length}x but there are ${themeCount} themes`);
   }
 });
 
