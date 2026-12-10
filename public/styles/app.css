@@ -248,89 +248,124 @@
 }
 
 /* ============================================================================
-   Theme: Daylight — the same brand, with the lights on
+   Theme: Daylight — morning sky
    ----------------------------------------------------------------------------
-   A day/night pair, not two products. Three colours, each with one job:
+   Not Midnight with the lights on. Midnight is a dark studio; Daylight is the
+   view out of the window the morning after, and it is deliberately a different
+   *temperature*, not just a different lightness.
 
-     paper   the page. Surfaces step *up* from warm off-white to pure white, so
-             cards lift off the page rather than sinking into it.
-     ink     graphite, not black. Pure black on warm paper reads as a printout;
-             #221d17 keeps the paper's warmth in the text as well as the ground.
-     wine    the accent, straight from Midnight (#a02c46), darkened from the
-             screen's #8e2c48 until it carries body text on paper.
+   Three colours, each with one job:
 
-   Warm rather than neutral, deliberately. The previous light theme was
-   lavender-leaning (#f7f7ff) with blue structure and a violet accent — a
-   second brand sharing this layout. Daylight has no hue that Midnight does not
-   already have: the only thing that changes between the two is the light.
+     white    the page and the cards. True white, not the warm paper this theme
+              used to be: morning light is bright and even, and a paper tint
+              made the blue beside it look dirty.
+     sky      the accent. #0369a1 is the deepest readable sky blue — the bright
+              #38bdf8 that people picture measures 2.14:1 on white, which is
+              decoration, not a link colour. So the sky appears twice: deep as
+              type and actions, light as fills and swashes.
+     yellow   the sun. #facc15 as a highlight wash behind state that needs
+              attention. It is NEVER text and never carries white text: white on
+              it is 1.53:1, and looks like a highlighter leaking through the
+              label. Dark ink on it is 10.75:1, so when it is a fill the ink on
+              top is --text, not --on-accent.
 
-   Every status colour is re-tinted for paper. Midnight's bright inks (#7ddcb4
-   mint, #f2d29b sand) are unreadable on a pale ground, so this uses deep inks
-   with a wash behind them. Shadows are warm brown-grey for the same reason a
-   blue-tinted shadow on cream looks like dirt.
+   The pairing is the point. Every other surface is cool blue-grey; the yellow
+   is the one warm thing, and it only appears where the UI wants you to look.
+   That is what keeps it from reading as a theme "accent colour" and makes it
+   read as sunlight on a cold morning.
+
+   Status colours are re-tinted for a cool ground: deep green, deep red, and a
+   brown-gold ink for anything sitting on a yellow wash. Shadows are blue-grey
+   here rather than the warm brown of the paper theme, because a brown shadow
+   under a blue card looks like a smudge.
    ========================================================================== */
 [data-theme='daylight'] {
   color-scheme: light;
 
-  /* Paper, not screen-white. Midnight's brand seen in daylight: warm off-white
-     surfaces, graphite text, and the same wine accent — darkened until it can
-     carry body text on paper (#a02c46 is 6.4:1 on --bg). Nothing blue survives:
-     the old Soft/Bloom palettes were saturated product colours, and this pair is
-     meant to read as one site with the lights on or off. */
-  --bg: #f7f3ec;
-  --bg-2: #f2ece2;
-  --surface: #fffdf9;
-  --surface-2: #fdf9f2;
-  --surface-3: #f4ede1;
-  --surface-hover: #ece3d4;
-  --border: #e4d9c8;
-  --border-soft: #efe7da;
-  --border-strong: #cdbea6;
-  --text: #221d17;
-  --text-2: #574d42;
-  --text-3: #6f6357;
+  /* White ground. Surfaces step *down* rather than up: on a dark theme cards
+     lift by getting lighter, and on a pure white page a card cannot get
+     lighter than the page, so cards take the faintest sky tint and the page
+     stays white. That keeps the blue reading as light rather than as a filter
+     over the whole screen. */
+  --bg: #ffffff;
+  --bg-2: #f2f7fc;
+  --surface: #f8fbfe;
+  --surface-2: #fbfdff;
+  --surface-3: #eaf2fa;
+  --surface-hover: #e1ecf7;
+  --border: #d6e3ef;
+  --border-soft: #e8f0f8;
+  --border-strong: #b9cde0;
+  --text: #16202b;
+  --text-2: #33424f;
+  --text-3: #5a6b7a;
   --ink: #ffffff;
-  --accent: #a02c46;
-  --accent-bright: #8a2340;
-  --accent-deep: #6d1b31;
-  --accent-soft: rgba(160, 44, 70, 0.09);
-  --accent-glow: rgba(160, 44, 70, 0.26);
-  --accent-rgb: 160, 44, 70;
-  --accent-bright-rgb: 138, 35, 64;
-  --trail: #8a3f6e;
-  --trail-rgb: 138, 63, 110;
-  --accent-2: #b04a5e;
-  --accent-2-rgb: 176, 74, 94;
-  --accent-tint: #7a1f38;
+
+  /* Sky. --accent is the only blue that can carry body text (5.7:1 on the
+     card); --accent-bright is one step deeper for small bold type at 7.3:1. */
+  --accent: #0369a1;
+  --accent-bright: #075985;
+  --accent-deep: #06405c;
+  --accent-soft: rgba(3, 105, 161, 0.09);
+  --accent-glow: rgba(3, 105, 161, 0.26);
+  --accent-rgb: 3, 105, 161;
+  --accent-bright-rgb: 7, 89, 133;
+  --trail: #0e7490;
+  --trail-rgb: 14, 116, 144;
+  --accent-2: #0ea5e9;
+  --accent-2-rgb: 14, 165, 233;
+  --accent-tint: #06405c;
+
+  /* --on-accent is the text that sits on the accent, and it has to work on
+     every fill that carries it: the primary button, the avatar, the map pins,
+     the SOS button, count pills. All of those are deep (blue, green, red), so
+     this stays white. The yellow wash never uses it — see --amber-ink. */
   --on-accent: #ffffff;
-  --wine: #a02c46;
-  --wine-bright: #8a2340;
-  --wine-deep: #6d1b31;
+
+  /* The wine ramp is kept as an alias of the accent so nothing that still asks
+     for "wine" turns up maroon on a blue page. */
+  --wine: var(--accent);
+  --wine-bright: var(--accent-bright);
+  --wine-deep: var(--accent-deep);
   --wine-soft: var(--accent-soft);
   --wine-glow: var(--accent-glow);
+
   --blue: var(--accent);
   --blue-bright: var(--accent-bright);
   --blue-deep: var(--accent-deep);
   --purple-bright: var(--accent-bright);
-  --green: #2e7d5b;
-  --green-bright: #256a4c;
-  --green-rgb: 46, 125, 91;
-  --green-ink: #1f5c42;
-  --amber: #8a6208;
-  --amber-rgb: 138, 98, 8;
-  --amber-ink: #6d4c05;
-  --red: #c03434;
-  --red-rgb: 192, 52, 52;
-  --red-ink: #9b2828;
-  --scrim: rgba(255, 253, 249, 0.84);
-  --scrim-2: rgba(255, 253, 249, 0.95);
-  --scrim-3: rgba(250, 246, 239, 0.72);
-  --tint-hover: rgba(160, 44, 70, 0.055);
-  --tint-hover-strong: rgba(160, 44, 70, 0.13);
-  --hairline: rgba(160, 44, 70, 0.09);
+
+  /* Status. Green stays green because "arrived safely" has to read as green in
+     any palette; it is cooled off to match. Red stays red for the SOS button —
+     recolouring danger to fit a mood is how a safety control stops being
+     recognisable. */
+  --green: #15803d;
+  --green-bright: #166534;
+  --green-rgb: 21, 128, 61;
+  --green-ink: #14532d;
+  --red: #dc2626;
+  --red-rgb: 220, 38, 38;
+  --red-ink: #991b1b;
+
+  /* The sun. Note the split: --amber is the light itself (bright, used at low
+     alpha as a wash and at full strength only under dark ink), --amber-ink is
+     the colour you write *about* a warning in, and it is a brown-gold deep
+     enough to read on that wash (6.6-7.3:1 depending on the alpha). */
+  --amber: #facc15;
+  --amber-rgb: 250, 204, 21;
+  --amber-ink: #6b4f04;
+
+  --scrim: rgba(255, 255, 255, 0.84);
+  --scrim-2: rgba(255, 255, 255, 0.95);
+  --scrim-3: rgba(248, 251, 254, 0.72);
+  --tint-hover: rgba(3, 105, 161, 0.055);
+  --tint-hover-strong: rgba(3, 105, 161, 0.13);
+  --hairline: rgba(3, 105, 161, 0.09);
   --bevel: rgba(255, 255, 255, 0.92);
   --marker-ring: #ffffff;
-  --globe-sea: #f0eadf;
+
+  /* Globe and bubbles: a pale sky sea so the land reads as the solid thing. */
+  --globe-sea: #e6eef6;
   --bubble-core: rgba(255, 255, 255, 0.96);
   --bubble-mid: rgba(255, 255, 255, 0.62);
   --bubble-fill: rgba(var(--accent-bright-rgb), 0.18);
@@ -339,99 +374,111 @@
   --bubble-spec-2: rgba(255, 255, 255, 0.6);
   --bubble-rim: rgba(255, 255, 255, 0.55);
   --bubble-scan-glow: rgba(var(--accent-bright-rgb), 0.26);
-  --globe-land: #c07488;
-  --shadow-rgb: 92, 72, 46;
+  --globe-land: #6f9bbd;
+
+  --shadow-rgb: 28, 54, 78;
   --shadow-sm: 0 1px 2px rgba(var(--shadow-rgb), 0.08);
   --shadow: 0 2px 4px rgba(var(--shadow-rgb), 0.06), 0 12px 28px -14px rgba(var(--shadow-rgb), 0.18);
   --shadow-lg: 0 4px 10px rgba(var(--shadow-rgb), 0.08), 0 30px 64px -26px rgba(var(--shadow-rgb), 0.22);
-  --scrollbar-thumb: #d8c9b4;
-  --scrollbar-thumb-hover: #c4b197;
-  --selection-bg: rgba(160, 44, 70, 0.18);
-  --spin-rgb: 160, 44, 70;
-  --badge-gray-soft: rgba(111, 99, 87, 0.10);
-  --badge-gray-line: rgba(111, 99, 87, 0.20);
-  --map-frame: #eee6d9;
-  --pin-self: #1f5c42;
-  --pin-host: #a02c46;
+  --scrollbar-thumb: #c3d5e4;
+  --scrollbar-thumb-hover: #a8c1d6;
+  --selection-bg: rgba(3, 105, 161, 0.18);
+  --spin-rgb: 3, 105, 161;
+  --badge-gray-soft: rgba(90, 107, 122, 0.10);
+  --badge-gray-line: rgba(90, 107, 122, 0.20);
+  --map-frame: #e9f1f8;
+  --pin-self: #14532d;
+  --pin-host: #075985;
   --map-ctrl-invert: invert(0.45);
   --noise-blend: multiply;
-  --noise-opacity: 0.35;
-  --backdrop: rgba(34, 29, 23, 0.42);
-  --shimmer: rgba(160, 44, 70, 0.09);
-  --ripple-rgb: 160, 44, 70;
-  --ripple-rgb-2: 176, 74, 94;
+  --noise-opacity: 0.30;
+  --backdrop: rgba(22, 32, 43, 0.42);
+  --shimmer: rgba(3, 105, 161, 0.09);
+  --ripple-rgb: 3, 105, 161;
+  --ripple-rgb-2: 14, 165, 233;
   --ripple-alpha: 0.30;
   --ripple-alpha-page: 0.14;
-  --field-bg: #fffdf9;
-  --field-border: #94826a;
-  --field-border-hover: #7d6b53;
-  --field-disabled: #f6f0e7;
-  --tone-1: linear-gradient(135deg, #4f8dff, #2f5fd8);
-  --tone-2: linear-gradient(135deg, #8b5cf6, #b47bff);
-  --tone-3: linear-gradient(135deg, #12b886, #3fc1a8);
-  --tone-4: linear-gradient(135deg, #f59e0b, #ef6c4a);
-  --tone-5: linear-gradient(135deg, #e05fa8, #a76bf0);
-  --tone-6: linear-gradient(135deg, #0ea5b7, #22b573);
-  --card-veil: rgba(255, 253, 249, 0.94);
-  --card-veil-2: rgba(247, 243, 236, 0.97);
-  --grad-primary: linear-gradient(135deg, #a02c46 0%, #8a2340 100%);
-  /* The primary button on paper is graphite, not wine. On a pale page the wine
-     fill competed with the wine text links that sit right beside it — two deep
-     reds at two sizes, doing two different jobs. Graphite separates the control
-     from the links, and it is the darkest thing on the page, which is what a
-     primary action should be. White text on it measures 15.1:1 at the light
-     end and 18.5:1 at the deep end; it stands off the paper at 13.7:1.
 
-     The ends bracket --text (#221d17) rather than copying it: #2b2520 sits just
-     above it and #171310 well below (the two differ by about 1.1:1, near enough
-     to read as one ink family), so the fill belongs to the page instead of
-     sitting flush against the headings. */
-  --grad-btn: linear-gradient(135deg, #2b2520 0%, #171310 100%);
-  --btn-glow: rgba(23, 19, 16, 0.34);
-  --grad-green: linear-gradient(135deg, #256a4c 0%, #2e7d5b 100%);
-  --grad-danger: linear-gradient(135deg, #9b2828 0%, #c03434 100%);
-  --mesh-3: rgba(160, 44, 70, 0.045);
-  --grad-mesh: radial-gradient(900px 540px at 6% -8%, rgba(160, 44, 70, 0.10), transparent 62%),
-    radial-gradient(760px 520px at 98% 4%, rgba(196, 140, 80, 0.10), transparent 58%),
-    radial-gradient(820px 600px at 50% 108%, rgba(160, 44, 70, 0.045), transparent 66%);
-  --holo-warm: #7a5b33;
-  --holo-warm-rgb: 205, 166, 116;
-  --holo-cool: #4a5568;
-  --holo-cool-rgb: 130, 141, 158;
-  --holo-room: rgba(238, 231, 219, 0.34);
-  --holo-room-edge: rgba(120, 100, 72, 0.16);
-  --holo-desk: #26221d;
-  --holo-desk-2: #322c25;
-  --holo-sheen: rgba(255, 246, 232, 0.06);
-  --holo-grain: rgba(255, 255, 255, 0.026);
-  --holo-field: rgba(255, 240, 220, 0.12);
-  --holo-spill: rgba(255, 228, 190, 0.18);
-  --holo-glow: rgba(255, 214, 160, 0.15);
-  --holo-glass-a: rgba(240, 214, 178, 0.14);
-  --holo-glass-b: rgba(74, 66, 56, 0.44);
+  --field-bg: #ffffff;
+  --field-border: #7c8fa1;
+  --field-border-hover: #5f7385;
+  --field-disabled: #f0f5fa;
+
+  /* Member tones: the blue and the violet from the old palette are gone, but
+     these are avatar gradients rather than brand colours, so they only have to
+     be distinguishable from each other, not on-brand. They are cooled and
+     desaturated so a row of avatars does not fight the sky accent. */
+  --tone-1: linear-gradient(135deg, #2f7fd1, #1d5fa8);
+  --tone-2: linear-gradient(135deg, #0e7490, #155e75);
+  --tone-3: linear-gradient(135deg, #15803d, #16a34a);
+  --tone-4: linear-gradient(135deg, #ca8a04, #a16207);
+  --tone-5: linear-gradient(135deg, #0e7490, #0891b2);
+  --tone-6: linear-gradient(135deg, #0f766e, #115e59);
+
+  --card-veil: rgba(248, 251, 254, 0.94);
+  --card-veil-2: rgba(255, 255, 255, 0.97);
+  --grad-primary: linear-gradient(135deg, #0369a1 0%, #075985 100%);
+  /* The primary button is the sky, not the sun. The sun is the highlight
+     colour, and a page whose largest control is the highlight colour has no
+     highlight left — the eye lands on the button and never leaves. So the
+     button is the accent, and yellow stays what it is for: the one thing on
+     the screen that is asking to be noticed.
+
+     White on #0369a1 is 5.9:1 at the light end and 7.6:1 at the deep end. */
+  --grad-btn: linear-gradient(135deg, #0369a1 0%, #075985 100%);
+  --btn-glow: rgba(3, 105, 161, 0.30);
+  --grad-green: linear-gradient(135deg, #166534 0%, #15803d 100%);
+  --grad-danger: linear-gradient(135deg, #991b1b 0%, #dc2626 100%);
+  --mesh-3: rgba(3, 105, 161, 0.045);
+  /* Morning light: a cool wash from the top left, and one warm bloom from the
+     top right where the sun is coming in. Two of these three are blue; the
+     third is the only yellow on the page and it is at 10% — enough to warm the
+     corner, not enough to tint the white. */
+  --grad-mesh: radial-gradient(900px 540px at 6% -8%, rgba(3, 105, 161, 0.10), transparent 62%),
+    radial-gradient(760px 520px at 98% 4%, rgba(250, 204, 21, 0.16), transparent 58%),
+    radial-gradient(820px 600px at 50% 108%, rgba(3, 105, 161, 0.045), transparent 66%);
+
+  /* Hologram rig, retuned cool. These are light values on the landing hero; on
+     a light theme the "light table" is daylight, so the rig is brighter and
+     less saturated than Midnight's. */
+  --holo-warm: #ffffff;
+  --holo-warm-rgb: 255, 246, 214;
+  --holo-cool: #cfe4f7;
+  --holo-cool-rgb: 186, 216, 242;
+  --holo-room: rgba(226, 238, 248, 0.34);
+  --holo-room-edge: rgba(90, 120, 150, 0.16);
+  --holo-desk: #dfeaf4;
+  --holo-desk-2: #eaf2fa;
+  --holo-sheen: rgba(255, 255, 255, 0.06);
+  --holo-grain: rgba(22, 32, 43, 0.026);
+  --holo-field: rgba(255, 248, 220, 0.12);
+  --holo-spill: rgba(255, 236, 170, 0.18);
+  --holo-glow: rgba(255, 226, 140, 0.15);
+  --holo-glass-a: rgba(214, 232, 246, 0.14);
+  --holo-glass-b: rgba(66, 86, 104, 0.44);
   --holo-glass-edge: rgba(255, 255, 255, 0.20);
-  --holo-glass-inner: rgba(255, 232, 200, 0.09);
-  --holo-shadow: rgba(48, 40, 30, 0.42);
-  --holo-grid: rgba(255, 240, 220, 0.13);
-  --holo-land: rgba(190, 208, 168, 0.18);
-  --holo-land-line: rgba(224, 212, 186, 0.13);
-  --holo-water: rgba(150, 178, 196, 0.24);
-  --holo-scan: rgba(255, 246, 232, 0.14);
-  --holo-beam: rgba(255, 240, 216, 0.20);
-  --holo-beam-core: rgba(255, 252, 246, 0.66);
+  --holo-glass-inner: rgba(255, 246, 214, 0.09);
+  --holo-shadow: rgba(40, 60, 80, 0.42);
+  --holo-grid: rgba(255, 246, 214, 0.13);
+  --holo-land: rgba(150, 190, 168, 0.18);
+  --holo-land-line: rgba(190, 214, 232, 0.13);
+  --holo-water: rgba(120, 176, 214, 0.24);
+  --holo-scan: rgba(255, 250, 232, 0.14);
+  --holo-beam: rgba(255, 244, 208, 0.20);
+  --holo-beam-core: rgba(255, 253, 246, 0.66);
   --holo-route: rgba(255, 178, 96, 0.95);
   --holo-route-glow: rgba(255, 158, 72, 0.30);
-  --holo-ghost: rgba(255, 226, 186, 0.60);
-  --holo-ripple: rgba(255, 246, 232, 0.9);
-  --holo-card-a: rgba(48, 42, 35, 0.60);
-  --holo-card-b: rgba(32, 28, 23, 0.72);
+  --holo-ghost: rgba(198, 226, 246, 0.60);
+  --holo-ripple: rgba(255, 250, 232, 0.9);
+  --holo-card-a: rgba(46, 62, 78, 0.60);
+  --holo-card-b: rgba(32, 44, 56, 0.72);
   --holo-card-edge: rgba(255, 255, 255, 0.22);
-  --holo-card-edge-hot: rgba(255, 244, 226, 0.62);
+  --holo-card-edge-hot: rgba(255, 248, 226, 0.62);
   --holo-card-rim: rgba(255, 255, 255, 0.26);
   --holo-card-rim-hot: rgba(255, 255, 255, 0.42);
-  --holo-pill: rgba(26, 22, 18, 0.55);
+  --holo-pill: rgba(24, 34, 44, 0.55);
   --holo-pill-edge: rgba(255, 255, 255, 0.14);
-  --holo-text: #fbf7f1;
+  --holo-text: #f7fbff;
   --holo-avatar-gloss: rgba(255, 255, 255, 0.45);
   --holo-edge: rgba(255, 255, 255, 0.12);
   --holo-edge-side: rgba(255, 255, 255, 0.06);
@@ -838,13 +885,13 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .btn .icon { width: 18px; height: 18px; }
 
 .btn-primary { background: var(--grad-btn); border-color: transparent; color: var(--on-accent); box-shadow: 0 8px 20px -10px var(--btn-glow); }
-/* Daylight darkens on hover: brightness(1.08) would lift a graphite fill toward
-   grey and drain the contrast, so the button would look washed out at exactly
-   the moment it was being pressed. Midnight keeps the brightness(1.08) it has
-   always had -- the wine fill is already dark, and lifting it is what gives
-   that theme its hover. */
+/* Midnight's fill is deep wine and lifting it is what gives that theme its
+   hover. Daylight's is a mid-blue: lightening it by 14% drops white text to
+   4.49:1, under AA, and pushes the blue toward cyan. So Daylight darkens
+   instead, which is both legible (6.9:1) and the correct gesture for a
+   button that is being pressed into a white page. */
 .btn-primary:hover { filter: brightness(1.08); background: var(--grad-btn); }
-[data-theme='daylight'] .btn-primary:hover { filter: brightness(0.92); }
+[data-theme='daylight'] .btn-primary:hover { filter: brightness(0.90); }
 .btn-green { background: var(--grad-green); border-color: transparent; color: var(--on-accent); box-shadow: 0 8px 20px -10px rgba(var(--green-rgb), 0.8); }
 .btn-green:hover { filter: brightness(1.06); background: var(--grad-green); }
 .btn-danger { background: rgba(var(--red-rgb), 0.12); border-color: rgba(var(--red-rgb), 0.42); color: var(--red-ink); }
