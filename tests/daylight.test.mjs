@@ -237,6 +237,18 @@ test('no view still refers to a theme picker that no longer exists', () => {
 
 /* -------------------------------------------------------------- primary button */
 
+const relLum = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => {
+  const [x, y] = [relLum(a), relLum(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+
 const themeBlock = (name) => {
   const marker = name === 'midnight' ? ':root {' : `[data-theme='${name}'] {`;
   const start = css.indexOf(marker);
@@ -270,17 +282,6 @@ test('the button fill is not the same token as the wordmark', () => {
 });
 
 test('white text on the graphite button clears AA with room to spare', () => {
-  const lum = (hex) => {
-    const [r, g, b] = [1, 3, 5].map((i) => {
-      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  const ratio = (a, b) => {
-    const [x, y] = [lum(a), lum(b)];
-    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-  };
   // Read the ends out of the stylesheet rather than hard-coding them, so the
   // contrast check follows the palette if the graphite is ever retuned.
   const grad = themeBlock('daylight').match(/--grad-btn:\s*linear-gradient\([^)]*\)/)[0];
@@ -288,10 +289,38 @@ test('white text on the graphite button clears AA with room to spare', () => {
   assert.ok(ends.length >= 2, 'the button fill is no longer a two-stop gradient');
   // Both ends must carry the label, not just the lighter one.
   for (const end of ends) {
-    const r = ratio(end, '#ffffff');
+    const r = contrast(end, '#ffffff');
     assert.ok(r >= 4.5, `white on ${end} is ${r.toFixed(2)}:1, below AA for button text`);
   }
   // And the button must stand off the page it sits on.
-  const against = ratio(ends[0], '#f7f3ec');
+  const against = contrast(ends[0], '#f7f3ec');
   assert.ok(against >= 3, `the button fill is only ${against.toFixed(2)}:1 against the page`);
+});
+
+/* -------------------------------------------------------------- primary button */
+
+test('hover darkens on paper and still brightens at night', () => {
+  // A graphite fill under brightness(1.08) drifts toward grey: the button goes
+  // washed out at the exact moment it is being pressed. Midnight keeps the
+  // brightening hover it has always had, so the fix is scoped, not global.
+  assert.match(css, /\.btn-primary:hover \{[^}]*brightness\(1\.08\)/,
+    'Midnight\'s hover changed; the dark theme was not part of the request');
+  assert.match(css, /\[data-theme='daylight'\] \.btn-primary:hover \{[^}]*brightness\(0\.92\)/,
+    'the Daylight hover does not darken, so a graphite fill will wash out');
+});
+
+test('the Daylight button comment tells the truth about contrast', () => {
+  // Comments are the design record. An overstated ratio is how a future edit
+  // gets waved through, so the number in the comment must match the gradient.
+  const grad = themeBlock('daylight').match(/--grad-btn:\s*linear-gradient\([^)]*\)/)[0];
+  const ends = [...grad.matchAll(/#([0-9a-f]{6})/gi)].map((m) => `#${m[1]}`);
+  const claimed = css.match(/White text on it measures ([\d.]+):1 at the light/);
+  assert.ok(claimed, 'the comment no longer states a contrast figure for the button');
+  const actual = 1.05 / (relLum(ends[0]) + 0.05);
+  assert.ok(Math.abs(actual - Number(claimed[1])) < 0.1,
+    `the comment claims ${claimed[1]}:1 but white on ${ends[0]} is ${actual.toFixed(2)}:1`);
+  // The comment also says the ends bracket --text; that must stay true.
+  const textLum = relLum('#221d17');
+  assert.ok(relLum(ends[0]) > textLum && relLum(ends[1]) < textLum,
+    'the two gradient ends no longer straddle --text as the comment describes');
 });

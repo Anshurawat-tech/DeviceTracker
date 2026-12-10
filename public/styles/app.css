@@ -379,10 +379,13 @@
      fill competed with the wine text links that sit right beside it — two deep
      reds at two sizes, doing two different jobs. Graphite separates the control
      from the links, and it is the darkest thing on the page, which is what a
-     primary action should be. White text on it measures 16.7:1.
+     primary action should be. White text on it measures 15.1:1 at the light
+     end and 18.5:1 at the deep end; it stands off the paper at 13.7:1.
 
-     It is the same ink as --text, so the button and the heading above it are
-     drawn from one colour rather than two that nearly match. */
+     The ends bracket --text (#221d17) rather than copying it: #2b2520 sits just
+     above it and #171310 well below (the two differ by about 1.1:1, near enough
+     to read as one ink family), so the fill belongs to the page instead of
+     sitting flush against the headings. */
   --grad-btn: linear-gradient(135deg, #2b2520 0%, #171310 100%);
   --btn-glow: rgba(23, 19, 16, 0.34);
   --grad-green: linear-gradient(135deg, #256a4c 0%, #2e7d5b 100%);
@@ -835,11 +838,13 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .btn .icon { width: 18px; height: 18px; }
 
 .btn-primary { background: var(--grad-btn); border-color: transparent; color: var(--on-accent); box-shadow: 0 8px 20px -10px var(--btn-glow); }
-/* brightness() would lift a graphite fill toward grey and drain the contrast;
-   darkening on hover keeps the button reading as "pressed in", not "washed
-   out", and it works for both themes because both fills are darker at the deep
-   end. */
-.btn-primary:hover { filter: brightness(0.92); background: var(--grad-btn); }
+/* Daylight darkens on hover: brightness(1.08) would lift a graphite fill toward
+   grey and drain the contrast, so the button would look washed out at exactly
+   the moment it was being pressed. Midnight keeps the brightness(1.08) it has
+   always had -- the wine fill is already dark, and lifting it is what gives
+   that theme its hover. */
+.btn-primary:hover { filter: brightness(1.08); background: var(--grad-btn); }
+[data-theme='daylight'] .btn-primary:hover { filter: brightness(0.92); }
 .btn-green { background: var(--grad-green); border-color: transparent; color: var(--on-accent); box-shadow: 0 8px 20px -10px rgba(var(--green-rgb), 0.8); }
 .btn-green:hover { filter: brightness(1.06); background: var(--grad-green); }
 .btn-danger { background: rgba(var(--red-rgb), 0.12); border-color: rgba(var(--red-rgb), 0.42); color: var(--red-ink); }
