@@ -421,11 +421,16 @@ test('the floor grid is drawn, recedes, and is not a busy wireframe', () => {
   assert.match(grid, /mask-image/, 'the grid needs a mask or it has a hard visible edge');
 });
 
-test('the depth tokens exist in all three themes', () => {
+test('the depth tokens exist in every theme', () => {
+  // The count comes from the stylesheet, not from memory: this used to assert
+  // "three", which silently stopped meaning anything the moment the palette
+  // changed shape.
+  const themeCount = (appCss.match(/^:root \{|^\[data-theme='[a-z-]+'\] \{/gm) || []).length;
+  assert.ok(themeCount >= 2, 'expected both theme blocks');
   for (const token of ['--holo-warm-rgb', '--holo-cool-rgb', '--holo-room', '--holo-room-edge']) {
     const definitions = appCss.match(new RegExp(`${token}:`, 'g')) || [];
-    assert.ok(definitions.length >= 3,
-      `${token} is defined ${definitions.length} times; every theme needs it`);
+    assert.ok(definitions.length >= themeCount,
+      `${token} is defined ${definitions.length} times, but there are ${themeCount} themes`);
   }
   // A room drawn with a hard-coded colour would ignore the theme entirely.
   assert.doesNotMatch(css, /\.home-sky[\s\S]{0,400}?#[0-9a-f]{6}/i,

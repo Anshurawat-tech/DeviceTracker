@@ -19,7 +19,7 @@ import {
 } from './route-ui.js';
 import * as views from './views.js';
 import { installPWA } from './install.js';
-import { initTheme, setTheme, currentTheme, THEME_META } from './theme.js';
+import { initTheme, setTheme, currentTheme, THEME_META, DAY_THEME, NIGHT_THEME } from './theme.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -49,8 +49,11 @@ async function boot() {
   initTheme();
   syncThemeLabels();
   // A theme changed in another tab arrives as a storage event; theme.js applies
-  // it, and this keeps the "current theme" labels from going stale.
-  window.addEventListener('fc:themechange', syncThemeLabels);
+  // it, and this keeps the labels *and* any visible switch from going stale.
+  // The switches matter more than the labels: a switch showing the wrong end
+  // is a control that lies, and flipping it would then apply the theme that was
+  // already on.
+  window.addEventListener('fc:themechange', syncThemeControls);
   bindGlobalActions();
   bindAuthTabs();
   bindAuthForms();
@@ -733,6 +736,67 @@ function syncThemeLabels() {
   $$('[data-theme-badge]').forEach((el) => { el.textContent = label; });
 }
 
+/** Is the light theme on? One place, because three controls ask. */
+function isDay() {
+  return currentTheme() === DAY_THEME;
+}
+
+/** Every control that echoes the current theme, in one pass. */
+function syncThemeControls() {
+  const day = isDay();
+  syncThemeLabels();
+  // Switches in the Settings row and the sheet.
+  $$('[data-action="toggle-daylight"]').forEach((el) => {
+    // Duck-typed, not `instanceof HTMLInputElement`: that name is a property of
+    // a particular global object, and a module evaluated in another realm (a
+    // harness, an iframe, a wrapper) throws ReferenceError on it — taking the
+    // rest of this function, including the icon swap below, down with it.
+    if (el.type !== 'checkbox') return;
+    el.checked = day;
+    el.setAttribute('aria-checked', String(day));
+  });
+  // The header buttons: the label names the mode that is on, the icon offers
+  // the mode you would get.
+  //
+  //   in Midnight  ->  moon  +  "Midnight"
+  //   in Daylight  ->  sun   +  "Daylight"
+  //
+  // Both halves say the same thing, which is the only pairing that does not
+  // make the button a riddle. (It was inverted once: a sun still showing while
+  // in Daylight, which reads as "you are in daylight" — technically true, and
+  // useless as a control.)
+  $$('.theme-menu-trigger').forEach((btn) => {
+    const use = btn.querySelector('use');
+    if (use) use.setAttribute('href', day ? '#i-sun' : '#i-moon');
+  });
+}
+
+/**
+ * Put a theme on and bring every view that echoes it back in line.
+ *
+ * The switch lives in the header, in Settings and in a sheet, and only one of
+ * them is the one that was clicked. Redrawing the page underneath each of them
+ * is what keeps a stale `checked` from lying about which theme is live.
+ */
+function applyThemeChoice(name) {
+  const applied = setTheme(name);
+  const day = applied === DAY_THEME;
+  // Any switch on screen can be the one that was *not* clicked.
+  syncThemeControls();
+  // The sheet is outside the page render, so redraw it or its icon, heading and
+  // caption keep describing the theme that was on a moment ago.
+  const sheet = document.querySelector('[data-sheet]');
+  if (sheet) views.renderThemeSheet(sheet, { focus: true });
+  // Settings shows the mode name in a row that is part of the page render.
+  if (currentView === 'account') {
+    views.renderAccount($('#account-content'), {
+      sessions: sessionsCache, sessionsError, health: healthCache, tab: views.currentAccountTab(),
+    });
+  }
+  toast(`${THEME_META[applied].label} ${day ? 'on — good morning' : 'on'}`, { type: 'info', duration: 1800 });
+  return applied;
+}
+
 async function handleAction(action, el, event) {
   try {
     switch (action) {
@@ -748,26 +812,22 @@ async function handleAction(action, el, event) {
         if (event) event.preventDefault();
         return showHome();
       }
+      case 'toggle-daylight': {
+        // The control is a switch, so its own checked state is the instruction
+        // rather than a signal to invert whatever is current. Reading the theme
+        // and flipping it would desync the two the moment they disagreed — a
+        // redrawn sheet with a stale `checked` would then flip the wrong way.
+        // Same reasoning as syncThemeControls: read the control, do not trust
+        // the global constructor's name to exist in this realm.
+        const wantsDay = el.type === 'checkbox' ? el.checked : !isDay();
+        return applyThemeChoice(wantsDay ? DAY_THEME : NIGHT_THEME);
+      }
       case 'set-theme': {
+        // Kept for the header button, which says which theme is on rather than
+        // showing a switch. Anything that names a theme still works.
         const name = el.dataset.themeName;
-        if (!name) return undefined;
-        // Choosing the theme that is already on is a no-op, not a re-toast: the
-        // sheet stays open after a pick so you can compare, and clicking the
-        // current row again should do nothing rather than nag.
-        if (name === currentTheme()) return undefined;
-        const applied = setTheme(name);
-        toast(`${THEME_META[applied].label} theme on`, { type: 'info', duration: 1800 });
-        syncThemeLabels();
-        if (currentView === 'account') {
-          views.renderAccount($('#account-content'), {
-            sessions: sessionsCache, sessionsError, health: healthCache, tab: views.currentAccountTab(),
-          });
-        }
-        // The picker lives in a sheet, which is not part of the page render, so
-        // redraw it or the tick stays on the theme chosen before this one.
-        const sheet = document.querySelector('[data-sheet]');
-        if (sheet) views.renderThemePickerSheet(sheet, { focus: name });
-        return undefined;
+        if (!name || name === currentTheme()) return undefined;
+        return applyThemeChoice(name);
       }
       case 'refresh': return await doRefresh(el);
       case 'start-sharing': return await startSharing();
@@ -823,7 +883,7 @@ async function handleAction(action, el, event) {
       case 'refresh-sessions': return loadSessions(true);
       /* The settings rows open thin sheets. Each one is a single job, so the
          settings screen itself stays a list rather than a wall of forms. */
-      case 'open-theme-picker': return views.openSheet(views.renderThemePickerSheet);
+      case 'open-theme-picker': return views.openSheet(views.renderThemeSheet);
       case 'open-password': return views.openSheet(views.renderPasswordSheet);
       case 'open-devices': {
         devicesSheetOpen = true;

@@ -8,7 +8,7 @@
  * in the theme nobody tested. jsdom cannot evaluate var() and no headless browser
  * is available here, so the contract is asserted structurally instead:
  *
- *   1. every token defined in :root (Midnight) is defined in [data-theme=soft]
+ *   1. every token defined in :root (Midnight) is defined in [data-theme=daylight],
  *   2. every token defined by Soft is defined in Midnight
  *   3. no rule outside a token block hard-codes a colour literal
  *   4. every var(--x) referenced anywhere resolves to a defined token
@@ -58,10 +58,12 @@ for (const file of FILES) {
 
 /* ------------------------------------------------- 1 & 2. token parity */
 const rootTokens = new Map();
-const softTokens = new Map();
-/* Every non-default theme, keyed by name. Soft keeps its own map because the
-   contrast section below has always been written against it; the parity loops
-   walk this one, so adding a theme does not mean editing the checker. */
+const lightTokens = new Map();
+/* Every non-default theme, keyed by name. The light theme keeps its own map
+   because the contrast section below has always been written against it; the
+   parity loops walk the keyed map, so a second theme does not mean editing the
+   checker. There is exactly one now — Daylight — because the product offers a
+   day/night pair rather than a palette gallery. */
 const themeTokens = new Map();
 for (const [file, css] of perFile) {
   for (const rule of rules(css)) {
@@ -75,15 +77,15 @@ for (const [file, css] of perFile) {
     const bucket = themeTokens.get(named[1]) || new Map();
     for (const [k, v] of tokens) bucket.set(k, { value: v, file, line: rule.line });
     themeTokens.set(named[1], bucket);
-    if (named[1] === 'soft') {
-      for (const [k, v] of tokens) softTokens.set(k, { value: v, file, line: rule.line });
+    if (named[1] === 'daylight') {
+      for (const [k, v] of tokens) lightTokens.set(k, { value: v, file, line: rule.line });
     }
   }
 }
 
 if (rootTokens.size === 0) fail('no :root token block found');
-if (softTokens.size === 0) fail('no [data-theme=soft] token block found');
-if (themeTokens.size < 2) fail('expected at least two non-default themes');
+if (lightTokens.size === 0) fail('no [data-theme=daylight] token block found');
+if (themeTokens.size < 1) fail('expected a non-default theme; Midnight alone is not a day/night pair');
 
 /* Layout constants that cannot differ per theme: a header height is not a
    colour. --safe-t joins --safe-b here for the same reason. */
@@ -151,7 +153,7 @@ for (const [file, css] of perFile) {
    so a genuine typo like var(--mx-pos) still fails. */
 const RUNTIME_TOKENS = new Set(['--mx', '--my']);
 const definedIn = (name, file) => {
-  if (rootTokens.has(name) || softTokens.has(name)) return true;
+  if (rootTokens.has(name) || lightTokens.has(name)) return true;
   // tokens declared in the same file outside :root (e.g. component-scoped)
   const css = perFile.get(file) || '';
   return new RegExp(`\\${name}\\s*:`).test(css);

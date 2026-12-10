@@ -29,7 +29,7 @@ const themeModule = fs.readFileSync(path.join(ROOT, 'public/js/theme.js'), 'utf8
 /** Parse the theme list and chrome map out of a source file as plain data. */
 function chromeMapFrom(source) {
   const map = {};
-  for (const m of source.matchAll(/\b(soft|bloom|midnight)\s*:\s*\{[^}]*?color:\s*'(#[0-9a-f]{3,8})'/gi)) {
+  for (const m of source.matchAll(/\b(daylight|midnight)\s*:\s*\{[^}]*?color:\s*'(#[0-9a-f]{3,8})'/gi)) {
     map[m[1].toLowerCase()] = m[2].toLowerCase();
   }
   return map;
@@ -114,8 +114,7 @@ function bootWith(stored) {
 
 test('each theme is applied before first paint, with its own chrome colour', () => {
   const expected = {
-    soft: { attr: 'soft', color: '#f7f7ff', statusBar: 'default' },
-    bloom: { attr: 'bloom', color: '#fff7fa', statusBar: 'default' },
+    daylight: { attr: 'daylight', color: '#f7f3ec', statusBar: 'default' },
   };
 
   for (const [theme, want] of Object.entries(expected)) {
@@ -232,7 +231,10 @@ test('the hero globe is inlined, because an <img> cannot see theme tokens', () =
 test('every theme defines the globe ocean colour', () => {
   const css = fs.readFileSync(path.join(ROOT, 'public/styles/app.css'), 'utf8');
   const blocks = [...css.matchAll(/^:root \{|^\[data-theme='([a-z-]+)'\] \{/gm)];
-  assert.ok(blocks.length >= 3, `expected three theme blocks, found ${blocks.length}`);
+  // Two now: Midnight and Daylight. The count is not the point — a theme block
+  // that exists but omits a token is — so this only guards against the token
+  // blocks disappearing entirely.
+  assert.ok(blocks.length >= 2, `expected both theme blocks, found ${blocks.length}`);
 
   for (const m of css.matchAll(/^(:root|\[data-theme='([a-z-]+)'\])\s*\{([\s\S]*?)^\}/gm)) {
     const name = m[2] || 'midnight';

@@ -1,52 +1,62 @@
 /**
- * Theme: "Midnight" (dark, the default), "Soft" (blue / purple / white) and
- * "Bloom" (pink / magenta / white).
+ * Theme: one site in two lights.
+ *
+ *   midnight — near-black surfaces, warm type, wine accent. The default.
+ *   daylight — warm paper surfaces, graphite type, the same wine accent
+ *              deepened until it carries text on paper.
+ *
+ * This used to be a three-way picker: Midnight plus Soft (blue/purple) and
+ * Bloom (pink). Those were two more products wearing the same layout, not two
+ * lights on the same one, and choosing between them was a design decision
+ * pushed onto the user. A day/night switch is a preference; a palette gallery
+ * is homework.
  *
  * The visual work is done entirely in CSS — [data-theme] on <html> swaps the
  * token block in app.css, so no rule in the app needs to know which theme is
  * running. This module only owns the three things CSS cannot: remembering the
  * choice, applying it, and keeping other tabs in step.
  *
- * The choice is applied before first paint by a tiny inline script in
- * index.html (see THEME_BOOT there). That script and this module share the same
- * storage key, so a soft-theme user never sees a flash of dark. This module is
- * the source of truth after boot; the inline script is deliberately a duplicate
- * because it must run before the module graph loads.
+ * The choice is applied before first paint by a blocking script in <head>
+ * (js/theme-boot.js). That script and this module share the same storage key,
+ * so a daylight user never sees a flash of dark. This module is the source of
+ * truth after boot; the boot script is deliberately a duplicate because it must
+ * run before the module graph loads.
  */
 
 export const THEME_KEY = 'fc_theme';
-/** Order matters: this is the order the picker shows them in. */
-export const THEMES = ['midnight', 'soft', 'bloom'];
+/** Day and night. Two, in this order, because a switch has two ends. */
+export const THEMES = ['midnight', 'daylight'];
 export const DEFAULT_THEME = 'midnight';
 
 /** Human labels, used by the settings UI so wording lives in one place. */
 export const THEME_META = {
   midnight: {
     label: 'Midnight',
-    hint: 'Black and grey with a wine accent. The original.',
+    hint: 'Dark surfaces with a wine accent. Easier at night.',
     swatch: ['#0a0a0b', '#26262a', '#8e2c48'],
   },
-  soft: {
-    label: 'Soft',
-    hint: 'Blue, purple and white. Easier in daylight.',
-    swatch: ['#f7f7ff', '#cdcde8', '#6d4aff'],
-  },
-  bloom: {
-    label: 'Bloom',
-    hint: 'Pink, magenta and white. Warm, and bright without shouting.',
-    swatch: ['#fff7fa', '#f2dbe6', '#d81b6c'],
+  daylight: {
+    label: 'Daylight',
+    hint: 'Warm paper with the same wine accent. Easier in the sun.',
+    swatch: ['#f7f3ec', '#e4d9c8', '#a02c46'],
   },
 };
 
 /**
+ * The theme a day/night switch maps to. The switch has two ends; this is which
+ * theme each end means, so no view has to hard-code the pair.
+ */
+export const DAY_THEME = 'daylight';
+export const NIGHT_THEME = 'midnight';
+
+/**
  * Browser chrome per theme: the address-bar tint and the iOS status-bar style.
  * An installed PWA draws its status bar from these, and "black-translucent"
- * means *light* icons — correct on Midnight, invisible on Soft.
+ * means *light* icons — correct on Midnight, invisible on Daylight.
  */
 const CHROME = {
   midnight: { color: '#0a0a0b', statusBar: 'black-translucent' },
-  soft: { color: '#f7f7ff', statusBar: 'default' },
-  bloom: { color: '#fff7fa', statusBar: 'default' },
+  daylight: { color: '#f7f3ec', statusBar: 'default' },
 };
 
 function storage() {

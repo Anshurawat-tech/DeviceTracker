@@ -2,7 +2,7 @@
 import {
   state, activeFamily, myMember, visibleMembers,
 } from './store.js';
-import { THEMES, THEME_META, currentTheme } from './theme.js';
+import { DAY_THEME, THEME_META, currentTheme } from './theme.js';
 import {
   avatar, esc, firstName, greetingFor, relativeTime, formatCoord,
   formatAccuracy, statusBadge, emptyState, describeHiddenReason, toneFor, initials,
@@ -881,16 +881,22 @@ export function accountProfileCard() {
 /** One card, three rows: how the account looks and behaves. */
 export function accountPreferencesCard() {
   const label = THEME_META[currentTheme()].label;
+  const isDay = currentTheme() === DAY_THEME;
   return `
   <section class="settings-card">
     <h3 class="settings-label">Preferences</h3>
     ${settingRow({
-    icon: 'palette',
-    label: 'Appearance',
-    // The badge marker means syncThemeLabels() keeps this row current if the
-    // theme is changed from the topbar while Settings is open.
-    value: `<span data-theme-badge>${esc(label)}</span> theme`,
-    action: 'open-theme-picker',
+    icon: isDay ? 'sun' : 'moon',
+    label: 'Daylight',
+    // The badge marker means syncThemeBadges() keeps this row current if the
+    // switch is flipped from the header while Settings is open.
+    value: `<span data-theme-badge>${esc(label)}</span> mode`,
+    control: `<label class="switch">
+        <input type="checkbox" id="setting-day-toggle" role="switch"
+               aria-checked="${isDay}" aria-label="Daylight mode"
+               data-action="toggle-daylight" ${isDay ? 'checked' : ''} />
+        <span class="switch-track"></span>
+      </label>`,
   })}
     ${settingRow({
     icon: 'download',
@@ -953,49 +959,48 @@ export function accountSignOutCard() {
    is why they can stay terse: the row already told you what it does. */
 
 /**
- * The one place a theme can be chosen.
+ * The day/night switch.
  *
- * This is a real radio group, not a set of buttons that look selectable: the
- * arrow keys move between options and Space/Enter picks one, which is what
- * `role="radio"` promises. A "cycle to the next theme" button used to exist in
- * the topbar; it made the choice blind, because you only saw a theme after
- * committing to it and there was no way back to the one you started on without
- * cycling through the others.
+ * This replaced a three-way picker (Midnight, Soft, Bloom). A switch has two
+ * ends and tells you which one you are on without being read; a grid of
+ * swatches asks you to compare three products, pick a favourite, and then
+ * remember it forever. The picker was a dead end for anyone who wanted to go
+ * back, too — you had to remember which one you started on.
+ *
+ * It is a real switch, not two buttons with `aria-pressed`: `role="switch"`
+ * with `aria-checked` is what a screen reader announces correctly for a
+ * two-state control, and it is what makes "daylight is on" audible.
  */
-export function renderThemePickerSheet(root, { focus = null } = {}) {
-  const active = currentTheme();
+export function renderThemeSheet(root, { focus = null } = {}) {
+  const isDay = currentTheme() === DAY_THEME;
   root.innerHTML = `
     <div class="modal-head">
-      <div class="modal-icon blue">${icon('palette')}</div>
+      <div class="modal-icon blue">${icon(isDay ? 'sun' : 'moon')}</div>
       <div class="grow">
-        <h2>Theme</h2>
-        <p>Pick one. It is saved on this device and used straight away.</p>
+        <h2>Appearance</h2>
+        <p>Saved on this device and used straight away.</p>
       </div>
       <button class="modal-close" type="button" data-sheet-close aria-label="Close">${icon('x')}</button>
     </div>
-    <div class="theme-grid" role="radiogroup" aria-label="Theme"
-         data-theme-group tabindex="-1">
-      ${THEMES.map((name) => {
-    const meta = THEME_META[name];
-    const isOn = active === name;
-    return `<button class="theme-option${isOn ? ' is-active' : ''}" type="button"
-        role="radio" aria-checked="${isOn}" tabindex="${isOn ? '0' : '-1'}"
-        data-action="set-theme" data-theme-name="${name}">
-        <span class="theme-swatch" aria-hidden="true">${meta.swatch.map((c) => `<i style="background:${c}"></i>`).join('')}</span>
-        <span class="theme-option-text">
-          <strong>${esc(meta.label)}</strong>
-          <small>${esc(meta.hint)}</small>
-        </span>
-        <span class="theme-option-check" aria-hidden="true">${icon('check')}</span>
-      </button>`;
-  }).join('')}
+    <div class="theme-switch-card">
+      <span class="theme-switch-ico" aria-hidden="true">${icon('sun')}</span>
+      <label class="switch theme-switch">
+        <input type="checkbox" id="theme-day-toggle" role="switch"
+               aria-checked="${isDay}" aria-label="Daylight mode"
+               data-action="toggle-daylight" ${isDay ? 'checked' : ''} />
+        <span class="switch-track"></span>
+      </label>
+      <span class="theme-switch-ico" aria-hidden="true">${icon('moon')}</span>
     </div>
-    <p class="theme-sheet-foot">${icon('smartphone')} Themes follow you between tabs, but not between devices.</p>`;
+    <p class="theme-switch-state" data-theme-state>
+      <strong>${isDay ? 'Daylight' : 'Midnight'}</strong>
+      <span>${isDay ? 'Warm paper, graphite text.' : 'Dark surfaces, wine accent.'}</span>
+    </p>
+    <p class="theme-sheet-foot">${icon('smartphone')} The switch follows you between tabs on this device.</p>`;
 
-  // Redrawing the sheet destroys the button that was focused. Without putting
-  // focus back, choosing a theme with the keyboard drops focus to the body and
-  // the next arrow key does nothing.
-  if (focus) root.querySelector(`[data-theme-name="${focus}"]`)?.focus?.();
+  // Redrawing the sheet destroys the control that was focused, so put focus
+  // back on it — otherwise picking with the keyboard drops focus to the body.
+  if (focus) root.querySelector('#theme-day-toggle')?.focus?.();
 }
 
 export function renderPasswordSheet(root) {
