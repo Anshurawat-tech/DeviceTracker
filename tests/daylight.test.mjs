@@ -32,6 +32,36 @@ const views = read('public/js/views.js');
 const appSrc = read('public/js/app.js');
 const html = read('public/index.html');
 
+const relLum = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => {
+  const [x, y] = [relLum(a), relLum(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+
+const themeBlock = (name) => {
+  const marker = name === 'midnight' ? ':root {' : `[data-theme='${name}'] {`;
+  const start = css.indexOf(marker);
+  const block = css.slice(start);
+  return block.slice(0, block.indexOf('\n}'));
+};
+
+/* Alpha-blend a colour over a background, so a wash token can be measured as
+   the pixel it actually becomes rather than as the saturated colour it is
+   declared with. --amber is used at 0.10-0.32 over surface nearly everywhere,
+   and the ink on top is judged against that blended value. */
+const blend = (hex, alpha, bg = '#ffffff') => {
+  const parts = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [a, b] = [parts(hex), parts(bg)];
+  const out = a.map((v, i) => Math.round(v * alpha + b[i] * (1 - alpha)));
+  return `#${out.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+};
+
 /* ------------------------------------------------------------------ the pair */
 
 test('there are exactly two themes, and they are day and night', () => {
@@ -100,9 +130,11 @@ const daylightBody = (() => {
   return block.slice(0, block.indexOf('\n}'));
 })();
 
-test('Daylight is the same brand as Midnight, not a second product', () => {
-  // The whole point of the change: one site in two lights. If Daylight picks up
-  // its own hue family it has quietly become Soft again.
+test('Daylight is a morning sky: a blue accent over white, with a sun', () => {
+  // Re-authored as its own temperature: a cool morning beside Midnight's dark
+  // studio. What must hold is not that the hues match Midnight (they no longer
+  // do) but that the roles are right -- accent is sky, ground is white, and
+  // there is exactly one warm highlight, which is the yellow.
   const hueOf = (hex) => {
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
     const max = Math.max(r, g, b); const min = Math.min(r, g, b);
@@ -115,30 +147,46 @@ test('Daylight is the same brand as Midnight, not a second product', () => {
     return (h * 60 + 360) % 360;
   };
   const dayAccent = daylightBody.match(/--accent:\s*(#[0-9a-f]{6})/i)?.[1];
-  const nightAccent = css.slice(0, css.indexOf("[data-theme='daylight'] {"))
-    .match(/--accent:\s*(#[0-9a-f]{6})/i)[1];
   assert.ok(dayAccent, 'Daylight defines no accent');
+  const hue = hueOf(dayAccent);
+  assert.ok(hue > 190 && hue < 230,
+    `Daylight's accent ${dayAccent} is at hue ${hue?.toFixed(0)}deg, not a sky blue`);
 
-  // Wine sits around 340-355deg. Allow a generous band: "the same family" means
-  // red-to-magenta, not a different wheel.
-  for (const [label, hex] of [['Midnight', nightAccent], ['Daylight', dayAccent]]) {
-    const hue = hueOf(hex);
-    assert.ok(hue > 320 || hue < 20,
-      `${label}'s accent ${hex} is at hue ${hue?.toFixed(0)}deg, off the wine family`);
-  }
+  // The sun must exist, must be yellow rather than amber-brown, and must be
+  // bright: a yellow dark enough to be "tasteful" reads as mustard, not light.
+  const sun = daylightBody.match(/--amber:\s*(#[0-9a-f]{6})/i)?.[1];
+  assert.ok(sun, 'Daylight defines no --amber');
+  const sunHue = hueOf(sun);
+  assert.ok(sunHue > 40 && sunHue < 65,
+    `the highlight ${sun} is at hue ${sunHue?.toFixed(0)}deg, not yellow`);
+  // Brightness is the *value* of the colour (its strongest channel), not its
+  // weakest: a yellow has a low blue channel by definition -- that is what makes
+  // it yellow -- so testing the minimum would reject every real yellow.
+  const rgb = [1, 3, 5].map((i) => parseInt(sun.slice(i, i + 2), 16));
+  const value = Math.max(...rgb) / 255;
+  const sat = (Math.max(...rgb) - Math.min(...rgb)) / Math.max(...rgb);
+  assert.ok(value > 0.85, `the highlight ${sun} is too dim to read as sunlight (value ${value.toFixed(2)})`);
+  assert.ok(sat > 0.7, `the highlight ${sun} is washed out rather than saturated (sat ${sat.toFixed(2)})`);
 });
 
-test('Daylight is warm paper, not the old blue-white', () => {
-  assert.match(daylightBody, /--bg:\s*#f7f3ec/i, 'Daylight\'s page is not the warm paper colour');
-  // The old Soft theme was #f7f7ff: nearly the same lightness, a cold hue. The
-  // difference between the two themes is exactly this: one is a product colour
-  // and the other is paper. Comments are stripped first — the Daylight block's
-  // own comment quotes the old colour to explain why it is gone, and a test
-  // that fails on explanatory prose is a test people delete.
+test('Daylight is white with a sky tint, not paper and not the old blue-white', () => {
+  // The page is true white: morning light is bright and even, and the warm
+  // paper this theme used to be made the blue beside it look dirty.
+  assert.match(daylightBody, /--bg:\s*#ffffff/i, "Daylight's page is not white");
+
   const declarations = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  // The old product palettes must stay gone.
   assert.doesNotMatch(declarations, /#f7f7ff/i, 'the old Soft page colour is still a declaration');
   assert.doesNotMatch(declarations, /#fff7fa/i, 'the old Bloom page colour is still a declaration');
   assert.doesNotMatch(declarations, /#6d4aff/i, 'the old Soft violet accent survives somewhere');
+  // And the warm paper palette must not survive the re-author either: leaving
+  // one token behind is how a theme ends up warm in a corner and cool
+  // everywhere else. Comments are stripped first, because the block's own
+  // comment names these colours to explain why they are gone.
+  for (const stale of ['#f7f3ec', '#fffdf9', '#221d17', '#a02c46']) {
+    assert.doesNotMatch(declarations, new RegExp(stale, 'i'),
+      `the old warm-paper colour ${stale} is still declared`);
+  }
 });
 
 test('Daylight is a light theme by every signal a browser reads', () => {
@@ -235,40 +283,24 @@ test('no view still refers to a theme picker that no longer exists', () => {
   }
 });
 
-/* -------------------------------------------------------------- primary button */
 
-const relLum = (hex) => {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-const contrast = (a, b) => {
-  const [x, y] = [relLum(a), relLum(b)];
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-};
-
-const themeBlock = (name) => {
-  const marker = name === 'midnight' ? ':root {' : `[data-theme='${name}'] {`;
-  const start = css.indexOf(marker);
-  const block = css.slice(start);
-  return block.slice(0, block.indexOf('\n}'));
-};
-
-test('the primary button is graphite on paper and wine at night', () => {
-  // On Daylight the wine fill competed with the wine text links beside it: two
-  // deep reds at two sizes doing two jobs. Graphite is the darkest thing on a
-  // pale page, which is what a primary action should be.
+test('the primary button is the sky, and stays wine at night', () => {
+  // The sun is the highlight colour, not the button colour. A page whose largest
+  // control is the highlight has no highlight left: the eye lands on the button
+  // and never leaves. So the button takes the accent.
   const day = themeBlock('daylight');
   const night = themeBlock('midnight');
 
-  assert.match(day, /--grad-btn:\s*linear-gradient\([^)]*#2b2520/i,
-    'the Daylight primary button is not the graphite fill');
-  // Midnight keeps the wine fill it has always had: the dark theme was not part
-  // of this request, and a graphite button on near-black would disappear.
+  assert.match(day, /--grad-btn:\s*linear-gradient\([^)]*#0369a1/i,
+    'the Daylight primary button is not the sky-blue fill');
+  // The button must NOT be the yellow. This is the most tempting mistake in the
+  // palette: yellow is louder, and it would be wrong.
+  assert.doesNotMatch(day, /--grad-btn:[^;]*#facc15/i,
+    'the primary button was painted with the sun highlight colour');
+
+  // Midnight keeps the wine fill it has always had.
   assert.match(night, /--grad-btn:\s*var\(--grad-primary\)/,
-    'Midnight\'s button fill changed, and the dark theme was not part of the request');
+    "Midnight's button fill changed, and the dark theme was not part of the request");
 });
 
 test('the button fill is not the same token as the wordmark', () => {
@@ -281,46 +313,81 @@ test('the button fill is not the same token as the wordmark', () => {
     'the brand gradient itself was darkened, so the logo went with it');
 });
 
-test('white text on the graphite button clears AA with room to spare', () => {
+test('white text on the sky button clears AA, and the sun never carries it', () => {
   // Read the ends out of the stylesheet rather than hard-coding them, so the
-  // contrast check follows the palette if the graphite is ever retuned.
+  // check follows the palette if it is ever retuned.
   const grad = themeBlock('daylight').match(/--grad-btn:\s*linear-gradient\([^)]*\)/)[0];
   const ends = [...grad.matchAll(/#([0-9a-f]{6})/gi)].map((m) => `#${m[1]}`);
   assert.ok(ends.length >= 2, 'the button fill is no longer a two-stop gradient');
-  // Both ends must carry the label, not just the lighter one.
   for (const end of ends) {
     const r = contrast(end, '#ffffff');
     assert.ok(r >= 4.5, `white on ${end} is ${r.toFixed(2)}:1, below AA for button text`);
   }
   // And the button must stand off the page it sits on.
-  const against = contrast(ends[0], '#f7f3ec');
+  const against = contrast(ends[0], '#ffffff');
   assert.ok(against >= 3, `the button fill is only ${against.toFixed(2)}:1 against the page`);
+
+  /* The sun fills the warning states as a low-alpha wash with --amber-ink
+     written on it. That ink has to survive the wash at the strongest alpha the
+     stylesheet actually uses, which is 0.32. */
+  const day = themeBlock('daylight');
+  const sun = day.match(/--amber:\s*(#[0-9a-f]{6})/i)[1];
+  const amberInk = day.match(/--amber-ink:\s*(#[0-9a-f]{6})/i)[1];
+  const r = contrast(amberInk, blend(sun, 0.32, '#ffffff'));
+  assert.ok(r >= 4.5, `amber ink on the yellow wash is ${r.toFixed(2)}:1, below AA`);
+
+  // White on the sun must never be used. It is unreadable, and it is the exact
+  // look the brief rules out. This number is why.
+  const whiteOnSun = contrast('#ffffff', sun);
+  assert.ok(whiteOnSun < 3, `white on the sun measures ${whiteOnSun.toFixed(2)}:1`);
 });
 
-/* -------------------------------------------------------------- primary button */
-
-test('hover darkens on paper and still brightens at night', () => {
-  // A graphite fill under brightness(1.08) drifts toward grey: the button goes
-  // washed out at the exact moment it is being pressed. Midnight keeps the
-  // brightening hover it has always had, so the fix is scoped, not global.
+test('the sky button darkens on hover while Midnight still brightens', () => {
+  // Midnight's fill is deep wine and lifting it is that theme's hover. On a
+  // mid-blue, lightening by 14% drops white text to 4.49:1 -- under AA -- and
+  // pushes the blue toward cyan, so Daylight darkens instead.
   assert.match(css, /\.btn-primary:hover \{[^}]*brightness\(1\.08\)/,
-    'Midnight\'s hover changed; the dark theme was not part of the request');
-  assert.match(css, /\[data-theme='daylight'\] \.btn-primary:hover \{[^}]*brightness\(0\.92\)/,
-    'the Daylight hover does not darken, so a graphite fill will wash out');
+    "Midnight's hover changed; the dark theme was not part of the request");
+  assert.match(css, /\[data-theme='daylight'\] \.btn-primary:hover \{[^}]*brightness\(0\.[89]\d\)/,
+    'the Daylight hover does not darken');
 });
 
-test('the Daylight button comment tells the truth about contrast', () => {
-  // Comments are the design record. An overstated ratio is how a future edit
-  // gets waved through, so the number in the comment must match the gradient.
-  const grad = themeBlock('daylight').match(/--grad-btn:\s*linear-gradient\([^)]*\)/)[0];
-  const ends = [...grad.matchAll(/#([0-9a-f]{6})/gi)].map((m) => `#${m[1]}`);
-  const claimed = css.match(/White text on it measures ([\d.]+):1 at the light/);
-  assert.ok(claimed, 'the comment no longer states a contrast figure for the button');
-  const actual = 1.05 / (relLum(ends[0]) + 0.05);
-  assert.ok(Math.abs(actual - Number(claimed[1])) < 0.1,
-    `the comment claims ${claimed[1]}:1 but white on ${ends[0]} is ${actual.toFixed(2)}:1`);
-  // The comment also says the ends bracket --text; that must stay true.
-  const textLum = relLum('#221d17');
-  assert.ok(relLum(ends[0]) > textLum && relLum(ends[1]) < textLum,
-    'the two gradient ends no longer straddle --text as the comment describes');
+test('the sun is a fill and highlight, never body text', () => {
+  // The one rule this palette cannot break. --amber at full strength is 1.53:1
+  // on white, so it may only appear as a low-alpha wash behind --amber-ink, or
+  // in decorative gradients. It must never be assigned to a text token.
+  const day = themeBlock('daylight');
+  const sun = day.match(/--amber:\s*(#[0-9a-f]{6})/i)[1];
+  const onWhite = contrast(sun, '#ffffff');
+  assert.ok(onWhite < 3,
+    `--amber measures ${onWhite.toFixed(2)}:1 on white, so it is only safe as a wash`);
+
+  // No text-bearing token may point at the sun.
+  for (const token of ['--text', '--text-2', '--text-3', '--accent', '--amber-ink']) {
+    const value = day.match(new RegExp(`${token}:\\s*(#[0-9a-f]{6})`, 'i'))?.[1];
+    assert.notEqual(value?.toLowerCase(), sun.toLowerCase(),
+      `${token} is set to the sun colour, which cannot carry text`);
+  }
+
+  // Structurally, --amber may be a solid fill only on *non-text* things: status
+  // dots, password-strength bars, traffic pips, a toast's left border. Those
+  // carry no label, so a 1.53:1 fill is a bright dot, which is exactly what it
+  // should be. What it must never do is become `color:` on anything, because
+  // that is text.
+  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const textUses = [...stripped.matchAll(/(?:^|[{;\s])color:\s*var\(--amber\)/g)];
+  assert.equal(textUses.length, 0,
+    '--amber is used as a text colour, and it is unreadable as type');
+
+  // Solid background uses are allowed, but must stay on dot/bar/border selectors
+  // rather than a container that holds a label. Call them out by name so adding
+  // a new one is a deliberate act that shows up in a diff.
+  const solidBgs = [...stripped.matchAll(/([^{}]+)\{[^}]*background:\s*var\(--amber\)/g)]
+    .map((m) => m[1].trim().split('\n').pop().trim());
+  assert.deepEqual(solidBgs.sort(), [
+    '.dot-live.paused',
+    '.pw-meter[data-score=\'2\'] .pw-bar:nth-child(-n+2)',
+    '.pw-meter[data-score=\'3\'] .pw-bar:nth-child(-n+3)',
+    '.route-traffic[data-tone="medium"] .route-traffic-dot',
+  ].sort(), `--amber gained a solid background on: ${solidBgs.join(', ')}`);
 });

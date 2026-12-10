@@ -114,7 +114,7 @@ function bootWith(stored) {
 
 test('each theme is applied before first paint, with its own chrome colour', () => {
   const expected = {
-    daylight: { attr: 'daylight', color: '#f7f3ec', statusBar: 'default' },
+    daylight: { attr: 'daylight', color: '#ffffff', statusBar: 'default' },
   };
 
   for (const [theme, want] of Object.entries(expected)) {

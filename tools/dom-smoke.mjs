@@ -477,7 +477,7 @@ if (hasSubmit) {
       window.localStorage.getItem('fc_theme') === 'daylight',
       `stored ${window.localStorage.getItem('fc_theme')}`);
     check('the browser chrome colour follows into daylight',
-      doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')?.toLowerCase() === '#f7f3ec',
+      doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')?.toLowerCase() === '#ffffff',
       `meta theme-color is ${doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')}`);
     check('the topbar label updates without a reload',
       doc.querySelector('.home-topbar [data-theme-badge]')?.textContent?.trim() === 'Daylight',

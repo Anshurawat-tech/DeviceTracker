@@ -37,8 +37,8 @@ export const THEME_META = {
   },
   daylight: {
     label: 'Daylight',
-    hint: 'Warm paper with the same wine accent. Easier in the sun.',
-    swatch: ['#f7f3ec', '#e4d9c8', '#a02c46'],
+    hint: 'Morning light: white, sky blue and a little sun.',
+    swatch: ['#ffffff', '#d6e3ef', '#0369a1'],
   },
 };
 
@@ -56,7 +56,7 @@ export const NIGHT_THEME = 'midnight';
  */
 const CHROME = {
   midnight: { color: '#0a0a0b', statusBar: 'black-translucent' },
-  daylight: { color: '#f7f3ec', statusBar: 'default' },
+  daylight: { color: '#ffffff', statusBar: 'default' },
 };
 
 function storage() {

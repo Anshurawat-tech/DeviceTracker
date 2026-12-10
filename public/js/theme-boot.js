@@ -27,7 +27,7 @@
   // Midnight is the base token block in :root, so it deliberately has no entry
   // and no attribute.
   var CHROME = {
-    daylight: { color: '#f7f3ec', statusBar: 'default' },
+    daylight: { color: '#ffffff', statusBar: 'default' },
   };
 
   try {
