@@ -1071,15 +1071,24 @@
   display: flex;
   flex-direction: column;
   padding: 22px 20px 20px;
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in oklab, var(--tone) 26%, var(--border));
   border-radius: var(--radius-xl);
+  /* The card is *tinted*, not white. The tint is the card's own colour at low
+     alpha over the page, strongest in the top-left where the icon sits and
+     fading out by the bottom-right, so the text always lands on the palest part
+     of the card and never competes with its own background.
+     Nothing about the layout moves: the padding, the spine, the grid and the
+     text positions are all exactly as they were. Only what is behind them. */
   background:
-    radial-gradient(120% 80% at 0% 0%, rgba(var(--shadow-rgb), 0.03), transparent 60%),
-    var(--surface-2);
+    radial-gradient(115% 95% at 0% 0%,
+      color-mix(in oklab, var(--tone) 15%, transparent) 0%,
+      color-mix(in oklab, var(--tone) 6%, transparent) 46%,
+      transparent 74%),
+    color-mix(in oklab, var(--tone) 4%, var(--surface-2));
   position: relative;
   overflow: hidden;
   transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease),
-    box-shadow var(--dur) var(--ease);
+    box-shadow var(--dur) var(--ease), background-color var(--dur) var(--ease);
 }
 
 /* The spine. A 3px bar down the left edge in the card's own colour, sitting
@@ -1095,15 +1104,25 @@
   opacity: 0.85;
 }
 
-.home-tour-card[data-tone='dashboard'] { --tone: var(--tone-screens-1); }
-.home-tour-card[data-tone='map']       { --tone: var(--tone-screens-2); }
-.home-tour-card[data-tone='members']   { --tone: var(--tone-screens-3); }
-.home-tour-card[data-tone='safety']    { --tone: var(--tone-screens-4); }
-.home-tour-card[data-tone='settings']  { --tone: var(--tone-screens-5); }
-.home-tour-card[data-tone='everywhere']{ --tone: var(--tone-screens-6); }
+/* data-screen rather than data-tone on purpose: .avatar already uses a bare
+   data-tone="1".."6" for its gradient ramp, and two systems sharing one
+   attribute name inside one stylesheet is how a card picks up an avatar's
+   background six months from now. */
+.home-tour-card[data-screen='1'] { --tone: var(--tone-screens-1); }
+.home-tour-card[data-screen='2'] { --tone: var(--tone-screens-2); }
+.home-tour-card[data-screen='3'] { --tone: var(--tone-screens-3); }
+.home-tour-card[data-screen='4'] { --tone: var(--tone-screens-4); }
+.home-tour-card[data-screen='5'] { --tone: var(--tone-screens-5); }
+.home-tour-card[data-screen='6'] { --tone: var(--tone-screens-6); }
 
 .home-tour-card:hover {
-  border-color: color-mix(in oklab, var(--tone) 42%, var(--border));
+  border-color: color-mix(in oklab, var(--tone) 46%, var(--border));
+  background:
+    radial-gradient(115% 95% at 0% 0%,
+      color-mix(in oklab, var(--tone) 21%, transparent) 0%,
+      color-mix(in oklab, var(--tone) 9%, transparent) 46%,
+      transparent 76%),
+    color-mix(in oklab, var(--tone) 7%, var(--surface-2));
   transform: translateY(-3px);
   box-shadow: 0 10px 28px -16px color-mix(in oklab, var(--tone) 55%, transparent);
 }
@@ -1123,7 +1142,7 @@
 }
 .home-tour-ico .icon { width: 19px; height: 19px; stroke-width: 2; }
 .home-tour-head h3 { margin: 0; font-size: 0.97rem; letter-spacing: -0.01em; }
-.home-tour-head p { margin: 2px 0 0; color: var(--text-3); font-size: 0.78rem; }
+.home-tour-head p { margin: 2px 0 0; color: var(--screens-note-ink); font-size: 0.78rem; }
 .home-tour-card ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 /* A drawn tick rather than a bullet glyph: it must not inherit list-marker
    colour from the theme's accent, and it has to align with two-line items. */
@@ -1149,7 +1168,9 @@
   margin: 14px 0 0;
   padding-top: 11px;
   border-top: 1px dashed color-mix(in oklab, var(--tone) 26%, var(--border));
-  color: var(--text-3);
+  /* Not --text-3: on the tinted card that drops under 4.5:1 at the corner of
+     the tint. This token is picked against the tone, not against the page. */
+  color: var(--screens-note-ink);
   font-size: 0.775rem;
   line-height: 1.5;
 }
