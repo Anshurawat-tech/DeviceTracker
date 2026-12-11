@@ -428,15 +428,17 @@ test('the six-screen tour gives each screen its own colour', () => {
   // card now carries a tone, and the tone is a token so both themes get their
   // own version rather than one palette bleeding into the other.
   const tour = html.slice(html.indexOf('id="home-tour"'), html.indexOf('id="home-why"'));
-  const tones = [...tour.matchAll(/data-tone="([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(tones, ['dashboard', 'map', 'members', 'safety', 'settings', 'everywhere'],
-    'the six tour cards do not each carry a distinct tone');
-  // Every tone a card can name must have a rule, or the card silently falls
-  // back to tone 1 and two cards share a colour.
+  // data-screen, not data-tone: .avatar owns a bare data-tone="1".."6" ramp and
+  // two systems on one attribute name is a collision waiting to happen.
+  const screens = [...tour.matchAll(/data-screen="(\d)"/g)].map((m) => m[1]);
+  assert.deepEqual(screens, ['1', '2', '3', '4', '5', '6'],
+    'the six tour cards do not each carry a distinct screen number');
+  // Every screen a card can name must have a rule, or the card silently falls
+  // back to screen 1 and two cards share a colour.
   const homeCss = read('public/styles/home.css');
-  for (const tone of new Set(tones)) {
-    assert.ok(homeCss.includes(`.home-tour-card[data-tone='${tone}']`),
-      `no colour rule for the ${tone} card`);
+  for (const n of new Set(screens)) {
+    assert.ok(homeCss.includes(`.home-tour-card[data-screen='${n}']`),
+      `no colour rule for tour card ${n}`);
   }
 });
 
@@ -455,6 +457,51 @@ test('every tour tone is contrast-checked against its own wash', () => {
       const r = contrast(tone, blend(tone, wash, card));
       assert.ok(r >= 4.5,
         `--tone-screens-${i} (${tone}) is only ${r.toFixed(2)}:1 on its own wash in ${themeName}`);
+    }
+  }
+});
+
+test('every tour card is tinted behind its text, not left white', () => {
+  // The complaint this fixes: six cards whose backgrounds were the page colour,
+  // with the colour only in an icon and a 3px spine. The tint has to be in the
+  // card's *background*, and it has to reach the text area rather than sitting
+  // in a corner, or the card still reads white at a glance.
+  const homeCss = read('public/styles/home.css');
+  const card = homeCss.slice(homeCss.indexOf('.home-tour-card {'));
+  const rule = card.slice(0, card.indexOf('\n}'));
+  assert.match(rule, /background:[\s\S]*color-mix\(in oklab, var\(--tone\)/,
+    'the tour card background does not use its own tone');
+  // A flat `var(--surface-2)` background would be the white box again.
+  assert.doesNotMatch(rule, /^\s*background:\s*var\(--surface-2\);$/m,
+    'the tour card background is the plain surface colour');
+
+  /* And the text on that tint must still be legible. The footnotes used
+     --text-3, which measures under 4.5:1 at the strongest part of the tint, so
+     they take their own token picked against the tone. */
+  /* The footnotes must actually USE that token. Checking only that the token
+     exists lets a future edit put --text-3 back on the card and leave a correct
+     but unused token behind -- which is exactly what the mutation test for this
+     caught on the first pass. */
+  const noteRule = homeCss.slice(homeCss.indexOf('.home-tour-note {'));
+  assert.match(noteRule.slice(0, noteRule.indexOf('\n}')),
+    /color:\s*var\(--screens-note-ink\)/,
+    'the tour footnote is not using the ink picked for the tinted card');
+  const subRule = homeCss.match(/\.home-tour-head p \{[^}]*\}/)?.[0] ?? '';
+  assert.match(subRule, /color:\s*var\(--screens-note-ink\)/,
+    'the tour sub-heading is not using the ink picked for the tinted card');
+
+  for (const themeName of ['midnight', 'daylight']) {
+    const block = themeBlock(themeName);
+    const ink = block.match(/--screens-note-ink:\s*(#[0-9a-f]{6})/i)?.[1];
+    assert.ok(ink, `${themeName} has no --screens-note-ink`);
+    const surface2 = block.match(/--surface-2:\s*(#[0-9a-f]{6})/i)[1];
+    for (let i = 1; i <= 6; i += 1) {
+      const tone = block.match(new RegExp(`--tone-screens-${i}:\\s*(#[0-9a-f]{6})`, 'i'))[1];
+      // Worst case: the peak of the radial tint (15%) over the base tint (4%).
+      const corner = blend(tone, 0.15, blend(tone, 0.04, surface2));
+      const r = contrast(ink, corner);
+      assert.ok(r >= 4.5,
+        `footnote ink is only ${r.toFixed(2)}:1 on tone ${i} in ${themeName}`);
     }
   }
 });

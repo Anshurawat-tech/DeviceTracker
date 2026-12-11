@@ -158,6 +158,10 @@
   --tone-screens-5: #a78bfa;
   --tone-screens-6: #e8c069;
   --wash-screens: 0.16;
+  /* The card footnotes sit on the card's own colour, so they need more ink than
+     --text-3 to stay above 4.5:1 at the strongest part of the tint. Measured
+     against every one of the six tones, not just the darkest. */
+  --screens-note-ink: #a8a8b4;
   --grad-green: linear-gradient(135deg, #2f7d61 0%, #3f9e7a 100%);
   --grad-danger: linear-gradient(135deg, #a83232 0%, #e05252 100%);
 
@@ -449,6 +453,7 @@
   --tone-screens-5: #7c3aed;
   --tone-screens-6: #8a5406;
   --wash-screens: 0.12;
+  --screens-note-ink: #46535f;
   --grad-green: linear-gradient(135deg, #166534 0%, #15803d 100%);
   --grad-danger: linear-gradient(135deg, #991b1b 0%, #dc2626 100%);
   --mesh-3: rgba(3, 105, 161, 0.045);
