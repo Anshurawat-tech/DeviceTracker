@@ -96,7 +96,10 @@ test('the tour section names every screen the app actually has', () => {
 
 test('every tour card states a limit, not just a feature', () => {
   const tour = home.slice(home.indexOf('id="home-tour"'), home.indexOf('id="home-why"'));
-  const cards = tour.split('<article class="home-tour-card">').slice(1);
+  // Split on the class inside the tag rather than the exact literal: the cards
+  // now also carry a data-tone attribute, and a test that pins attribute order
+  // breaks on every future addition for no design reason.
+  const cards = tour.split(/<article\b[^>]*\bclass="home-tour-card"[^>]*>/).slice(1);
   assert.equal(cards.length, 6, 'six screens are toured');
   for (const card of cards) {
     assert.match(card, /class="home-tour-note"/, 'each card must carry its own limitation');

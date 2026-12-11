@@ -887,10 +887,13 @@ export function accountPreferencesCard() {
     <h3 class="settings-label">Preferences</h3>
     ${settingRow({
     icon: isDay ? 'sun' : 'moon',
-    label: 'Daylight',
-    // The badge marker means syncThemeBadges() keeps this row current if the
-    // switch is flipped from the header while Settings is open.
-    value: `<span data-theme-badge>${esc(label)}</span> mode`,
+    label: 'Theme',
+    // The row used to read "Daylight — Daylight mode". The switch already
+    // shows which side is on, and the icon above names it; the sentence beside
+    // it was the third copy. The badge span stays so syncThemeBadges() has a
+    // marker to update if another label is added later, but it is empty and
+    // hidden rather than repeating the state.
+    value: '',
     control: `<label class="switch">
         <input type="checkbox" id="setting-day-toggle" role="switch"
                aria-checked="${isDay}" aria-label="Daylight mode"
@@ -992,10 +995,6 @@ export function renderThemeSheet(root, { focus = null } = {}) {
       </label>
       <span class="theme-switch-ico" aria-hidden="true">${icon('moon')}</span>
     </div>
-    <p class="theme-switch-state" data-theme-state>
-      <strong>${isDay ? 'Daylight' : 'Midnight'}</strong>
-      <span>${isDay ? 'Warm paper, graphite text.' : 'Dark surfaces, wine accent.'}</span>
-    </p>
     <p class="theme-sheet-foot">${icon('smartphone')} The switch follows you between tabs on this device.</p>`;
 
   // Redrawing the sheet destroys the control that was focused, so put focus

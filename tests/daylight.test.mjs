@@ -259,12 +259,13 @@ test('every switch on screen is re-synced after a theme change', () => {
     'the sync pass leaves aria-checked stale');
 });
 
-test('the header icon agrees with the label beside it', () => {
-  // Icon and label are two channels saying one thing: in Midnight you see a
-  // moon and the word "Midnight"; in Daylight, a sun and "Daylight". The first
-  // version had the icon showing the *other* end, which made the button a
-  // riddle — a moon beside the word "Midnight" reads as "click for night",
-  // except you are already in it.
+test('the header icon names the mode that is on', () => {
+  // The control is icon-only now, so the icon is the whole visible message: a
+  // moon while Midnight is on, a sun while Daylight is. An earlier version had
+  // it showing the *other* end, which made the button a riddle -- a moon
+  // beside the word "Midnight" reads as "click for night", except you are
+  // already in it. With the word gone, getting it backwards would leave no
+  // second channel to correct it.
   assert.match(appSrc, /use\.setAttribute\('href', day \? '#i-sun' : '#i-moon'\)/,
     'the header icon does not follow the theme');
   for (const name of ['i-sun', 'i-moon']) {
@@ -390,4 +391,91 @@ test('the sun is a fill and highlight, never body text', () => {
     '.pw-meter[data-score=\'3\'] .pw-bar:nth-child(-n+3)',
     '.route-traffic[data-tone="medium"] .route-traffic-dot',
   ].sort(), `--amber gained a solid background on: ${solidBgs.join(', ')}`);
+});
+
+/* ------------------------------------------------------- the page furniture */
+
+test('the theme control is the icon alone, not an icon plus a word', () => {
+  // The topbar printed "Midnight" beside the moon. That is the same fact twice,
+  // and on a phone it took the width the two account buttons need. The mode is
+  // still announced -- aria-label, plus the data-tip tooltip -- so nothing is
+  // lost to a screen reader or to a first-time visitor hovering it.
+  const topbar = html.slice(html.indexOf('<header class="home-topbar">'),
+    html.indexOf('</header>', html.indexOf('<header class="home-topbar">')));
+  assert.doesNotMatch(topbar, /data-theme-badge/,
+    'the topbar still renders a theme word beside the icon');
+  const trigger = topbar.match(/<button[^>]*data-action="toggle-daylight"[^>]*>/)?.[0];
+  assert.ok(trigger, 'the topbar has no theme control');
+  assert.match(trigger, /data-tip="Switch between day and night"/,
+    'the icon-only control lost its tooltip');
+  // An icon with no visible text needs an explicit name or it is just a picture.
+  assert.ok(/aria-label=/.test(trigger) || /data-tip=/.test(trigger),
+    'the icon-only control has no accessible name');
+});
+
+test('the Settings row says "Theme", not the theme twice', () => {
+  // It read: label "Daylight", value "Daylight mode", control: a switch. Three
+  // statements of one bit. The switch shows the state; the row names the
+  // setting.
+  assert.match(views, /label: 'Theme'/,
+    "the Settings row no longer names the setting generically");
+  assert.doesNotMatch(views, /<span data-theme-badge>\$\{esc\(label\)\}<\/span> mode/,
+    'the Settings row still spells out the current mode beside its own switch');
+});
+
+test('the six-screen tour gives each screen its own colour', () => {
+  // Six identical cards in one colour is what this section used to be. Each
+  // card now carries a tone, and the tone is a token so both themes get their
+  // own version rather than one palette bleeding into the other.
+  const tour = html.slice(html.indexOf('id="home-tour"'), html.indexOf('id="home-why"'));
+  const tones = [...tour.matchAll(/data-tone="([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(tones, ['dashboard', 'map', 'members', 'safety', 'settings', 'everywhere'],
+    'the six tour cards do not each carry a distinct tone');
+  // Every tone a card can name must have a rule, or the card silently falls
+  // back to tone 1 and two cards share a colour.
+  const homeCss = read('public/styles/home.css');
+  for (const tone of new Set(tones)) {
+    assert.ok(homeCss.includes(`.home-tour-card[data-tone='${tone}']`),
+      `no colour rule for the ${tone} card`);
+  }
+});
+
+test('every tour tone is contrast-checked against its own wash', () => {
+  // The icon and the spine sit on the card's own colour at low alpha, so the
+  // number that matters is against that blend, not against the flat card. A
+  // colour that clears 4.5:1 on white can fail once its own wash is behind it.
+  for (const themeName of ['midnight', 'daylight']) {
+    const block = themeBlock(themeName);
+    const wash = Number(block.match(/--wash-screens:\s*([\d.]+)/)?.[1]);
+    assert.ok(wash > 0 && wash < 1, `${themeName} has no usable --wash-screens`);
+    const card = block.match(/--surface-2:\s*(#[0-9a-f]{6})/i)[1];
+    for (let i = 1; i <= 6; i += 1) {
+      const tone = block.match(new RegExp(`--tone-screens-${i}:\\s*(#[0-9a-f]{6})`, 'i'))?.[1];
+      assert.ok(tone, `${themeName} is missing --tone-screens-${i}`);
+      const r = contrast(tone, blend(tone, wash, card));
+      assert.ok(r >= 4.5,
+        `--tone-screens-${i} (${tone}) is only ${r.toFixed(2)}:1 on its own wash in ${themeName}`);
+    }
+  }
+});
+
+test('the six-screen section ends in a way out, not a dead end', () => {
+  // The heading promises "no dead ends"; ending on the sixth card is one.
+  const tour = html.slice(html.indexOf('id="home-tour"'), html.indexOf('id="home-why"'));
+  assert.match(tour, /class="home-tour-exit"/,
+    'the tour section has no exit');
+  const exit = tour.slice(tour.indexOf('class="home-tour-exit"'));
+  assert.match(exit, /data-action="home-signup"/,
+    'the exit does not lead anywhere');
+});
+
+test('every icon the markup references exists in the sprite', () => {
+  // A missing symbol renders as nothing at all: no error, no placeholder, just
+  // a gap where an icon should be. This shipped once in this very change with
+  // #i-grid, so it is now a test.
+  const valid = new Set(read('public/js/icons.js').match(/ICON_NAMES\s*=\s*\[([\s\S]*?)\]/)[1]
+    .match(/'([a-z0-9-]+)'/g).map((q) => q.replace(/'/g, '')));
+  const used = new Set([...html.matchAll(/href="#i-([a-z0-9-]+)"/g)].map((m) => m[1]));
+  const missing = [...used].filter((n) => !valid.has(n));
+  assert.deepEqual(missing, [], `markup references icons that do not exist: ${missing.join(', ')}`);
 });
