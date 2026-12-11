@@ -146,6 +146,18 @@
   --grad-btn: var(--grad-primary);
   --btn-glow: var(--wine-glow);
 
+  /* Tour-card tones. Each of the six screens gets its own colour so the tour
+     reads as a map of six places rather than a grid of six identical boxes.
+     Every pair is contrast-checked against its own wash, not against the card:
+     the icon and the rule sit *on* the wash, so a colour that only clears 3:1
+     against the card would still fail once the wash is behind it. */
+  --tone-screens-1: #4da3e8;
+  --tone-screens-2: #4fc9bb;
+  --tone-screens-3: #5ec97f;
+  --tone-screens-4: #f27a72;
+  --tone-screens-5: #a78bfa;
+  --tone-screens-6: #e8c069;
+  --wash-screens: 0.16;
   --grad-green: linear-gradient(135deg, #2f7d61 0%, #3f9e7a 100%);
   --grad-danger: linear-gradient(135deg, #a83232 0%, #e05252 100%);
 
@@ -427,6 +439,16 @@
      White on #0369a1 is 5.9:1 at the light end and 7.6:1 at the deep end. */
   --grad-btn: linear-gradient(135deg, #0369a1 0%, #075985 100%);
   --btn-glow: rgba(3, 105, 161, 0.30);
+  /* The same six tones, deepened for a pale ground. These are not derived from
+     Midnight's by a filter: each was picked to clear 4.5:1 on its own 0.12
+     wash over the card, which is where the icon actually sits. */
+  --tone-screens-1: #0369a1;
+  --tone-screens-2: #0f766e;
+  --tone-screens-3: #126b34;
+  --tone-screens-4: #b91c1c;
+  --tone-screens-5: #7c3aed;
+  --tone-screens-6: #8a5406;
+  --wash-screens: 0.12;
   --grad-green: linear-gradient(135deg, #166534 0%, #15803d 100%);
   --grad-danger: linear-gradient(135deg, #991b1b 0%, #dc2626 100%);
   --mesh-3: rgba(3, 105, 161, 0.045);

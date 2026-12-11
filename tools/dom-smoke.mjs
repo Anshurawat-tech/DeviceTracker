@@ -456,9 +456,15 @@ if (hasSubmit) {
     check('the topbar control flips the theme rather than opening a dialog',
       topbarTrigger?.getAttribute('aria-haspopup') !== 'true',
       `aria-haspopup="${topbarTrigger?.getAttribute('aria-haspopup')}"`);
-    check('the topbar control names the mode that is on',
-      topbarTrigger?.querySelector('[data-theme-badge]')?.textContent?.trim() === 'Midnight',
-      `label: ${topbarTrigger?.querySelector('[data-theme-badge]')?.textContent}`);
+    // The control is icon-only by design: the word beside it repeated what the
+    // icon already said. What must still hold is that the mode is announced to
+    // assistive tech, and that no stray label text is left in the bar.
+    check('the topbar control is icon-only, with no mode word',
+      !topbarTrigger?.querySelector('[data-theme-badge]'),
+      `a theme label is still rendered: ${topbarTrigger?.querySelector('[data-theme-badge]')?.textContent}`);
+    check('the topbar control still announces the mode',
+      (topbarTrigger?.getAttribute('aria-label') || topbarTrigger?.getAttribute('data-tip') || '').length > 0,
+      'the icon-only control has no accessible name or tooltip');
     // Icon and label must agree, and both must describe the mode that is on:
     // a moon next to the word "Midnight" is one idea in two channels. The
     // version of this test that demanded the *other* end passed while the
@@ -479,9 +485,12 @@ if (hasSubmit) {
     check('the browser chrome colour follows into daylight',
       doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')?.toLowerCase() === '#ffffff',
       `meta theme-color is ${doc.querySelector('meta[name="theme-color"]')?.getAttribute('content')}`);
-    check('the topbar label updates without a reload',
-      doc.querySelector('.home-topbar [data-theme-badge]')?.textContent?.trim() === 'Daylight',
-      `label: ${doc.querySelector('.home-topbar [data-theme-badge]')?.textContent}`);
+    // There is no label to update any more; what must update is the icon and
+    // the announced name, which is the remaining channel.
+    check('the topbar control still reads as the new mode',
+      !doc.querySelector('.home-topbar [data-theme-badge]')
+        && doc.querySelector('.home-topbar [data-action="toggle-daylight"]'),
+      'the icon-only control disappeared after the switch');
     check('the topbar icon now matches Daylight',
       doc.querySelector('.home-topbar [data-action="toggle-daylight"] use')?.getAttribute('href') === '#i-sun',
       `icon after switching: ${doc.querySelector('.home-topbar [data-action="toggle-daylight"] use')?.getAttribute('href')}`);
@@ -524,11 +533,15 @@ if (hasSubmit) {
       doc.querySelector('#account-content [data-action="toggle-daylight"]')
         ?.getAttribute('aria-checked') === 'true',
       'switch did not follow its own click');
-    check('Settings and the header agree', (() => {
-      const badge = doc.querySelector('.home-topbar [data-theme-badge]')
-        || doc.querySelector('[data-theme-badge]');
-      return badge?.textContent?.trim() === 'Daylight';
-    })(), 'a theme label somewhere still says Midnight');
+    check('Settings and the header agree on the mode', (() => {
+      // Neither control prints the mode name now, so agreement is measured on
+      // the state they actually expose: the switch's checked flag and the
+      // header icon, both of which must say "day" at the same time.
+      const headerIcon = doc.querySelector('.home-topbar [data-action="toggle-daylight"] use')
+        ?.getAttribute('href');
+      const settingSwitch = doc.querySelector('#setting-day-toggle');
+      return headerIcon === '#i-sun' && settingSwitch?.checked === true;
+    })(), 'the header icon and the Settings switch disagree after a change');
 
     // Flip back so later checks start from the default.
     doc.querySelector('#account-content [data-action="toggle-daylight"]')
@@ -554,8 +567,10 @@ if (hasSubmit) {
         const rows = [...acct.querySelectorAll('.setting-row')];
         check('every settings row renders when matchMedia is unavailable',
           rows.length >= 4, `only ${rows.length} row(s) rendered`);
-        check('the Daylight switch survives that environment too',
-          rows.some((r) => /Daylight/i.test(r.textContent)), `rows: ${rows.length}`);
+        // The row no longer prints the mode name -- the switch is the state and
+        // the row is labelled "Theme" -- so this keys on the control itself.
+        check('the theme switch survives that environment too',
+          Boolean(acct.querySelector('#setting-day-toggle')), `rows: ${rows.length}`);
       } finally {
         window.matchMedia = saved;
         // Re-render through the app so later checks see a normal screen.

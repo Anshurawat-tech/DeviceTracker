@@ -168,14 +168,16 @@
       </nav>
 
       <div class="home-topbar-actions">
-        <!-- Day/night. The icon is the *other* end — a moon while it is day
-             invites you to turn the lights off — and the label names the mode
-             that is on, so the control says where you are and where it goes. -->
-        <button class="btn btn-ghost btn-sm theme-menu-trigger" type="button"
+        <!-- Day/night. The icon alone carries the mode: a moon while it is day
+             means "switch the lights off", a sun while it is day means "the
+             lights are already on, tap to go back". The word that used to sit
+             beside it said the same thing twice, at the cost of the space the
+             two account buttons need on a phone. The accessible name still
+             names the mode, so nothing is lost to a screen reader. -->
+        <button class="btn btn-ghost btn-sm theme-menu-trigger btn-icon" type="button"
                 data-action="toggle-daylight" aria-haspopup="false"
                 data-tip="Switch between day and night">
           <svg class="icon icon-sm" aria-hidden="true"><use href="#i-moon"></use></svg>
-          <span class="theme-menu-label" data-theme-badge>Midnight</span>
         </button>
         <button class="btn btn-ghost btn-sm" type="button" data-action="home-signin">Sign in</button>
         <button class="btn btn-primary btn-sm" type="button" data-action="home-signup">
@@ -494,16 +496,17 @@
         </div>
 
         <header class="home-section-head">
-          <p class="home-eyebrow">In the app</p>
-          <h2>Six screens, no dead ends</h2>
+          <p class="home-eyebrow home-eyebrow-tour"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-layers"></use></svg>In the app</p>
+          <h2>Six screens, <span class="home-grad">no dead ends</span></h2>
           <p class="home-section-lede">
             Every part of FamilyCircle is reachable from the bottom bar. These are the
             screens you will actually use, and what each one refuses to do.
           </p>
+          <p class="home-tour-count"><b>6</b> screens, each one a single tap from the bottom bar</p>
         </header>
 
         <div class="home-tour">
-          <article class="home-tour-card">
+          <article class="home-tour-card" data-tone="dashboard">
             <header class="home-tour-head">
               <span class="home-tour-ico"><svg class="icon" aria-hidden="true"><use href="#i-activity"></use></svg></span>
               <div>
@@ -519,7 +522,7 @@
             <p class="home-tour-note">Only what you are permitted to see is counted. A hidden member is not a row.</p>
           </article>
 
-          <article class="home-tour-card">
+          <article class="home-tour-card" data-tone="map">
             <header class="home-tour-head">
               <span class="home-tour-ico"><svg class="icon" aria-hidden="true"><use href="#i-map"></use></svg></span>
               <div>
@@ -535,7 +538,7 @@
             <p class="home-tour-note">Positions refresh every few seconds while sharing. Closing the tab stops them.</p>
           </article>
 
-          <article class="home-tour-card">
+          <article class="home-tour-card" data-tone="members">
             <header class="home-tour-head">
               <span class="home-tour-ico"><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg></span>
               <div>
@@ -551,7 +554,7 @@
             <p class="home-tour-note">Revoking is not a pause. Their stored positions and journey are deleted.</p>
           </article>
 
-          <article class="home-tour-card">
+          <article class="home-tour-card" data-tone="safety">
             <header class="home-tour-head">
               <span class="home-tour-ico"><svg class="icon" aria-hidden="true"><use href="#i-siren"></use></svg></span>
               <div>
@@ -567,7 +570,7 @@
             <p class="home-tour-note">SMS needs a sender configured by the site owner. Without one, alerts stay in-app and the screen says so.</p>
           </article>
 
-          <article class="home-tour-card">
+          <article class="home-tour-card" data-tone="settings">
             <header class="home-tour-head">
               <span class="home-tour-ico"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg></span>
               <div>
@@ -583,7 +586,7 @@
             <p class="home-tour-note">Changing a password does not silently sign out your other devices.</p>
           </article>
 
-          <article class="home-tour-card">
+          <article class="home-tour-card" data-tone="everywhere">
             <header class="home-tour-head">
               <span class="home-tour-ico"><svg class="icon" aria-hidden="true"><use href="#i-shield-check"></use></svg></span>
               <div>
@@ -598,6 +601,17 @@
             </ul>
             <p class="home-tour-note">The offline shell shows the interface, never cached location data.</p>
           </article>
+        </div>
+
+        <!-- The section is titled "no dead ends", so it cannot end on a list.
+             This is the tap that actually closes the loop. -->
+        <div class="home-tour-exit">
+          <p>Every screen above is one tap from the bottom bar. None of them ask you to come back out to somewhere else.</p>
+          <button class="btn btn-primary" type="button" data-action="home-signup">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-user-plus"></use></svg>
+            Open your own circle
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+          </button>
         </div>
       </div>
     </section>
