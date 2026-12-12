@@ -249,6 +249,7 @@
   --holo-pill: rgba(12, 15, 19, 0.55);
   --holo-pill-edge: rgba(255, 255, 255, 0.10);
   --holo-text: #fff6e8;
+  --holo-text-shadow: rgba(var(--shadow-rgb), 0.9);
   --holo-avatar-gloss: rgba(255, 255, 255, 0.45);
   --holo-edge: rgba(255, 255, 255, 0.10);
   --holo-edge-side: rgba(255, 255, 255, 0.05);
@@ -390,7 +391,9 @@
   --bubble-spec-2: rgba(255, 255, 255, 0.6);
   --bubble-rim: rgba(255, 255, 255, 0.55);
   --bubble-scan-glow: rgba(var(--accent-bright-rgb), 0.26);
-  --globe-land: #6f9bbd;
+  /* #6f9bbd sat at 2.52:1 on the sea — the phone's map read as a pale smudge.
+     #5588ad is 3.25:1, which is the same separation Midnight's land has (3.27). */
+  --globe-land: #5588ad;
 
   --shadow-rgb: 28, 54, 78;
   --shadow-sm: 0 1px 2px rgba(var(--shadow-rgb), 0.08);
@@ -474,42 +477,66 @@
   --holo-cool-rgb: 186, 216, 242;
   --holo-room: rgba(226, 238, 248, 0.34);
   --holo-room-edge: rgba(90, 120, 150, 0.16);
-  --holo-desk: #dfeaf4;
-  --holo-desk-2: #eaf2fa;
-  --holo-sheen: rgba(255, 255, 255, 0.06);
-  --holo-grain: rgba(22, 32, 43, 0.026);
+  --holo-desk: #cfe0f0;
+  --holo-desk-2: #e2edf8;
+  --holo-sheen: rgba(255, 255, 255, 0.45);
+  --holo-grain: rgba(22, 32, 43, 0.030);
   --holo-field: rgba(255, 248, 220, 0.12);
   --holo-spill: rgba(255, 236, 170, 0.18);
   --holo-glow: rgba(255, 226, 140, 0.15);
-  --holo-glass-a: rgba(214, 232, 246, 0.14);
-  --holo-glass-b: rgba(66, 86, 104, 0.44);
-  --holo-glass-edge: rgba(255, 255, 255, 0.20);
-  --holo-glass-inner: rgba(255, 246, 214, 0.09);
-  --holo-shadow: rgba(40, 60, 80, 0.42);
-  --holo-grid: rgba(255, 246, 214, 0.13);
-  --holo-land: rgba(150, 190, 168, 0.18);
-  --holo-land-line: rgba(190, 214, 232, 0.13);
-  --holo-water: rgba(120, 176, 214, 0.24);
-  --holo-scan: rgba(255, 250, 232, 0.14);
-  --holo-beam: rgba(255, 244, 208, 0.20);
-  --holo-beam-core: rgba(255, 253, 246, 0.66);
-  --holo-route: rgba(255, 178, 96, 0.95);
-  --holo-route-glow: rgba(255, 158, 72, 0.30);
-  --holo-ghost: rgba(198, 226, 246, 0.60);
-  --holo-ripple: rgba(255, 250, 232, 0.9);
-  --holo-card-a: rgba(46, 62, 78, 0.60);
-  --holo-card-b: rgba(32, 44, 56, 0.72);
-  --holo-card-edge: rgba(255, 255, 255, 0.22);
-  --holo-card-edge-hot: rgba(255, 248, 226, 0.62);
-  --holo-card-rim: rgba(255, 255, 255, 0.26);
-  --holo-card-rim-hot: rgba(255, 255, 255, 0.42);
-  --holo-pill: rgba(24, 34, 44, 0.55);
-  --holo-pill-edge: rgba(255, 255, 255, 0.14);
-  --holo-text: #f7fbff;
+  /* The glass used to be a dark slab (alpha 0.44 of #425668) floating on a pale
+     desk, with --text and --text-2 on top of it. In Daylight that put #16202b
+     at 2.87:1 and #33424f at 1.80:1 -- the member cards were near-black text on
+     near-black glass. The fix is not to re-colour the text but to flip the
+     glass: in a daylight room the projection is a lit face, so it is white at
+     high alpha, not slate. Measured against the resulting card fill (#f1f6fb),
+     text is 15.2:1 and text-2 is 9.5:1. */
+  --holo-glass-a: rgba(255, 255, 255, 0.72);
+  --holo-glass-b: rgba(224, 237, 250, 0.86);
+  --holo-glass-edge: rgba(255, 255, 255, 0.90);
+  --holo-glass-inner: rgba(120, 158, 196, 0.12);
+  --holo-shadow: rgba(40, 60, 80, 0.28);
+  /* Etched lines, darker than the face instead of lighter: on a white face a
+     white grid is invisible, which is what happened to the old values. */
+  --holo-grid: rgba(96, 132, 166, 0.26);
+  --holo-land: rgba(120, 168, 138, 0.30);
+  --holo-land-line: rgba(120, 150, 178, 0.22);
+  --holo-water: rgba(96, 158, 208, 0.34);
+  --holo-scan: rgba(120, 158, 196, 0.14);
+  --holo-beam: rgba(150, 185, 220, 0.20);
+  --holo-beam-core: rgba(120, 158, 196, 0.40);
+  /* Burnt orange rather than the old pale amber. The pale route was chosen to
+     glow against a dark desk; on a lit face it disappeared. This measures
+     4.0:1 against the card fill, so the travel line is a drawn thing again. */
+  --holo-route: rgba(198, 88, 10, 0.95);
+  --holo-route-glow: rgba(198, 88, 10, 0.26);
+  --holo-ghost: rgba(96, 132, 166, 0.72);
+  --holo-ripple: rgba(198, 88, 10, 0.55);
+  /* The frosted cards. White glass at 86-92% over the desk reads as a card
+     standing in light; the old 0.60/0.72 slate made them read as holes. */
+  --holo-card-a: rgba(255, 255, 255, 0.92);
+  --holo-card-b: rgba(228, 239, 250, 0.95);
+  --holo-card-edge: rgba(96, 132, 166, 0.30);
+  /* The selected-member ring is state, not decoration, so it has to clear
+     3:1 on the card fill. The route orange only reaches 2.31 there; the deep
+     orange holds the same warm family at 5.63:1. */
+  --holo-card-edge-hot: rgba(163, 77, 8, 0.90);
+  --holo-card-rim: rgba(255, 255, 255, 0.95);
+  --holo-card-rim-hot: rgba(255, 255, 255, 1);
+  --holo-pill: rgba(255, 255, 255, 0.80);
+  --holo-pill-edge: rgba(96, 132, 166, 0.28);
+  /* Ink, not light. Four rules paint small type with this token: the phone
+     label, the phone compass, the globe labels and the orrery caption. On
+     Midnight it has to be near-white; here it has to be --text, or the phone
+     label sits at 1.17:1 on the desk. */
+  --holo-text: #16202b;
+  /* Ink on a lit face carries no halo: the label sits on a white screen and a
+     shadow would only thicken it. */
+  --holo-text-shadow: rgba(255, 255, 255, 0.0);
   --holo-avatar-gloss: rgba(255, 255, 255, 0.45);
-  --holo-edge: rgba(255, 255, 255, 0.12);
-  --holo-edge-side: rgba(255, 255, 255, 0.06);
-  --holo-edge-bright: rgba(255, 255, 255, 0.34);
+  --holo-edge: rgba(255, 255, 255, 0.70);
+  --holo-edge-side: rgba(255, 255, 255, 0.45);
+  --holo-edge-bright: rgba(255, 255, 255, 0.95);
 }
 
 [data-theme='daylight'] .fc-marker .pin { border-color: var(--marker-ring); }

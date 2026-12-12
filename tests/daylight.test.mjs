@@ -526,3 +526,99 @@ test('every icon the markup references exists in the sprite', () => {
   const missing = [...used].filter((n) => !valid.has(n));
   assert.deepEqual(missing, [], `markup references icons that do not exist: ${missing.join(', ')}`);
 });
+
+/* --------------------------------------------------------- the hologram rig */
+/*
+ * The landing hero's centre — the light-table scene — had a whole holo token
+ * set tuned for a dark desk: near-white ink, pale amber route lines, a slate
+ * glass face, translucent dark member cards. In Daylight the desk is pale, so
+ * the cards were near-black text on near-black frosted glass, the phone label
+ * sat at 1.17:1, and the graticule and land were invisible.
+ *
+ * Nobody noticed because this test file checked the palette broadly and the
+ * holo rig specifically never. Worse, the failure mode is not "unreadable" in
+ * the way a broken token is: it looks like a deliberate moody overlay, which is
+ * exactly what the screenshot this fixes showed.
+ *
+ * These read the rig by resolving the real token chain — the card's glass over
+ * the desk, then the ink over that — rather than comparing tokens to tokens,
+ * because every one of these layers is semi-transparent and the failure only
+ * exists in the composition.
+ */
+
+const rgba = (v) => {
+  const s = v.trim();
+  let m = s.match(/^rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+))?\s*\)$/);
+  if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+  m = s.match(/^#([0-9a-f]{6})$/i);
+  if (m) return [1, 3, 5].map((i) => parseInt(m[1].slice(i - 1, i + 1), 16)).concat(1);
+  if (m === null) {
+    m = s.match(/^#([0-9a-f]{3})$/i);
+    if (m) return [...m[1]].map((c) => parseInt(c + c, 16)).concat(1);
+  }
+  throw new Error(`not a colour: ${v}`);
+};
+/* How a semi-transparent layer actually lands on what is behind it. */
+const over = (fg, bg) => [0, 1, 2].map((i) => fg[i] * fg[3] + bg[i] * (1 - fg[3]));
+const relLumRgb = (c) => {
+  const [r, g, b] = c.map((v) => {
+    const x = v / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrastRgb = (a, b) => {
+  const [x, y] = [relLumRgb(a), relLumRgb(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+const holoToken = (themeName, name) => {
+  const block = themeBlock(themeName);
+  const m = block.match(new RegExp(`--${name}:\\s*([^;]+);`));
+  if (!m) throw new Error(`${themeName} has no --${name}`);
+  return m[1].trim();
+};
+
+for (const name of ['midnight', 'daylight']) {
+  test(`the hologram scene is legible on ${name}`, () => {
+    const desk = rgba(holoToken(name, 'holo-desk'));
+    // The member card is the darkest/most opaque thing the text sits on. Its
+    // gradient's *first* stop is the one over the desk's darkest end.
+    const card = over(rgba(holoToken(name, 'holo-card-a')), desk);
+    const text = rgba(holoToken(name, 'text'));
+    const text2 = rgba(holoToken(name, 'text-2'));
+    const pill = over(rgba(holoToken(name, 'holo-pill')), card);
+
+    for (const [what, ink, bg] of [
+      ['member name', text, card],
+      ['where / when', text2, card],
+      ['ETA pill', text, pill],
+      ['readout sub-line', text2, card],
+    ]) {
+      const r = contrastRgb(ink, bg);
+      assert.ok(r >= 4.5,
+        `${name}: the ${what} is ${r.toFixed(2)}:1 on the scene — under AA. ` +
+        'The card fill and the ink are both theme tokens; one of them was retuned without the other.');
+    }
+
+    // The scene is not only text. A route line and the selection ring are
+    // state, so they answer to the 3:1 non-text threshold, not 1.5:1 "is it
+    // slightly different from the background".
+    const route = over(rgba(holoToken(name, 'holo-route')), card);
+    assert.ok(contrastRgb(route, card) >= 3,
+      `${name}: the route line is ${contrastRgb(route, card).toFixed(2)}:1 on the card, under the 3:1 non-text floor`);
+
+    const ring = over(rgba(holoToken(name, 'holo-card-edge-hot')), card);
+    assert.ok(contrastRgb(ring, card) >= 3,
+      `${name}: the selected-member ring is ${contrastRgb(ring, card).toFixed(2)}:1 — it cannot mark the selection`);
+
+    // --holo-text is used for small type on the desk and on frosted pills
+    // (phone label, compass, globe labels, orrery caption). It has to be legible
+    // against the desk it sits on, in whichever direction the theme runs.
+    const holoText = rgba(holoToken(name, 'holo-text'));
+    const onDesk = contrastRgb(holoText, desk);
+    assert.ok(onDesk >= 4.5,
+      `${name}: --holo-text is ${onDesk.toFixed(2)}:1 on the desk — the phone label and globe captions are unreadable`);
+  });
+}
+
+
