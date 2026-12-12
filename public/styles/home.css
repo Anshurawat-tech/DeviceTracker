@@ -875,6 +875,44 @@
   border-top: 0;
   border-bottom: 0;
 }
+/* A colour band behind one section. "Built for one family" had no ground of its
+   own: nine bordered cards floating on the page, which is why the gap between
+   them read as space rather than as structure. The band gives the section a
+   surface to sit on.
+
+   It is a ::before behind the plane, not a background on the section itself.
+   The section is one of the depth planes; painting a background on a rotated
+   plane makes it a lit wall across the whole stage, which is the one thing this
+   page's 3d design avoids. This is the same trick .home-section-alt already
+   uses, with its own tint so the two sections do not look like the same band
+   twice. */
+.home-section-band::before {
+  content: '';
+  position: absolute;
+  inset: 34px -22px;
+  z-index: -1;
+  border-radius: calc(var(--radius-xl) + 6px);
+  /* Two washes: the accent at low alpha from the top edge, and a second, cooler
+     one from the bottom-right so the band is not a flat slab. Kept under 8% in
+     both, because the nine cards on top already carry their own fills and a
+     stronger band would put a tint under a tint. */
+  background:
+    radial-gradient(130% 70% at 50% 0%, rgba(var(--accent-rgb), 0.07), transparent 64%),
+    radial-gradient(100% 80% at 92% 108%, rgba(var(--green-rgb), 0.045), transparent 60%),
+    linear-gradient(180deg, var(--card-veil), var(--card-veil-2));
+  border: 1px solid var(--border-soft);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+}
+
+/* The gap between the cards is 10px, so the cards need to read as sitting *on*
+   the band rather than being framed by it. Their own fill is lifted to an
+   opaque surface so they do not let the band show through and turn the grid
+   into a single muddy block. */
+.home-section-band .home-feature {
+  background: var(--surface);
+}
+
 .home-section-head { text-align: center; margin-bottom: 34px; }
 .home-section-head .home-eyebrow { margin-bottom: 14px; }
 .home-section-head h2 {
@@ -984,7 +1022,10 @@
  * colour earlier. */
 .home-features {
   display: grid;
-  gap: 14px;
+  /* 10px, not 14: on a two-column layout the wider gutter put more space
+     between two cards than the cards had padding, so each one read as its own
+     island. It now matches the six-screen grid below it. */
+  gap: 10px;
   /* minmax(0, 1fr) rather than 1fr: a long unbroken word in one card would
      otherwise push its column wider than the other and break the alignment. */
   grid-template-columns: minmax(0, 1fr);
@@ -1063,6 +1104,18 @@
    the dots in the list -- so a card is identifiable by colour before a word is
    read. The heading keeps its own gradient so the section is not six colours
    with a grey title above them. */
+
+/* The grid itself. This rule was accidentally deleted when the cards were
+   given their tones, which left only the two media-query overrides below: the
+   columns were set at 760px and 900px, but nothing ever made the container a
+   grid, so every card stacked in one column at every width. Restored here, and
+   the gap tightened from 14px to 10px so the six cards read as one block rather
+   than six separate plates. */
+.home-tour {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
 
 /* The tone is set once per card and the rest of the rules read it, so adding a
    seventh screen means adding one attribute, not four declarations. */
