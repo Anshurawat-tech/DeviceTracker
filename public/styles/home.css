@@ -712,7 +712,11 @@
   translate: -50% 0;
   font-size: 7px; font-weight: 700; letter-spacing: 0.02em;
   color: var(--holo-text);
-  text-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.9);
+  /* A shadow token, not a literal, because --holo-text is light on Midnight
+     and dark in Daylight. A dark halo behind dark ink is what turns a 7px
+     label into a smudge, and that is exactly what the old fixed 0.9 shadow
+     would have done the moment the ink was corrected. */
+  text-shadow: 0 1px 3px var(--holo-text-shadow);
   white-space: nowrap;
   pointer-events: none;
 }
