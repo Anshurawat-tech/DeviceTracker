@@ -226,3 +226,56 @@ test('the page does not promise background location', () => {
   assert.match(home, /cannot share a location while the browser tab is closed/i);
   assert.doesNotMatch(home, /tracks? (?:them|your family) (?:24\/7|in the background|even when)/i);
 });
+
+test('every grid has a base rule, not just breakpoint overrides', () => {
+  // A real bug, shipped: the tour cards were given tones, and in replacing the
+  // block that opened with `.home-tour { display: grid; gap: 14px; }` the base
+  // rule was deleted. The two media queries survived, so the columns were set
+  // at 760px and 900px -- but nothing ever made the container a grid, and every
+  // card stacked in one column at every width. Screen widths in a test would
+  // not have caught it, because the failure was a missing declaration, not a
+  // wrong one.
+  for (const grid of ['home-tour', 'home-features', 'home-included', 'home-faq']) {
+    const base = new RegExp(`^\\.${grid} \\{[^}]*display:\\s*grid`, 'm');
+    assert.match(homeCss, base,
+      `.${grid} has breakpoint rules but no base display:grid — it cannot lay out`);
+  }
+});
+
+test('the card grids use the same, tight gutter', () => {
+  // 14px between two cards is wider than either card's own vertical padding,
+  // which made each card read as an island rather than a member of a set.
+  for (const grid of ['home-tour', 'home-features']) {
+    const rule = homeCss.match(new RegExp(`^\\.${grid} \\{([^}]*)\\}`, 'm'))[1];
+    const gap = Number(rule.match(/gap:\s*(\d+)px/)?.[1]);
+    assert.ok(gap && gap <= 10, `.${grid} uses a ${gap}px gutter; the grids should agree at 10px or less`);
+  }
+});
+
+test('the one-family section has a ground of its own', () => {
+  // It was nine bordered cards on the bare page, which is why its gutter read
+  // as empty space rather than as structure.
+  assert.match(home, /class="home-section home-section-band"[^>]*id="home-why"/,
+    'the one-family section lost its band class');
+  const band = homeCss.match(/\.home-section-band::before \{([\s\S]*?)\n\}/)?.[1] ?? '';
+  assert.ok(band, 'no rule paints the band');
+  // A ::before behind the plane, never a background on the section: a fill on a
+  // rotated depth plane becomes a lit wall across the stage.
+  assert.match(band, /position:\s*absolute/, 'the band is not a positioned layer');
+  assert.match(band, /z-index:\s*-1/, 'the band is not behind the content');
+  // The negative half: no rule may give .home-section-band itself a fill. The
+  // first version of this read an optional match and defaulted to '', which
+  // passes against an empty string -- so painting the plane red slipped
+  // straight through it. Now every rule naming the selector (but not its
+  // ::before) is collected, and none of them may carry a background.
+  // The bare selector only: `\.home-section-band .home-feature` is a
+  // *descendant* rule and legitimately gives the cards a surface. Matching that
+  // too made this check fail on a clean stylesheet, which is the other way a
+  // test stops being trusted.
+  const planeRules = [...homeCss.matchAll(/^[ \t]*\.home-section-band[ \t]*\{([^}]*)\}/gm)]
+    .map((m) => m[1]);
+  for (const body of planeRules) {
+    assert.doesNotMatch(body, /(?:^|[;{\s])background(?!-color)/,
+      'the band was painted on the plane itself, which turns it into a wall');
+  }
+});
