@@ -238,6 +238,10 @@
   --holo-beam-core: rgba(255, 238, 205, 0.62);
   --holo-route: rgba(255, 208, 148, 0.92);
   --holo-route-glow: rgba(255, 190, 120, 0.34);
+  /* The hairline around each pin head. A lit disc on dark glass needs no more
+     than this to hold an edge; it is the ring, not the glow, that makes the
+     route's endpoint legible as an endpoint. */
+  --holo-pin-ring: rgba(20, 22, 27, 0.55);
   --holo-ghost: rgba(150, 202, 244, 0.55);
   --holo-ripple: rgba(186, 224, 255, 0.85);
   --holo-card-a: rgba(32, 38, 48, 0.62);
@@ -510,6 +514,7 @@
      4.0:1 against the card fill, so the travel line is a drawn thing again. */
   --holo-route: rgba(198, 88, 10, 0.95);
   --holo-route-glow: rgba(198, 88, 10, 0.26);
+  --holo-pin-ring: rgba(255, 255, 255, 0.95);
   --holo-ghost: rgba(96, 132, 166, 0.72);
   --holo-ripple: rgba(198, 88, 10, 0.55);
   /* The frosted cards. White glass at 86-92% over the desk reads as a card

@@ -485,3 +485,81 @@ test('the phone keeps its three pins and the inlined globe', () => {
   assert.equal(d.querySelectorAll('[data-hero-jump]').length, 3, 'the phone lost a pin');
   assert.ok(d.querySelector('.hgo-map path'), 'the hero globe is no longer inlined');
 });
+
+test('the route line actually joins the pins it is drawn between', () => {
+  // This is the bug the user reported twice: "the point of the line is still
+  // not visible". The line and the dots were in two different coordinate
+  // spaces. The paths were written in the inset route box's 0-100 units; the
+  // pins were placed as percentages of the whole scene. So the line started
+  // ~63px short of its start pin and ended ~22px short of its end pin, and the
+  // transit dot sat 10 units off its own trail. It read as a stray stroke.
+  //
+  // Guard both halves of that: the box must not be inset (or the units stop
+  // being scene percentages), and every path endpoint must equal a pin.
+  const box = css.match(/\.hgo-routes \{([^}]*)\}/);
+  assert.ok(box, 'no .hgo-routes rule');
+  assert.match(box[1], /inset:\s*0\b/,
+    'the route box is inset again, so its 0-100 units are not scene percentages and the line cannot meet the pins');
+
+  const d = new JSDOM(html).window.document;
+  // Pins, as declared on the beams. This is the single source of truth for
+  // where a point of interest is.
+  const pinAt = {};
+  for (const beam of d.querySelectorAll('.hgo-beam')) {
+    const cls = [...beam.classList].find((c) => c.startsWith('beam-'));
+    const x = beam.getAttribute('style').match(/--x:\s*([\d.]+)%/);
+    const y = beam.getAttribute('style').match(/--y:\s*([\d.]+)%/);
+    assert.ok(x && y, `${cls} has no position`);
+    pinAt[cls.replace('beam-', '')] = [Number(x[1]), Number(y[1])];
+  }
+
+  const paths = [...d.querySelectorAll('.hgo-routes path')];
+  assert.ok(paths.length >= 2, 'expected a live route and a ghost trail');
+  const firstPoint = (dstr) => {
+    const m = dstr.match(/^M\s*([\d.-]+)[ ,]+([\d.-]+)/);
+    assert.ok(m, `path does not start with M: ${dstr.slice(0, 20)}`);
+    return [Number(m[1]), Number(m[2])];
+  };
+  const lastPoint = (dstr) => {
+    const nums = [...dstr.matchAll(/(-?[\d.]+)[ ,]+(-?[\d.]+)/g)];
+    const last = nums.at(-1);
+    return [Number(last[1]), Number(last[2])];
+  };
+
+  for (const path of paths) {
+    const dstr = path.getAttribute('d');
+    const start = firstPoint(dstr);
+    // Both paths are drawn from home. A path that does not begin at a real pin
+    // is a line with nothing at one end.
+    assert.deepEqual(start, pinAt.home,
+      `a route path starts at ${start.join(',')} but the home pin is at ${pinAt.home.join(',')} — the line does not touch the thing it comes from`);
+  }
+
+  // The live route must END at the transit marker, because the marker is what
+  // "where this person is right now" means. That is the whole point of the line.
+  const marker = d.querySelector('.hgo-marker');
+  const mx = marker.getAttribute('style').match(/--x:\s*([\d.]+)%/)[1];
+  const my = marker.getAttribute('style').match(/--y:\s*([\d.]+)%/)[1];
+  const live = d.querySelector('.hgo-route');
+  assert.deepEqual(lastPoint(live.getAttribute('d')), [Number(mx), Number(my)],
+    'the live route does not end at the transit marker, so it points at nothing');
+
+  // And the ghost trail — where they have been — must end at the same place,
+  // so the two paths read as one continuous movement rather than two strokes.
+  assert.deepEqual(lastPoint(d.querySelector('.hgo-ghost').getAttribute('d'))[0],
+    Number(mx), 'the ghost trail does not meet the transit marker');
+});
+
+test('a pin has a solid head, not only a cone of light', () => {
+  // The line has to land on something with an edge. A 55%-alpha gradient has
+  // no edge, which is why the line looked like it stopped in mid-air even
+  // once its geometry was right.
+  assert.match(css, /\.hgo-beam::after \{[^}]*border-radius:\s*50%[^}]*background:\s*var\(--holo-route\)/,
+    'the pins have no solid head for the route to terminate on');
+  // The stroke has to survive the 13:7 stretch of preserveAspectRatio="none",
+  // or horizontal runs are ~3x thinner than vertical ones.
+  assert.match(css, /\.hgo-route \{[^}]*vector-effect:\s*non-scaling-stroke/,
+    'the route stroke scales with the stretched viewBox, so it thins out on horizontal runs');
+  const w = Number(css.match(/\.hgo-route \{[^}]*stroke-width:\s*([\d.]+)/)[1]);
+  assert.ok(w >= 2, `the route stroke is ${w}px — a hairline does not read as a route`);
+});
