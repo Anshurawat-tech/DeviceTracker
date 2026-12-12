@@ -174,6 +174,8 @@ function showHome() {
 function goToAuth(mode) {
   showAuth();
   applyAuthMode(mode);
+  // showAuth() no longer focuses, so the tab switch is the only thing that
+  // does — and it must not depend on which screen was on before.
 }
 
 /**
@@ -210,7 +212,14 @@ function showAuth() {
   maps.destroyMap();
   showScreen('auth-screen');
   document.title = 'FamilyCircle — Sign in';
-  requestAnimationFrame(() => $('#login-phone')?.focus());
+  // Deliberately NOT focusing here. Which tab is showing is decided by the
+  // caller, and showAuth() cannot know it: goToAuth() switches the tab on the
+  // line after this returns. Focusing the login field from here meant every
+  // entry to the auth screen -- including "Open your own circle" -- queued a
+  // rAF aimed at an input that the very next call was about to hide. Two rAFs
+  // then raced, the login one had been queued first, and the visible result was
+  // a cursor sitting in an invisible field. switchAuthTab() already focuses the
+  // right first input for the tab it selects, so this is the single owner.
 }
 
 /* ==================================================================== auth */
