@@ -430,14 +430,40 @@
   width: 46px; height: 78px;
   translate: -50% 0;
   pointer-events: none;
+  /* The cone now falls *from* the pin, so its wide end is at the pin and it
+     narrows upward into the air. That is the direction light actually travels
+     from a marker, and it means the brightest, widest part of the beam sits
+     exactly where the route line ends -- which is what makes the line look
+     joined to something instead of stopping at nothing. */
   background: linear-gradient(0deg,
-    var(--holo-beam) 0%,
-    var(--holo-beam) 18%,
+    var(--holo-beam-core) 0%,
+    var(--holo-beam) 26%,
     transparent 100%);
-  clip-path: polygon(38% 100%, 62% 100%, 84% 0, 16% 0);
-  filter: blur(3px);
-  opacity: 0.9;
+  clip-path: polygon(32% 100%, 68% 100%, 86% 0, 14% 0);
+  filter: blur(2.5px);
+  opacity: 0.95;
 }
+
+/* The head. A solid disc where the line terminates: without it the route ran
+   into a column of diffuse light and read as a stray stroke, because a 55%
+   gradient has no edge to land on. This is the thing the line points at. */
+.hgo-beam::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 13px;
+  height: 13px;
+  translate: -50% 50%;
+  border-radius: 50%;
+  background: var(--holo-route);
+  box-shadow:
+    0 0 0 2px var(--holo-pin-ring),
+    0 0 0 5px var(--holo-route-glow),
+    0 0 16px 2px var(--holo-route-glow);
+}
+.hgo-beam.beam-school::after { background: var(--holo-ghost); }
+.hgo-beam.beam-road::after { background: var(--holo-beam-core); }
 /* Per-beam timing hooks. Named rather than nth-child so a beam can be moved
    without its animation delay silently following the wrong pin. */
 .hgo-beam.beam-home { --beam-tint: var(--holo-route); }
@@ -464,29 +490,51 @@
 /* Routes drawn as light, not paint: a wide soft under-stroke for the glow and
    a thin bright core. The ghost trail behind is the same path, dashed, faded
    and dissolving — past movement rather than a current one. */
-.hgo-routes { position: absolute; inset: 11% 14% 17% 12%; }
+/* The route box covers the *whole* plane, not an inset of it. Its viewBox is
+   0 0 100 100 with preserveAspectRatio="none", so svg unit 19 IS scene 19% and
+   a path can be drawn straight onto a pin's declared position. The inset that
+   used to be here (11% 14% 17% 12%) put the path in a 666x365 box while the
+   pins were placed against the 900x506 scene: every path coordinate was then
+   off by the inset, the line visibly missed both ends, and nothing could line
+   up no matter how the path was tuned. */
+.hgo-routes { position: absolute; inset: 0; }
+
+/* vector-effect keeps the stroke its real width while the viewBox is stretched
+   13:7, and non-scaling-stroke is the only way to get that from inside a
+   preserveAspectRatio="none" svg. Without it the horizontal runs are ~2.7x
+   thinner than the vertical ones -- the line looks like it fades out. */
 .hgo-routes svg { width: 100%; height: 100%; overflow: visible; }
 .hgo-route {
   fill: none;
   stroke: var(--holo-route);
-  stroke-width: 0.9;
+  stroke-width: 2.6;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 2px var(--holo-route-glow));
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 3px var(--holo-route-glow));
 }
+/* The ghost trail is past movement, so it stays thinner and fainter than the
+   live line -- but at 0.7 it was a hairline that the drop shadow drowned, which
+   is most of why the centre of the scene read as empty. */
 .hgo-ghost {
   fill: none;
   stroke: var(--holo-ghost);
-  stroke-width: 0.7;
+  stroke-width: 1.8;
   stroke-linecap: round;
-  stroke-dasharray: 1.6 2.4;
-  opacity: 0.75;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 5 4;
+  opacity: 0.9;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .hgo-route { stroke-dasharray: 2.2 1.4; animation: hgoFlow 6s linear infinite; }
-  .hgo-ghost { animation: hgoGhost 14s linear infinite; }
+  /* A dot-dash core over the solid stroke, so the line reads as travelling
+     rather than as a wire. Dash lengths are in screen px now that the stroke
+     does not scale, so these are sized to the visible line, not to the box. */
+  .hgo-route { stroke-dasharray: 6 5; animation: hgoFlow 9s linear infinite; }
+  .hgo-ghost { animation: hgoGhost 18s linear infinite; }
 }
-@keyframes hgoFlow { to { stroke-dashoffset: -18; } }
-@keyframes hgoGhost { to { stroke-dashoffset: -24; } }
+@keyframes hgoFlow { to { stroke-dashoffset: -44; } }
+@keyframes hgoGhost { to { stroke-dashoffset: -36; } }
 
 /* The arrival ripple: rings spreading across the map face where someone
    landed. Two rings, offset in time, widening and fading. This replaces an
@@ -517,18 +565,42 @@
   100% { opacity: 0; scale: 1.7 1.05; }
 }
 
-/* A smaller marker for the person in transit — a dot with a tight ring, not a
-   beam, because they are not broadcasting from a fixed place. */
+/* The person in transit — a dot with a tight ring, not a beam, because they are
+   not broadcasting from a fixed place. It sits at the *end* of the trail, which
+   is the point of the whole scene: this is where the route currently reaches.
+   The old 9px disc had no ring and no fixed relationship to the ghost path, so
+   it floated near the line without ever marking its end. */
 .hgo-marker {
   --x: 50%;
   --y: 50%;
 
   position: absolute; left: var(--x); top: var(--y);
-  width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px;
+  width: 12px; height: 12px; margin: -6px 0 0 -6px;
   border-radius: 50%;
   background: var(--holo-route);
-  box-shadow: 0 0 0 4px var(--holo-route-glow), 0 0 14px var(--holo-route);
+  box-shadow:
+    0 0 0 2px var(--holo-pin-ring),
+    0 0 0 6px var(--holo-route-glow),
+    0 0 18px 2px var(--holo-route-glow);
   pointer-events: none;
+}
+/* A second, slower ring: the trail is continuous, this is the dot reminding you
+   it is still moving. Deliberately offbeat from the arrival ripples so the two
+   do not read as the same event. */
+.hgo-marker::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 1px solid var(--holo-route);
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hgo-marker::after { animation: hgoMarker 3.4s var(--ease) infinite; }
+}
+@keyframes hgoMarker {
+  0% { opacity: 0.55; scale: 0.7; }
+  70%, 100% { opacity: 0; scale: 1.5; }
 }
 
 /* --- plane 3: the glass, nearest the viewer ---------------------------- */

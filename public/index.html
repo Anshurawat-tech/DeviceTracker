@@ -272,10 +272,18 @@
                 <span class="hgo-beam beam-school" style="--x:63%;--y:24%"><i></i></span>
                 <span class="hgo-beam beam-road" style="--x:49%;--y:56%"><i></i></span>
 
+                <!-- The line and the pins it joins are in one coordinate
+                     space: viewBox 0 0 100 100 over the whole plane, so svg
+                     unit 19 is scene 19%. The route box used to be inset
+                     (11% 14% 17% 12%) while the pins were absolute against the
+                     scene, so the line started 63px short of the home pin and
+                     ended 22px short of the school pin, and the road dot sat
+                     10 units off its own ghost trail. A route that misses the
+                     pins it is supposed to join is not a route. -->
                 <div class="hgo-routes">
                   <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                    <path class="hgo-ghost" d="M19 52 C 27 50, 34 56, 41 58 S 56 54, 63 44" />
-                    <path class="hgo-route" d="M19 52 C 28 47, 37 41, 46 35 S 57 29, 63 24" />
+                    <path class="hgo-ghost" d="M19 44 C 28 41, 40 47, 49 56" />
+                    <path class="hgo-route" d="M19 44 C 30 38, 38 33, 49 56" />
                   </svg>
                 </div>
 
