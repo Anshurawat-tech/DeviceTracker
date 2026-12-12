@@ -968,14 +968,13 @@
   inset: 34px -22px;
   z-index: -1;
   border-radius: calc(var(--radius-xl) + 6px);
-  /* Two washes: the accent at low alpha from the top edge, and a second, cooler
-     one from the bottom-right so the band is not a flat slab. Kept under 8% in
-     both, because the nine cards on top already carry their own fills and a
-     stronger band would put a tint under a tint. */
-  background:
-    radial-gradient(130% 70% at 50% 0%, rgba(var(--accent-rgb), 0.07), transparent 64%),
-    radial-gradient(100% 80% at 92% 108%, rgba(var(--green-rgb), 0.045), transparent 60%),
-    linear-gradient(180deg, var(--card-veil), var(--card-veil-2));
+  /* ONE colour, and it is the same colour the cards use. The band and the nine
+     boxes used to be two different surfaces -- a translucent veil with an accent
+     wash on top, and an opaque --surface fill on the cards -- so the section
+     read as boxes on a ground rather than as one field.
+     --band-surface is set once here and the cards below read it, so the two can
+     never drift apart again: change the band and every card follows. */
+  background: var(--band-surface);
   border: 1px solid var(--border-soft);
   box-shadow: var(--shadow-sm);
   pointer-events: none;
@@ -985,8 +984,15 @@
    the band rather than being framed by it. Their own fill is lifted to an
    opaque surface so they do not let the band show through and turn the grid
    into a single muddy block. */
+/* The band's colour, matching the cards to it. Both read --band-surface, so
+   "same colour" is a fact about the stylesheet rather than two literals that
+   happen to agree today. The border stays, because nine same-coloured boxes on
+   a same-coloured ground need an edge to be countable at all. */
+.home-section-band {
+  --band-surface: var(--surface);
+}
 .home-section-band .home-feature {
-  background: var(--surface);
+  background: var(--band-surface);
 }
 
 .home-section-head { text-align: center; margin-bottom: 34px; }
