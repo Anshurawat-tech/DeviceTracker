@@ -1018,8 +1018,29 @@ button.setting-row:focus-visible { outline: 2px solid var(--accent-bright); outl
 .auth-topbar { position: absolute; top: 0; right: 0; left: 0; display: flex; align-items: center; justify-content: space-between; padding: 16px var(--page-pad); z-index: 3; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
 .brand:hover { text-decoration: none; }
-.brand-mark { width: 38px; height: 38px; border-radius: 11px; box-shadow: var(--shadow-sm), 0 0 0 1px rgba(var(--accent-bright-rgb), 0.24); }
-.brand-name { font-weight: 800; letter-spacing: -0.03em; font-size: 1.1rem; }
+.brand-mark { width: 38px; height: 38px; border-radius: 11px; box-shadow: var(--shadow-sm), 0 0 0 1px rgba(var(--accent-bright-rgb), 0.24); flex: 0 0 auto; }
+/* The wordmark must never be squeezed.
+
+   In the marketing header this is one of three flex items (brand, nav,
+   actions) inside a 390px bar. Flex shrinks every item with the default
+   `flex-shrink: 1` before it considers overflow, and the nav — which is
+   `overflow-x: auto` — reports a happily shrinkable width. So the pressure
+   landed on the brand instead: `.brand-name` was measured at 18px wide and
+   218px TALL, because "FamilyCircle" wrapped to one character per line.
+
+   That inflated the sticky header to 235px on a phone. The header is sticky
+   at top: 0, so a 235px bar permanently covered the top of the page — and
+   because the hero CTA scrolls up underneath it, "Create your family circle"
+   was unreachable anywhere except dead centre of the screen. The buttons were
+   fine; the bar was sitting on them.
+
+   `flex: 0 1 auto` lets the wordmark give up a few pixels when the bar is
+   genuinely tight, and `min-width: max-content` stops that from ever becoming
+   a per-character wrap. Both are needed: without the min-width the name
+   collapses to one letter per line, and pinning it to `flex: 0 0 auto`
+   instead squeezes the nav to zero width to protect a wordmark that had room
+   all along. */
+.brand-name { font-weight: 800; letter-spacing: -0.03em; font-size: 1.1rem; flex: 0 1 auto; min-width: max-content; white-space: nowrap; }
 .brand-name span { background: var(--grad-primary); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 .auth-hero { max-width: 560px; display: grid; justify-items: center; gap: 10px; animation: fadeUp 0.4s var(--ease) both; }

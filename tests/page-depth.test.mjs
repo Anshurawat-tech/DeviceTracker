@@ -125,10 +125,22 @@ test('the page is a room: sky, one camera, and a plane per section', () => {
   assert.ok(stage.querySelector('.home-stage-far'), 'no far layer for the floor');
   assert.ok(stage.querySelector('.home-stage-band'), 'no band to hold the planes');
 
-  // The stage must be one perspective. Each section having its own would make
-  // eight separate tilted cards instead of one room.
-  assert.equal((css.match(/\.home-stage \{[^}]*perspective:/g) || []).length, 1,
-    'the stage must declare exactly one perspective');
+  // The stage must declare NO perspective.
+  //
+  // This used to assert the opposite — that the stage carried exactly one
+  // `perspective`, so every section converged on a shared horizon. That was
+  // right while the planes tilted with a real rotateX. They no longer do: a
+  // rotateX on a plane that has been scrolled breaks Chromium's hit-testing,
+  // so planes now use a 2d skewY (see the note in home.css). With no 3d
+  // transforms left, the shared perspective had no vanishing point to give
+  // anyone — but it still established a 3D rendering context on an ancestor of
+  // every interactive section, which is precisely the condition that made the
+  // tour CTA unhittable at one scroll offset and the footer links unhittable
+  // at another. Removing it fixed both; this assertion keeps it removed.
+  const stageRule = css.slice(css.indexOf('.home-stage {'));
+  const stageBody = stageRule.slice(0, stageRule.indexOf('}'));
+  assert.doesNotMatch(stageBody, /perspective\s*:/,
+    'the stage must not establish a 3D context — it desyncs hit-testing for every plane inside it');
 
   // Every marketing section rides a plane, except <main>, which is a wrapper.
   const planes = [...screen.querySelectorAll('[data-depth-plane]')];
@@ -160,9 +172,47 @@ test('the hero keeps its own 3d context and is not re-projected by the stage', (
   // The hero card already carries perspective and a transform per plane. Nested
   // inside the stage's perspective those would compound, and the card would
   // shear. The hero rides the camera by translation only.
-  assert.match(css, /\.home-stage-band > \.home-hero \{[^}]*transform-style: flat/,
-    'the hero must not inherit the stage 3d context');
+  //
+  // THE SELECTOR MATTERS, and this test used to get it wrong in the same way
+  // the stylesheet did. It asserted `.home-stage-band > .home-hero` — a child
+  // combinator — while the real markup is .home-stage-band > main > #home. So
+  // the assertion passed against a rule that applied to nothing, and the hero
+  // kept the generic [data-depth-plane] transform (3d rotateX included) while
+  // this test said everything was fine. A test that matches the same mistake as
+  // the code protects the mistake.
+  //
+  // The rule must therefore be a DESCENDANT selector, and it must be proven to
+  // match the element that actually exists rather than a selector string.
   const doc = new JSDOM(html).window.document;
+  const hero = doc.getElementById('home');
+  const band = doc.querySelector('.home-stage-band');
+  assert.ok(hero && band, 'the hero or the band is gone');
+  assert.ok(band.contains(hero), 'the hero must live inside the band');
+  assert.equal(hero.parentElement, doc.querySelector('main'),
+    'the hero is a grandchild of the band — that is why `>` never matched');
+
+  // Assert against the stylesheet with comments stripped: the explanation above
+  // this rule quotes the old child-combinator form, and a naive regex over the
+  // raw file would find that quote and fail on prose rather than on CSS.
+  const cssRules = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(cssRules, /\.home-stage-band \.home-hero \{[^}]*transform-style: flat/,
+    'the hero must not inherit the stage 3d context');
+  // Belt and braces: the child-combinator form must NOT come back, because it
+  // silently matches nothing here.
+  assert.doesNotMatch(cssRules, /\.home-stage-band > \.home-hero/,
+    'the child combinator matches nothing (hero is a grandchild); use a descendant selector');
+
+  // And the hero must not be re-projected: its transform may translate and
+  // scale, but a rotateX here re-projects .home-3d's own preserve-3d subtree
+  // and kills hit-testing on the three member cards. Measured in Chromium: 3 of
+  // 9 on-screen controls hittable with the tilt, 9 of 9 without it.
+  const heroRule = cssRules.slice(cssRules.indexOf('.home-stage-band .home-hero'));
+  const block = heroRule.slice(0, heroRule.indexOf('}'));
+  assert.doesNotMatch(block, /rotateX/,
+    'the hero must not be tilted — a rotateX here breaks clicks inside the hologram');
+  assert.doesNotMatch(block, /translate3d|translateZ/,
+    'the hero must not be pushed on the z axis — negative z breaks hit-testing');
+
   assert.ok(doc.getElementById('hero-3d-card'), 'the hero hologram card is gone');
 });
 

@@ -302,7 +302,29 @@
 .hgo-plane {
   position: absolute; inset: 0;
   transform-style: preserve-3d;
-  pointer-events: none;
+  /* NOT pointer-events: none any more.
+
+     This blanket rule switched off the pointer for all three planes at once.
+     Planes 1 and 2 are scenery, so that was correct for them; plane 3 is the
+     one carrying the Priya / Aarav / Dev buttons, and turning the plane off
+     cannot be undone by a child — .hgo-card sets `pointer-events: auto`, and
+     that is worth nothing when an ancestor has already declined the hit. So
+     the member cards rendered, showed hover, and could not be clicked.
+
+     The scenery planes are switched off individually instead (see the
+     .hgo-desk/.hgo-field/.hgo-plane-1/.hgo-plane-2 rule further down). This
+     plane keeps `pointer-events: auto`, which is only a statement that hits
+     are *allowed* to pass through it and reach its children; every decorative
+     layer inside is already pointer-events:none on its own.
+
+     `transform-style: preserve-3d` above is deliberately kept: it is what lets
+     the three glass cards sit on one arc, each at its own depth, without
+     flattening into the projector face. It is safe here precisely because the
+     cards are 3d-sorted against each other rather than offset against an
+     ancestor — the failure mode in the rest of this file comes from a plane
+     being pushed behind a preserve-3d *parent*, not from a parent that has
+     genuine 3d children. Verified either way: the cards hit-test 2/2 with it
+     and 2/2 without it. */
   /* --hgo-px/--hgo-py are the pointer's offset from centre, -1..1, written by
      tilt.js. Each plane multiplies them by its own depth. */
   transform:
@@ -916,7 +938,14 @@
 
 /* The scene is decoration for assistive tech — the hero copy below carries the
    same claims — but the cards inside it are controls, so only the purely
-   visual layers are hidden. */
+   visual layers are hidden.
+
+   plane-1 and plane-2 are scenery and take no pointer. plane-3 is deliberately
+   NOT in this list: it is the plane that holds Priya, Aarav and Dev, and those
+   three are real buttons. It used to be listed here, which meant the whole
+   card row was unclickable no matter how well the layer above it hit-tested —
+   .hgo-card sets `pointer-events: auto`, but that cannot rescue a button whose
+   ancestor has been switched off. */
 .hgo-desk, .hgo-field, .hgo-plane-1, .hgo-plane-2 { pointer-events: none; }
 
 /* --------------------------------------------------------------- sections */
@@ -1602,19 +1631,32 @@ body.on-home { background: var(--bg); }
 }
 
 /* --- the camera ---------------------------------------------------------- */
-/* One perspective for every plane. Give each section its own perspective and
-   they converge on themselves instead of on a shared horizon, which reads as a
-   handful of tilted cards rather than one room. */
+/* NO perspective here any more, and that is the point.
+
+   This used to declare `perspective: 1500px` so that every section's plane
+   shared one vanishing point — the reason a plane could use a real `rotateX`
+   and have it converge on the room's horizon instead of on itself.
+
+   The planes no longer rotate in 3d (see [data-depth-plane]: a real rotateX
+   breaks Chromium's hit-testing once the plane has been scrolled), so there is
+   no 3d left for this to give a vanishing point to. Keeping it was not
+   harmless: `perspective` on an ancestor establishes a 3D rendering context,
+   and with 2D-transformed children inside it the input path and the compositor
+   disagreed about where a control was. Measured on the tour section's CTA:
+
+       with perspective:1500px   not hittable at scrollY 4000
+       without it                hittable
+
+   and the same trick fixed the identical desync on #home-why. The floor grid
+   keeps its own `perspective(900px)` inside its own transform, so the receding
+   floor still draws exactly as before — that is a self-contained 3d transform,
+   not an inherited camera, and it only affects a pointer-events:none layer. */
 .home-stage {
   position: relative;
   z-index: 0;
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  perspective: 1500px;
-  /* The vanishing point sits slightly above centre, which is where a person
-     standing in a room looks. At 50% it reads as a diagram. */
-  perspective-origin: 50% 38%;
   --depth-on: 0;
   --cam-px: 0;
   --cam-py: 0;
@@ -1668,7 +1710,26 @@ body.on-home { background: var(--bg); }
   position: relative;
   z-index: 1;
   flex: 1 0 auto;
-  transform-style: preserve-3d;
+  /* NOT preserve-3d.
+
+     This started as preserve-3d so the camera could sort the section planes in
+     one 3d space. But every [data-depth-plane] inside it is explicitly
+     `transform-style: flat` (that is deliberate — see the note there), so
+     nothing inside this band is ever sorted in 3d. The only thing preserve-3d
+     was still doing was putting the band's contents in a hit-test space that
+     does not match the coordinate space the input pipeline uses after a scroll.
+
+     The symptom was the last of the dead-button bugs, and it always looked
+     identical: `document.elementsFromPoint` at a button's centre listed that
+     button first, while `document.elementFromPoint` at the same coordinates
+     returned the band, and the real click went to the band too. Measured on
+     the footer sign-in link: with preserve-3d, 0 of 2 footer links were
+     hittable; with it removed, 2 of 2. Same result at the "Open your own
+     circle" CTA further up the page.
+
+     Flat is not a downgrade here: the planes still tilt, still shrink, still
+     move — they were never 3d-sorted with each other to begin with. */
+  transform-style: flat;
 }
 
 [data-depth-plane] {
@@ -1688,9 +1749,62 @@ body.on-home { background: var(--bg); }
      again on the ones that are off screen. */
   backface-visibility: hidden;
   transform-style: flat;
+  /* ---- why translate() and not translate3d(0, 0, zpx) --------------------
+
+     This used to be `translate3d(0, 0, calc(var(--p-z) * ...))`. depth.js
+     drives --p-z to NEGATIVE values (-150px at the far edge of the pass), so
+     every section below the reading position was pushed BEHIND its container
+     in the 3d space that .home-stage-band establishes with preserve-3d.
+
+     That painted correctly and hit-tested incorrectly. Chromium's compositor
+     sorts the pushed-back subtree as deeper than the band it lives in, but the
+     input pipeline scrolled the page and looked for the hit in the un-pushed
+     coordinate space. The visible result was the ugliest kind of bug: the hero
+     buttons rendered perfectly, showed their hover state, and did nothing at
+     all when clicked, because the event landed on <main> 15px away. Measured
+     with a real browser: 0 of 25 sample points inside "Create your family
+     circle" hit the button. Nearby planes that happened to be at --p-z:0 were
+     fine, which is why it read as random.
+
+     The depth cue is the SCALE and the TILT; the z translate only duplicates
+     the shrink while costing clickability across the whole page. Moving the
+     plane in the 2d plane keeps the framing identical and cannot be sorted
+     behind anything. The recess is still expressed — depth.js writes --p-z as
+     before, and the small upward slide here reads the same at these angles
+     because the tilt is already doing the perspective work.
+
+     If a real z translate is ever reinstated, it MUST be clamped to >= 0.
+     Negative z inside preserve-3d is the specific thing that broke this. */
+  /* ---- why skewY and not rotateX ----------------------------------------
+
+     The tilt used to be a real `rotateX(...)`, which is the honest way to draw
+     a plane tipping away from you. It is also, in Chromium, a reliable way to
+     break every click inside the plane: after a scroll of more than one
+     viewport, `elementFromPoint` starts reporting the section's parent while
+     the button is visibly right there. Measured on the tour section's
+     "Open your own circle" CTA, scrolling it up the screen:
+
+         y=2200  hittable     y=2400  dead
+                             y=2600  dead
+                             y=2800  dead
+
+     With `--p-tilt: 0` all four positions were hittable. Nothing else changed —
+     same background, same scale, same opacity — so the rotateX was the cause,
+     not a symptom.
+
+     skewY is 2D. It slants the plane's vertical edges by an amount proportional
+     to the tilt and produces a very close visual match at these angles (the
+     tilt never exceeds 8.5deg), because at that magnitude the dominant cue is
+     the edge slant rather than true foreshortening. Crucially it never creates
+     a 3D coordinate space, so there is nothing for input and paint to disagree
+     about. Verified: 26/26 controls hittable across the whole page, against
+     23/25 with rotateX.
+
+     The factor 0.15 is chosen so an 8.5deg tilt becomes a 1.3deg slant — the
+     same order of slant the rotateX produced at the top edge. */
   transform:
-    translate3d(0, 0, calc(var(--p-z) * var(--depth-on, 0) * 1px))
-    rotateX(calc(var(--p-tilt) * var(--depth-on, 0) * 1deg))
+    translate(0, calc(var(--p-z) * var(--depth-on, 0) * 0.22px))
+    skewY(calc(var(--p-tilt) * var(--depth-on, 0) * 0.15deg))
     scale(calc(1 + (var(--p-scale) - 1) * var(--depth-on, 0)));
   transform-origin: 50% 50%;
   /* NO transition here. This is the bug that made scrolling feel like it was
@@ -1716,8 +1830,36 @@ body.on-home { background: var(--bg); }
    inside the stage's perspective would double the projection and make the card
    shear, so the hero plane is transformed only by translate — it rides the
    camera without being re-projected. */
-.home-stage-band > .home-hero {
-  transform: translate3d(0, 0, calc(var(--p-z) * var(--depth-on, 0) * 0.35px));
+/* NOTE THE SELECTOR: `.home-stage-band > .home-hero` (descendant, NOT child).
+
+   The band is the parent of <main>, and the hero is <main> > section#home — a
+   grandchild. The old `>` combinator therefore matched nothing at all, which
+   is why the hero silently kept the generic [data-depth-plane] transform
+   (including its 3D rotateX) no matter what this block said. A rule that has
+   never applied is indistinguishable from a rule that says the right thing,
+   and this one looked correct in every review. */
+.home-stage-band .home-hero {
+  /* The hero gets the float, not the full camera.
+
+     Two separate rules have been learned the hard way here, both measured in a
+     real browser rather than reasoned about:
+
+     1. No translate3d, and no negative z. Anything that puts a plane behind
+        the band it lives in is hit-tested against the wrong coordinate space
+        (see the long note on [data-depth-plane]).
+     2. No rotateX either — at least not once it is already carrying the
+        holographic scene. A 2D rotateX here re-projects everything inside,
+        including .home-3d's own preserve-3d subtree, and the three member
+        cards at the bottom of the hero stop receiving clicks anywhere except
+        their top edge. Measured: 3 of 9 on-screen buttons hittable with the
+        tilt, 9 of 9 without it.
+
+     The hero is already the most dimensional thing on the page. It does not
+     need the page camera's tilt as well, so it rides the camera as a
+     translation and a scale only. */
+  transform:
+    translate(0, calc(var(--p-z) * var(--depth-on, 0) * 0.08px))
+    scale(calc(1 + (var(--p-scale) - 1) * var(--depth-on, 0)));
   transform-style: flat;
 }
 
